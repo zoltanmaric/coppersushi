@@ -1,0 +1,64 @@
+# What to try next in the DE–LU day-ahead forecast
+
+**First test whether recent errors predict the shape of the next four quarter-hours within an hour.** This Kpler-inspired change can be tested with our archived prices and forecasts. The strongest candidate requiring new data is forecast residual load, the demand left for other generators after forecast wind and solar output. Its value depends on recovering the forecasts that actually existed by 11:00 Berlin.
+
+## What Kpler does
+
+Kpler turns ECMWF and NOAA weather runs into load, wind and solar forecasts in MW. Its second stage jointly predicts quarter-hour auction prices for over 40 bidding zones, using those fundamentals, renewable capacity, thermal availability, fuel and carbon prices, and cross-border constraints. Kpler describes daily fits on expanding history beginning in 2015. Its November release distinguishes the dedicated next-day 00 UTC model, with price and residual-load lags and merit-order features, from later horizons without those lags. Kpler does not disclose the feature formulas or model weights. [Short-term methodology, Hamza Aourach][8925114] · [6 November release, Maxwell Kahn][nov]
+
+Two refinements answer different questions. A short rolling correction redistributes price within each hour while preserving its mean. Morning editions also refresh market inputs after the British and Swiss auctions. Kpler reports up to 10% lower mean absolute error for the second update against its initial run. That comparison bundles several inputs and the second edition falls after our cutoff. Exact times vary between the overview and release. Use the actual publication and receipt times of each record. [Short-term methodology][8925114] · [November release][nov] · [Edition and timestamp limits](../operational-forecasting.md#price-editions)
+
+## Ranked experiments
+
+The order weighs evidence from our forecast, the cost of an informative comparison and the chance of recovering timely inputs. Each row is an unselected hypothesis. The fixed monthly CatBoost model already uses price lags and the Berlin calendar. Its median beat the seasonal reference on absolute error, but its nominal 95% interval covered only 60.1% of quarters and it lost on weighted interval score (WIS). Keep both comparisons. The existing [training versus future diagnostics](training-future-diagnostics.md) can supply the first test’s error breakdown. [Current baseline and results](../evaluation.md#result)
+
+| Rank | Change to test | Smallest comparison and reason for its place |
+|---|---|---|
+| 1 | Correct quarter-hour shape | **Low cost.** On earlier out-of-sample predictions, learn the typical median error at each quarter position and center the four offsets to sum to zero. Apply each offset to all five quantiles for that quarter. Compare with the identical uncorrected forecasts. Measure within-hour shape error and quarter-level WIS, and verify the hourly mean of the medians is preserved, including both repeated autumn hours. The correction can fix a recurring shape error. Broad intervals and hourly level bias need separate diagnostics. [Kpler corrector][8925114] |
+| 2 | Forecast German wind and solar MW, then residual load and its lags | **Medium–high cost.** First compare prices/calendar with the archived twelve-site weather variant on matched dates. Then compare raw weather against issued wind and solar MW, add eligible German load, and finally lagged residual load. Retain the component ablations so a gain can be attributed. Geography mattered more than weather freshness in our preliminary point forecast. The historical demand audit leaves only 251 of 273 evaluation days eligible even before renewable coverage checks. Report coverage against all days. [Local evidence](../data-sources.md#diagnostics) · [Demand editions](../data-sources.md#demand) · [Kpler D+1 inputs][nov] |
+| 3 | Add the early British auction curve | **Medium cost.** Compare identical models with and without the next delivery day’s GB auction result. Verify release, receipt, currency conversion and delivery alignment. Test GB alone before adding any capacity revision. The morning sequence supplies a plausible new price signal while the Swiss update misses 11:00. Historical free coverage remains to be established. [Kpler updates][8925114] |
+| 4 | Add fuel and carbon costs conditional on residual load | **Medium cost.** Start with the latest eligible gas and EU allowance settlements, a fixed contract roll and explicit unit conversions. Compare fuels alone against an interaction with forecast residual load on the same dates. Add coal separately if the first result warrants it. This tests whether the price of serving an extra MW changes with the marginal fuel. Contract definitions changed with the EEX feed migration. [Dispatchable generation][11623179] · [EEX changes][15799056] |
+| 5 | Add available German thermal and French nuclear MW | **Medium–high cost.** Start with issue-time reported outages by fuel, resolving revisions and overlapping notices per unit. Compare the raw capacity signal against the same model without it, then assess model-adjusted availability separately. A revision to German gas capacity can move the denominator even without a new outage. [Outage sources][7183792] · [Raw and adjusted availability][14077541] · [German capacity revision][17429758] |
+| 6 | Condition neighbour fundamentals on import capacity | **High cost.** Test one neighbour’s eligible forecast residual load first. Then add an eligible directional capacity measure and inspect constrained hours. For Core borders, the feasible region couples zones. A bilateral maximum assumes other net positions are zero. Keep realized net positions and scheduled exchanges out of same-auction predictors. Joint multi-zone prediction becomes worth testing if neighbours add stable skill. [Kpler border definitions][17032083] · [JAO datasets][16600618] · [Core coupling](../../flow-based-market-coupling.md) |
+| 7 | Propagate weather scenarios to price quantiles | **High cost.** Once the fundamental model adds value, run the same price model on each eligible ensemble member. Compare against a single run on matched issue dates. Score calibrated quarter-hour ranges by wind and solar conditions. Ensemble dispersion covers weather uncertainty only. Check D+1 file receipt separately from full-horizon completion. [Weather inputs][7241736] · [Ensemble delivery and statistics][8925114] |
+| 8 | Refit more frequently | **Medium cost.** Compare monthly and daily expanding fits using the same features and cutoff-eligible labels. Score by month and record fit cost. A daily fit needs evidence of a gain beyond the cheaper shape correction, which itself can adapt between fits. [Kpler fit policy][8925114] · [Local fit policy](../germany-luxembourg.md#operation) |
+
+For every comparison, use the same eligible quarters, input editions and truth on both sides. Report pooled and monthly WIS, median absolute error, interval coverage and width, plus all expected days with missing or late editions. A gain on a restricted subset describes only those days. Reuse inspected dates for development and freeze the chosen comparison before scoring fresh dates. The Kpler articles establish feature relevance. Free historical feeds and pre-cutoff coverage for new inputs still need verification. [Evaluation contract](../evaluation.md) · [Point-in-time contract](../data-sources.md#point-in-time)
+
+## What the related posts add
+
+The source set covers all 22 items visible in Kpler’s [Power methodology collection][collection] and the separately published November model update and Forecast Explorer note, reviewed 28 November 2026. Some describe adjacent products. Their outputs need their own timing and target checks before use in a price model.
+
+| Topic | What transfers to our research |
+|---|---|
+| Physical supply | Kpler trains one dispatch model per fuel across zones using residual demand, fuel costs and available capacity. The German coverage includes gas, hard coal, lignite and reservoir hydro. Forecast dispatch is an additional modelling stage whose incremental value can be tested after the simpler inputs. [Dispatchable forecasts][11623179] |
+| Outage history | Notices and alerts describe events as information arrives. Fleet totals can differ from the sum over tracked units. Kpler also estimates unreported outages, reweighted recent history in June, and distinguishes planned and unplanned events. Reproducing an adjusted value needs both the outage cutoff and model version. The French refuelling counter uses cumulative equivalent full-power days, a possible later refinement for French nuclear supply. [Notices][7183792] · [Alerts][9453389] · [Availability method][14077541] · [June calibration][15562219] · [September filters][16772060] · [Versioning][16919536] · [Fixed-horizon history][17429758] · [Refuelling][14121189] |
+| Weather and quality | Provider units differ, including accumulated radiation versus average flux. Compare forecasts by run, horizon and weather model. Kpler’s Platinum system fills suspect actuals with in-sample estimates and can replace them when providers backfill. Such corrected histories need a version and observation cutoff before use in fitting or scoring. [Weather fields][7241736] · [Forecast Explorer][explorer] · [Platinum corrections][11699545] |
+| Auction and balancing data | Aggregated bids and block orders describe the auction that produced the price. Test only earlier published curves as predictors. Reserve procurement, activation and imbalance are different products with different release times. Kpler’s reserve forecasts and its border naming and virtual-zone updates make product, direction and geography material join keys. [Sensitivity curves][14047452] · [Balancing data][13862633] · [Reserves and JAO][16600618] · [Border identifiers][17032083] |
+| Other horizons and diagnostics | Long-horizon forecasts reuse historical weather years. The forward curve shapes hourly prices subject to futures levels. The August update widened within-day spreads. Capture prices and negative-residual-demand hours offer diagnostic slices, and Power Insight adds analyst commentary. These sources describe scenario construction and evaluation rather than additional D+1 inputs. [Weather years][14303332] · [Forward curve][7193446] · [Spread update][16392787] · [Renewables economics][16919364] · [Power Insight][14433782] |
+
+[7183792]: https://help.kpler.com/en/articles/7183792-outages-data-overview
+[7193446]: https://help.kpler.com/en/articles/7193446-forward-curve-methodology
+[7241736]: https://help.kpler.com/en/articles/7241736-weather-data-overview
+[8925114]: https://help.kpler.com/en/articles/8925114-short-term-power-forecasts-methodology
+[9453389]: https://help.kpler.com/en/articles/9453389-power-outages-availability-alerting
+[11623179]: https://help.kpler.com/en/articles/11623179-dispatchable-power-generation-forecasts-methodology
+[11699545]: https://help.kpler.com/en/articles/11699545-platinum-data-correction-methodology
+[13862633]: https://help.kpler.com/en/articles/13862633-26-feb-2026-extended-release-note-balancing-data
+[14047452]: https://help.kpler.com/en/articles/14047452-sensitivity-data-overview
+[14077541]: https://help.kpler.com/en/articles/14077541-availability-forecasts-methodology
+[14121189]: https://help.kpler.com/en/articles/14121189-nuclear-refuelling-counter-methodology
+[14303332]: https://help.kpler.com/en/articles/14303332-long-term-power-forecasts-methodology
+[14433782]: https://help.kpler.com/en/articles/14433782-2-april-2026-power-insight-release
+[15562219]: https://help.kpler.com/en/articles/15562219-19-june-2026-power-availability-model-update
+[15799056]: https://help.kpler.com/en/articles/15799056-2-july-2026-updates-to-eex-datasets
+[16392787]: https://help.kpler.com/en/articles/16392787-7-august-2026-power-long-term-price-forecasts-update
+[16600618]: https://help.kpler.com/en/articles/16600618-25-august-2026-power-additions-and-improvements
+[16772060]: https://help.kpler.com/en/articles/16772060-1-september-2026-power-availability-updates
+[16919364]: https://help.kpler.com/en/articles/16919364-8-september-2026-power-renewables-economics
+[16919536]: https://help.kpler.com/en/articles/16919536-8-september-2026-power-api-additions
+[17032083]: https://help.kpler.com/en/articles/17032083-22-september-2026-interconnection-data-update-consistent-border-naming-jao-virtual-bidding-zones
+[17429758]: https://help.kpler.com/en/articles/17429758-7-october-2026-new-power-availability-tools-eex-futures-and-a-de-lu-capacity-revision
+[nov]: https://help.kpler.com/en/articles/18248401-6-november-2026-live-id-continuous-new-d-1-model-id-auction-price-forecasts-and-load-forecasts
+[collection]: https://help.kpler.com/en/collections/3867866-power
+[explorer]: https://help.kpler.com/en/articles/9655365-19-july-2024-forecast-explorer-for-power
