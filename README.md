@@ -80,7 +80,7 @@ part of the repository:
 - [`AGENTS.md`](AGENTS.md) holds the rules the agents follow here. Every directory with rules of its own
   has one.
 - [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke.
-- [`wiki/`](wiki/) is an LLM-maintained wiki of domain knowledge, design decisions and specs.
+- [`wiki/`](wiki/) holds domain knowledge and design decisions. [`specs/`](specs/) holds the working design specs.
 
 [Git hooks](git-hooks/README.md) owns the repository-wide checkout guard, its installer and tests.
 

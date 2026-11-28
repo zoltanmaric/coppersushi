@@ -37,9 +37,22 @@
   <p>When their account breaks down, the lead owns the repair. A confused reader may have exposed an awkward component boundary, a misleading name, an inaccurate drawing or a PR that asks two unrelated questions. Change whichever caused the confusion. The lead brings the owner back when the choice changes what the product promises or exceeds the authority the owner delegated.</p>
 </section>
 <section>
-  <h2>Try it on a whole change</h2>
-  <p>For the forecast port, hand a fresh engineer the <a href="https://github.com/zoltanmaric/coppersushi/pull/356" target="_blank" rel="noopener">proposed system</a> and ask them to onboard a colleague. How does tomorrow’s forecast get from a publisher to a reader while the laptop is off? If the model stays frozen and the operating schedule changes, where would they work, and why? Let them identify the design’s hardest tradeoff themselves.</p>
-  <p>The first handoff ran on the forecast port. The <a href="../wiki/agent-harness-engineering.md#forecast-handoff" target="_blank" rel="noopener">trial record</a> identifies what both engineers inferred and which claims the code supported. The remaining evaluation is transfer to another substantial change and whether the owner has less design work at handoff.</p>
+  <h2>Decide whether to hand it over</h2>
+  <p>At merge time the lead maps the proposed change to the <a href="../.agents/skills/pull-request/SKILL.md#merge-readiness-for-large-changes" target="_blank" rel="noopener">PR review questions</a>. The evidence record lets a fresh engineer see which decisions still need work.</p>
+  <div class="table"><table>
+    <thead><tr><th scope="col">What the lead finds</th><th scope="col">What happens next</th></tr></thead>
+    <tbody>
+      <tr><td>An approval with no supporting evidence</td><td>A fresh reviewer traces the affected claim to its consumer and records what they found.</td></tr>
+      <tr><td>A supported judgment</td><td>An independent critic challenges the weakest evidence. The lead records what changed or why the judgment holds.</td></tr>
+      <tr><td>A challenged record that still covers the revision</td><td>The lead reuses it, preserves open findings and gives a scoped merge verdict.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The checker flags missing answers and critic evidence. The lead decides whether the evidence is sound and attaches the record to the verdict.</p>
+</section>
+<section>
+  <h2>Test the next handoff</h2>
+  <p>On <a href="https://github.com/zoltanmaric/coppersushi/pull/356" target="_blank" rel="noopener">the forecast port</a>, a fresh lead asked only whether the PR was ready found three omissions behind an earlier approval. The <a href="../wiki/agent-harness-engineering.md#forecast-handoff" target="_blank" rel="noopener">trial record</a> describes the comparison and its limits.</p>
+  <p>On the next substantial change outside forecasting, give the lead the brief once. Record which design decisions the owner has to reopen at handoff and how long review takes. Use that evidence to decide whether to keep the extra review cost.</p>
 </section>
 </main>
 </body>
