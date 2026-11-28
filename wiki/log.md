@@ -751,6 +751,14 @@ Recorded the [unprompted merge decisions](agent-harness-engineering.md#forecast-
 
 Recorded the [newcomer handoff trial](agent-harness-engineering.md#forecast-handoff) and its inference limits.
 
+## [2026-11-28] decision | AWS forecast authority
+
+The [AWS replay](price-forecasting/forecast-infrastructure.md#cloud-execution) reproduced the November 24 local prices through a versioned monthly fit and a dated S3 read. Live delivery requires a separate, on-time reader receipt.
+
+## [2026-11-28] decision | DE–LU publication deadline
+
+The [forecast contract](price-forecasting/germany-luxembourg.md#contract) sets 11:15 Berlin time for the completed forecast. Input eligibility closes at 11:00. Both times apply on the preceding day.
+
 ## [2026-11-28] decision | Immutable forecast workflow releases
 
 The [forecast execution design](price-forecasting/forecast-infrastructure.md#cloud-execution) records what keeps the scheduled Batch image fixed through later Metaflow deployments.

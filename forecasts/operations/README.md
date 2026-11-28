@@ -1,0 +1,81 @@
+# Retrieve a DE–LU forecast
+
+The reader needs AWS access to the private operations bucket and the release’s configuration pin. The [deployment runbook](../infra/aws/README.md#manage-the-existing-deployment) owns the shared private state directory. Use the pin for the release that issued the delivery date. The active release uses `live-pin.json`, and the November parity replay uses `replay-pin.json`.
+
+```sh
+export AWS_PROFILE=YOUR_LOCAL_PROFILE AWS_DEFAULT_REGION=eu-west-1
+forecast_state="$(forecasts/operations/state-dir.sh)" || exit 1
+pixi run --locked -e runtime python -m forecasts.operations.read \
+  --config-pin "$forecast_state/replay-pin.json" --delivery-date 2026-11-24 > issue.json
+jq '{delivery_date,mode,run_id,fit_receipt,availability,quarters:(.quarters|length)}' issue.json
+```
+
+The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-256. It can be used from any authorized machine. To recover a live pin, inspect `METAFLOW_DEFAULT_PARAMETERS` in the first state of the numbered Step Functions version that issued the forecast. Keep prior release pins for earlier editions. The reader checks the dated object against the committed month pointer and the training manifest. A live result also needs a matching on-time first-read receipt. Each UTC quarter has five CatBoost prices and five seasonal reference prices.
+
+## Trace or retry
+
+1. Follow `fit_receipt.fit` to the exact S3 version of `fits/YYYY-MM.json`. Its `files` map pins the model, seasonal reference, configuration and archive selection audit. The pointer records the training execution, code, image digest and input versions. The edition carries the daily lag evidence.
+2. List `attempts/YYYY-MM-DD/` in the same bucket. Each attempt has a start record and a result with the stage, reason, input versions, and Batch job ID. Replays put these keys under `replays/NAME/`. A start without a result can identify a running or interrupted job. Inspect its Batch status, then its CloudWatch stream in `/coppersushi/forecast-operations/batch`.
+3. If the attempt never started, inspect the corresponding `DeLuDailyIssue` or `DeLuMonthlyFit` execution history and the Scheduler group's dead-letter queue. In the daily state machine, inspect execution input: the independent deadline run carries `check_only=yes`. Its dated result identifies the first missing or invalid fit, edition or receipt. The producer execution history and scheduler delivery errors explain where issuance stopped. A missing monthly pointer requires the correct monthly fit. A gap in prices requires inspecting the receipts or snapshot rows listed by the scientific command.
+4. Retry with the original scheduled instant and configuration pin. The first complete month pointer and first issue win conditional writes. A late recovery uses a separate replay namespace. Preserve the failed attempt and the dated evidence.
+
+To retry a live release, use its numbered state machine version and the planned instant on the day before delivery. The command checks the version against the release pin and starts it with its deployed settings. Supply the last day of the preceding month for a monthly fit.
+
+```sh
+pixi run --locked -e runtime python -m forecasts.operations.retry \
+  --workflow-arn "$WORKFLOW_ARN" --config-pin "$CONFIG_PIN" --scheduled-at "$SCHEDULED_AT"
+```
+
+### Recover a late issue as a historical replay
+
+Keep the failed live attempt and its pin. Use the staging and deployment commands below with `CONFIG_PIN` set to a new file. Stage the original release's snapshot, configuration and image digest with a new `--replay` name and the original `--archive-bucket`. Deploy the unqualified workflows with this replay pin. Numbered live workflows keep their existing settings.
+
+Run the monthly workflow first. Use `FIT_SCHEDULED_AT` for 11:00 Berlin on the day before the first delivery day of the month. Once that execution succeeds, run the daily workflow with `ISSUE_SCHEDULED_AT` set to 11:00 Berlin on the day before the original delivery date. Use timezone-aware ISO timestamps and the unqualified replay workflow ARNs in both commands.
+
+```sh
+aws stepfunctions start-execution --state-machine-arn "$MONTHLY_WORKFLOW_ARN" \
+  --input "$(jq -nc --arg at "$FIT_SCHEDULED_AT" '{Parameters: ({scheduled_at: $at} | tojson)}')"
+# Wait for the monthly execution to succeed before starting the daily workflow.
+aws stepfunctions start-execution --state-machine-arn "$DAILY_WORKFLOW_ARN" \
+  --input "$(jq -nc --arg at "$ISSUE_SCHEDULED_AT" '{Parameters: ({scheduled_at: $at} | tojson)}')"
+# Read after the daily execution succeeds.
+pixi run --locked -e runtime python -m forecasts.operations.read \
+  --config-pin "$CONFIG_PIN" --delivery-date "$DELIVERY_DATE" > replay.json
+```
+
+The replay creates its own monthly fit and dated issue under `replays/NAME/`. It reconstructs from evidence eligible at the original cutoff and preserves the missed live result.
+
+## Release
+
+Provision [AWS resources](../infra/aws/README.md) with disabled schedules. Publish a permanent Git tag for the exact source revision before pushing the image to ECR. Retain this tag for every live and replay image so a fresh clone can recover its source after a branch is restacked. The builder requires the full source revision as the ECR tag. Deployment checks that tag against the revision label inside the digest-pinned image before archiving workflow source. Resolve the published digest with `aws ecr describe-images`. Use separate snapshot-only historical pins and archive-backed live pins.
+
+```sh
+REVISION=$(git rev-parse --verify "$REVISION^{commit}")
+git push origin "${REVISION}:refs/tags/forecast-image/${REVISION}"
+forecasts/operations/build-image.sh "$REPOSITORY:$REVISION" "$REVISION"
+docker push "$REPOSITORY:$REVISION"
+pixi run --locked -e runtime python -m forecasts.operations.stage \
+  --bucket "$OPERATIONS_BUCKET" --snapshot "$SNAPSHOT" --config "$CONFIG" \
+  --image-digest "$DIGEST" --replay november-parity > "$CONFIG_PIN"
+pixi run --locked python -m forecasts.operations.deploy \
+  --state "$forecast_state/terraform.tfstate" --config-pin "$CONFIG_PIN"
+```
+
+For a live release, pass `--archive-bucket` and `--publication-time HH:MM` to staging in place of `--replay`. Deploy both workflows with the new pin, then prepare Scheduler's release variables.
+
+```sh
+pixi run --locked python -m forecasts.operations.prepare_release \
+  --state "$forecast_state/terraform.tfstate" --config-pin "$CONFIG_PIN" > "$RELEASE_VARS"
+```
+
+Release preparation checks the worker and witness roles and the image digest of every numbered Batch job definition. It publishes both verified Step Functions revisions as numbered versions. Use both values from `$RELEASE_VARS` in the [schedule rollout](../infra/aws/README.md#schedule-and-diagnose). A subsequent Metaflow deployment updates the unqualified workflows. Scheduler keeps using the selected versions.
+
+Bootstrap the active month with its approved training inputs and retain its pointer. Verify the reader before enabling the schedules. Each release needs a complete archive-first fit audit at the rollover cutoff.
+
+To repeat the [November parity comparison](../../specs/forecast-aws.html), retrieve the replay with the reader above. Pass the frozen local forecast, its recorded SHA-256, the retrieved JSON and the original run settings to the comparator:
+
+```sh
+pixi run --locked -e runtime python -m forecasts.operations.compare \
+  --oracle "$LOCAL_FORECAST" --oracle-sha256 "$LOCAL_FORECAST_SHA256" \
+  --actual issue.json --config "$CONFIG"
+```

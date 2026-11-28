@@ -93,6 +93,33 @@ pixi run --locked python -m forecasts.operations.prepare_release \
 
 For first binding or release replacement, add `-var-file="$RELEASE_VARS" -var="schedules_enabled=false"` to the bootstrap plan. Terraform verifies the pinned S3 body and both workflow versions. The monthly schedule starts on the last Berlin day at 11:00. The daily schedule starts at 11:00, and the deadline schedule starts a check-only execution at the pinned publication time. All three targets receive the same pin.
 
+## Schedule and diagnose
+
+Before enabling, check the fit for the next scheduled delivery month. If it already exists, its snapshot, snapshot object versions, archive and configuration must match the new pin. This read-only check compares the input fields the daily job checks. Set `FIT_MONTH` to the next scheduled delivery month in `YYYY-MM` form.
+
+```sh
+(
+  set -eu
+  : "${FIT_MONTH:?Set the next scheduled delivery month in YYYY-MM form}"
+  verify_dir=$(mktemp -d)
+  trap 'rm -rf "$verify_dir"' EXIT
+  bucket=$(jq -er '.live_config_pin.bucket' "$RELEASE_VARS")
+  key=$(jq -er '.live_config_pin.key' "$RELEASE_VARS")
+  version=$(jq -er '.live_config_pin.version_id' "$RELEASE_VARS")
+  aws s3api get-object --bucket "$bucket" --key "$key" \
+    --version-id "$version" "$verify_dir/settings.json" >/dev/null
+  aws s3api get-object --bucket "$bucket" --key "fits/$FIT_MONTH.json" \
+    "$verify_dir/fit.json" >/dev/null
+  jq -e --slurpfile settings "$verify_dir/settings.json" \
+    'def fit_inputs: {snapshot_id, snapshot_files, archive_bucket, config};
+     fit_inputs == ($settings[0] | fit_inputs)' "$verify_dir/fit.json"
+)
+```
+
+If an existing fit has different inputs, retain its release through that month's last issue. Switch the input pin in time for the next month's training and first issue. A missing fit is expected only when the next delivery is the first of the month and the monthly trigger will create it at that day's issue cutoff. In that case, verify archive coverage and confirm both triggers target the same release before enabling. Investigate other read failures before enabling.
+
+[Retrieve, trace and retry a forecast](../../operations/README.md).
+
 ## Prove the deployment
 
 Pixi locks Terraform 1.5.7 for deployment. Its experimental test command can exit successfully after finding zero tests. For the ten mocked schedule checks, set `TF_TEST_BIN` to the absolute path of a separate Terraform 1.17.2 executable and run:

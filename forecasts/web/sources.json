@@ -1,7 +1,7 @@
 {
   "contract": {
     "path": "wiki/price-forecasting/germany-luxembourg.md",
-    "sha256": "1b873f5e5da95bcfd27908ca32fcf6911205114a8f3196640fbadaa009c8149f"
+    "sha256": "24dce5537228208f1e8cc9b9122f77aa1cfecb5fadecdd514ad7a5562600466b"
   },
   "evaluation": {
     "path": "wiki/price-forecasting/evaluation.md",
@@ -13,6 +13,6 @@
   },
   "infrastructure": {
     "path": "wiki/price-forecasting/forecast-infrastructure.md",
-    "sha256": "33be56da61a140c3e74e12aa6278db33d7b509ad9f3ed16e169c681a2967211f"
+    "sha256": "41dab83dcb914f136fa68785b616b536aacff3ef4a797242f0c6afe966ec88ea"
   }
 }
