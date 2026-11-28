@@ -41,6 +41,10 @@ on the resulting PR or cumulative stack tip using “Review findings” in the
 pull-request skill. Give the reviewer the original brief and a plausible follow-up
 change. Have them explain the system from the README, diagram and tree, predict
 where the change belongs, then check their account against the implementation.
+For changed architecture claims, have them compare the before/after diagrams
+with the entry points that implement each affected responsibility. Ask for the
+claim and its evidence or discrepancy. The lead follows up on any uncovered claim
+before accepting the architectural verdict.
 The lead verifies the review covered the applicable obligations and records the
 revision, architectural and merge verdicts, and anything still unverified.
 

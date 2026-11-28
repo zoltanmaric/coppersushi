@@ -26,6 +26,15 @@ description: Guides pull request creation, review, stacking, and local cleanup w
 - As soon as you learn a PR merged or closed, remove its local branch and unused worktree. Preserve uncommitted or local-only work and branches still needed by open PRs; report any cleanup blocked by those conditions. Use the worktree manager's archive operation for managed worktrees.
 - When a goldfish reviews a PR touching `.agents/` or any `AGENTS.md`, the critic reads `.agents/skills/AGENTS.md` and the vendor guidelines it links before the diff.
 
+## Merge readiness for large changes
+
+Before recommending merge of a spec-sized change, find the final independent
+implementation review in the PR record. Check its scope, reviewed revision,
+unresolved findings and subsequent changes. Reuse a verdict that still covers
+the proposed merge. If none covers it, run the [engineering handoff](../spec/SKILL.md#engineering-handoff)
+now and use its findings in the decision. Apply this to conditional merge
+recommendations too. A scoped review can close its finding only.
+
 ## Review findings
 
 Review primarily as a Google senior principal engineer: judge whether the PR addresses the right problem, then whether it uses the right architecture. Read the surrounding system and its owning design documents before accepting the proposed framing. Challenge a symptom fix when the cause belongs at a different boundary or level.
