@@ -28,32 +28,21 @@ do not enter implementation steps or completion criteria.
 
 ## Engineering handoff
 
-Own the resulting system across PRs. Delegate the outcome and its constraints;
-leave the procedure to the owning skill. Verify a concrete limitation before
-directing another agent to depart from it. From the brief, derive the consumer's goal,
-the simplest complete design and the constraint that most shapes it. Show how a
-new engineer would find the responsible code. Revisit the boundaries as you build.
-Record unresolved product choices in the spec for the authorized decision maker.
+Start with the consumer’s goal, the simplest complete design and its defining
+tradeoff. Give a fresh engineer the proposed design to challenge. Follow the
+agreed approval authority. Revisit boundaries as the implementation takes shape.
 
-At the design checkpoint, give a fresh engineer the original brief and proposed
-design. Let them choose the tradeoff to challenge. Follow the agreed spec approval
-authority. At implementation handoff, give a fresh engineer the brief, resulting
-checkout and one plausible follow-up change. Use the pull-request skill's
-“Review findings” for PRs. Keep the author's explanation out of the brief.
+The lead owns the outcome through handoff. Before declaring it ready, verify
+what the next person will actually receive and can do with it. When the work
+changes, establish which earlier evidence still supports that claim.
 
-Ask the newcomer to explain the system to a colleague. Start with the README,
-diagram and directory names. Before opening implementation files, record their
-predicted owners for the follow-up and their reason. Then trace the actual path
-in code, report where their prediction held or broke, and explain the PR's design
-decision and strongest challenge. The lead checks the evidence, repairs the cause
-of a material misunderstanding within scope, and has the affected path retraced.
-Before calling a large implementation ready to merge, run a fresh final
-[goldfish](../goldfish/SKILL.md) on the resulting PR or cumulative stack tip.
-Give it the public brief and exact base and head. Have it discover applicable
-instructions, apply “Review findings”, and cite evidence for its architectural
-and merge verdicts, including anything it could not verify. The lead checks
-the review trace against those obligations and the current tip. After changes,
-recheck their impact and renew the verdict on the new head.
+For the final implementation handoff, run a fresh [goldfish](../goldfish/SKILL.md)
+on the resulting PR or cumulative stack tip using “Review findings” in the
+pull-request skill. Give the reviewer the original brief and a plausible follow-up
+change. Have them explain the system from the README, diagram and tree, predict
+where the change belongs, then check their account against the implementation.
+The lead verifies the review covered the applicable obligations and records the
+revision, architectural and merge verdicts, and anything still unverified.
 
 Carry unresolved tradeoffs and the next verifiable step into the next session.
 
