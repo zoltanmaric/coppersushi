@@ -14,7 +14,7 @@ description: Guides pull request creation, review, stacking, and local cleanup w
 ## Lifecycle protocol
 
 - **At PR creation**, **before marking ready for review**, and **when reviewing**, apply the fission tests:
-  - *The and-test*: if one plain title cannot cover every commit without "and", it is at least two PRs.
+  - *The and-test*: name the decisions a reviewer must accept. Could they accept a coherent lower layer on its own evidence and request changes to the rest? If so, offer those layers to the owner, including what each proves and what the stacked tip must prove together. If the layers must stay together, identify the judgment that separating them would make impossible.
   - *The piggyback test*: any change that entered as "while we're at it" is a candidate layer.
 - **When scope grows inside an open PR** (a piggyback lands), record it immediately in a "Piggybacks" ledger in the PR body, one line per item **stating the verdict**: "rides — must be understood with the feature: <reason>" or "separable — chop offered". The fission decision at ready-time then reads off the ledger instead of anyone's memory.
 - When a test fires, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
