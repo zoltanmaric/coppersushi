@@ -28,7 +28,9 @@ do not enter implementation steps or completion criteria.
 
 ## Engineering handoff
 
-Own the resulting system across PRs. From the brief, derive the consumer's goal,
+Own the resulting system across PRs. Delegate the outcome and its constraints;
+leave the procedure to the owning skill. Verify a concrete limitation before
+directing another agent to depart from it. From the brief, derive the consumer's goal,
 the simplest complete design and the constraint that most shapes it. Show how a
 new engineer would find the responsible code. Revisit the boundaries as you build.
 Record unresolved product choices in the spec for the authorized decision maker.
