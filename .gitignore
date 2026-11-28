@@ -5,6 +5,7 @@ __pycache__/
 /worktrees/
 # Downloaded build inputs.
 /data/*
+/forecasts/infra/aws/.state
 /forecasts/infra/.terraform/
 /forecasts/infra/*.tfstate*
 /forecasts/infra/*.tfvars

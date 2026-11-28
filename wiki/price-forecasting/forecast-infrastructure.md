@@ -78,13 +78,11 @@ MLflow retains accepted executions and scientifically informative failures. Setu
 
 The [forecast-experiment skill](../../.agents/skills/forecast-experiment/SKILL.md) owns the agent procedure. Agents maintain the records manually; workflow automation is planned. No separate research database or service is required.
 
-## Later
+## Cloud-execution
 
-After the local evaluation works, the preferred deployment is Metaflow workflows coordinated by AWS Step Functions, with container jobs on AWS Batch backed by Fargate. Terraform defines the AWS infrastructure; Metaflow deploys the workflow definitions. Keep the forecast package independent of the power-flow application.
+Terraform provisions the private operations store, Fargate queue, IAM roles and Berlin schedules. Snapshot storage and the market archive retain their own state and ownership. [Forecast infrastructure](../../forecasts/infra/README.md)
 
-Metaflow documents Fargate support through its Batch integration. Before adopting this deployment, run a small end-to-end check with pinned dependencies and container image: input loading, task resources, retries, outputs and deadline scheduling. Check CPU/memory combinations and temporary disk needs against Fargate limits; Fargate does not provide GPUs. Evaluate the existing Metaflow Terraform modules before writing infrastructure from scratch, and provision only the services this stage needs.
-
-Decide shared metadata, MLflow hosting and artifact retention then. Verify live price retrieval and deadline handling before claiming daily readiness. This later stage is separate from acceptance of the first local research result.
+Release preparation checks each numbered Batch job definition for the pinned image and intended role. Step Functions publishes the inspected revision. Terraform requires both numbered workflow versions to match the settings digest. The three schedules receive the exact pin, which also determines when the overdue check runs. A later edit to an unqualified workflow leaves the selected versions unchanged. [AWS provisioning and verification](../../forecasts/infra/aws/README.md) · [Step Functions versions](https://docs.aws.amazon.com/step-functions/latest/dg/concepts-state-machine-version.html) · [Revision guard](https://docs.aws.amazon.com/step-functions/latest/apireference/API_PublishStateMachineVersion.html)
 
 ## Basis
 

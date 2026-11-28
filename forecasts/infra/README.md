@@ -1,8 +1,10 @@
-# Forecast input storage
+# Forecast infrastructure
 
-[Forecasts](../README.md) · [Input snapshots](../inputs/README.md)
+This directory contains two independent Terraform roots. The commands below manage [input snapshot storage](../inputs/README.md). The [AWS operations root](aws/README.md) provisions private forecast artifacts, compute and release-bound schedules. Each root has its own state.
 
-[Terraform](main.tf) manages one private S3 bucket and its controls: all public access blocked, ACLs disabled, AES256 encryption, versioning, TLS-only access and seven-day abort of incomplete multipart uploads. Bucket destruction is prevented. No cloud compute, scheduling or orchestration is provisioned.
+## Snapshot storage
+
+[Terraform](main.tf) manages one private S3 bucket and its controls: all public access blocked, ACLs disabled, AES256 encryption, versioning, TLS-only access and seven-day abort of incomplete multipart uploads. Bucket destruction is prevented.
 
 Terraform 1.5+ and the user-local AWS profile are required. Keep state and variables local and ignored; preserve state to manage the same bucket later:
 
