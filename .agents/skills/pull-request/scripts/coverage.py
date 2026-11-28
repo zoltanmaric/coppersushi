@@ -10,7 +10,7 @@ def git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def questions() -> dict[str, str]:
+def questions(head: str) -> dict[str, str]:
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
     text = skill.read_text()
     lifecycle = text.split("## Lifecycle protocol\n", 1)[1].split("\n## ", 1)[0]
@@ -23,6 +23,9 @@ def questions() -> dict[str, str]:
         for row in rows:
             if row.strip():
                 result[f"{prefix}-{len(result) + 1}"] = " ".join(row.strip().split())
+    template = git("show", f"{head}:.github/pull_request_template.md")
+    for number, prompt in enumerate(re.findall(r"(?m)^- (.+\?)$", template), start=1):
+        result[f"template-{number}"] = prompt
     return result
 
 
@@ -32,7 +35,7 @@ def scope(base: str, head: str) -> dict:
     tree = set(git("ls-tree", "-r", "--name-only", end).splitlines())
     owners = {str(parent / "README.md") for path in paths for parent in Path(path).parents}
     return {"base": start, "head": end, "changed": paths, "owner_readmes": sorted(owners & tree),
-            "questions": questions(), "answers": {},
+            "questions": questions(end), "answers": {},
             "critic": {"reviewer": "", "challenge": "", "disposition": ""}}
 
 
@@ -45,6 +48,8 @@ def gaps(record: dict, expected: dict) -> list[str]:
         if not isinstance(value, str) or not value.strip():
             errors.append(f"critic: missing {field}")
     answers = record.get("answers", {})
+    if isinstance(answers, dict):
+        errors.extend(f"{key}: unknown question" for key in answers.keys() - expected["questions"].keys())
     for key in expected["questions"]:
         answer = answers.get(key, {}) if isinstance(answers, dict) else {}
         if not isinstance(answer, dict) or answer.get("status") not in {"supported", "finding", "excluded", "open"}:

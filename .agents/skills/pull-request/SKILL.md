@@ -30,9 +30,8 @@ description: Guides pull request creation, review, stacking, and local cleanup w
 
 For a spec-sized change, including a conditional merge recommendation, run
 `python .agents/skills/pull-request/scripts/coverage.py BASE HEAD` with the PR's
-immediate base. Use the checkout-specific record it creates. It lists the PR
-skill's questions, changed files and owning README hierarchy. Add the template's
-questions when assessing the PR packet. Map each material decision to the
+immediate base. Use the checkout-specific record it creates. It lists the skill and PR template questions, changed files and owning README
+hierarchy. Assess the PR packet against those questions. Map each material decision to the
 artifacts the applicable rules govern before considering earlier verdicts.
 
 Assign unsupported questions to fresh [implementation reviewers](../spec/SKILL.md#engineering-handoff)
