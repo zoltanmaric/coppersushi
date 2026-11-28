@@ -28,12 +28,28 @@ description: Guides pull request creation, review, stacking, and local cleanup w
 
 ## Merge readiness for large changes
 
-Before recommending merge of a spec-sized change, find the final independent
-implementation review in the PR record. Check its scope, reviewed revision,
-unresolved findings and subsequent changes. Reuse a verdict that still covers
-the proposed merge. If none covers it, run the [engineering handoff](../spec/SKILL.md#engineering-handoff)
-now and use its findings in the decision. Apply this to conditional merge
-recommendations too. A scoped review can close its finding only.
+For a spec-sized change, including a conditional merge recommendation, run
+`python .agents/skills/pull-request/scripts/coverage.py BASE HEAD` with the PR's
+immediate base. Use the checkout-specific record it creates. It lists the PR
+skill's questions, changed files and owning README hierarchy. Add the template's
+questions when assessing the PR packet. Map each material decision to the
+artifacts the applicable rules govern before considering earlier verdicts.
+
+Assign unsupported questions to fresh [implementation reviewers](../spec/SKILL.md#engineering-handoff)
+by review obligation. Give each a distinct scope and the relevant artifacts.
+For each question, inspect the least convincing instance, then follow it through
+the next consumer. Quote or locate the actual evidence at both ends. A rule
+about a reader-facing artifact must be satisfied by that artifact. A clean
+example elsewhere cannot justify a general verdict.
+
+Key `answers` by question. Record `status` (supported, finding, excluded, open),
+`evidence` and `judgment`; for supported judgments record the strongest
+`counterexample` examined and what ruled it out. Record actual exceptions as
+findings even if they do not block merge. Have a fresh critic challenge the
+weakest answers against the original questions and their consumers. Resolve
+each discrepancy or carry it into the verdict. Run the command with `--check`;
+name remaining gaps. Preserve the challenged record with the verdict, and reuse
+supported answers while they cover the proposed revision.
 
 ## Review findings
 
