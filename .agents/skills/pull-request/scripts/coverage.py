@@ -14,10 +14,12 @@ def questions() -> dict[str, str]:
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
     text = skill.read_text()
     lifecycle = text.split("## Lifecycle protocol\n", 1)[1].split("\n## ", 1)[0]
+    handoff = text.split("## Merge readiness for large changes\n", 1)[1].split("\n## ", 1)[0]
     review = text.split("## Review findings\n", 1)[1].split("\n## ", 1)[0]
     result = {}
     for prefix, rows in [("lifecycle", re.split(r"(?m)^- ", lifecycle)),
-                         ("review", re.split(r"\n\s*\n|\n- ", review))]:
+                         ("review", re.split(r"\n\s*\n|\n- ", review)),
+                         ("handoff", handoff.split("\n\n"))]:
         for row in rows:
             if row.strip():
                 result[f"{prefix}-{len(result) + 1}"] = " ".join(row.strip().split())
@@ -30,12 +32,18 @@ def scope(base: str, head: str) -> dict:
     tree = set(git("ls-tree", "-r", "--name-only", end).splitlines())
     owners = {str(parent / "README.md") for path in paths for parent in Path(path).parents}
     return {"base": start, "head": end, "changed": paths, "owner_readmes": sorted(owners & tree),
-            "questions": questions(), "answers": {}}
+            "questions": questions(), "answers": {},
+            "critic": {"reviewer": "", "challenge": "", "disposition": ""}}
 
 
 def gaps(record: dict, expected: dict) -> list[str]:
     errors = [key + " differs from current review scope" for key in expected
-              if key != "answers" and expected[key] != record.get(key)]
+              if key not in {"answers", "critic"} and expected[key] != record.get(key)]
+    critic = record.get("critic", {})
+    for field in expected["critic"]:
+        value = critic.get(field) if isinstance(critic, dict) else None
+        if not isinstance(value, str) or not value.strip():
+            errors.append(f"critic: missing {field}")
     answers = record.get("answers", {})
     for key in expected["questions"]:
         answer = answers.get(key, {}) if isinstance(answers, dict) else {}

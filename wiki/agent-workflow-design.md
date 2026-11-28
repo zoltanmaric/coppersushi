@@ -35,9 +35,12 @@ For tool design, session handoffs and outcome grading, see [Agent harness engine
 
 ## Key decisions
 
-- **Three independent skills, composed by offer, never auto-chained.** The parts have
-  different frequencies and trigger owners; a pipeline protocol was the predecessor
-  pattern's main flaw.
+- **Separate entry points, with a required implementation handoff for large changes.**
+  Design-time Goldfish runs when requested or offered and accepted. The
+  [spec skill](../.agents/skills/spec/SKILL.md#engineering-handoff) requires a fresh
+  final implementation review; the [PR skill](../.agents/skills/pull-request/SKILL.md#merge-readiness-for-large-changes)
+  checks its evidence at merge readiness and reuses answers that still cover the
+  proposed revision. [Handoff evidence and limits](agent-harness-engineering.md#forecast-handoff).
 - **Interrogation trigger lives in `AGENTS.md` (`design-first`), body in the `grill` skill.**
   Rules are always in context so the *default behavior* fires reliably; skills load on
   demand. Depth is left to agent discretion, scaled to ambiguity.

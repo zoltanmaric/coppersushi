@@ -47,8 +47,10 @@ Key `answers` by question. Record `status` (supported, finding, excluded, open),
 `counterexample` examined and what ruled it out. Record actual exceptions as
 findings even if they do not block merge. Have a fresh critic challenge the
 weakest answers against the original questions and their consumers. Resolve
-each discrepancy or carry it into the verdict. Run the command with `--check`;
-name remaining gaps. Preserve the challenged record with the verdict, and reuse
+each discrepancy or carry it into the verdict. Fill `critic` with the independent
+reviewer’s identity, their actual challenge, and its disposition. Link or attach
+the completed record where the next reviewer can retrieve it. Run `--check`;
+name remaining gaps in the verdict and reuse
 supported answers while they cover the proposed revision.
 
 ## Review findings
