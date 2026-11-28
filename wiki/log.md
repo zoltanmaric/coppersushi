@@ -734,3 +734,7 @@ Recorded the [ablation exception](rule-provenance.md) for requests to improve ho
 ## [2026-11-27] decision | Training price evidence
 
 Recorded [historical fallback and cutoff rules](price-forecasting/forecast-infrastructure.md) for monthly training.
+
+## [2026-11-28] ingest | Production feedback for coding agents
+
+Added three November engineering reports to [agent harness engineering](agent-harness-engineering.md#production-feedback).
