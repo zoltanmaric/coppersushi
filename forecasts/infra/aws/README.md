@@ -34,12 +34,25 @@ export AWS_PROFILE=YOUR_LOCAL_PROFILE
 forecast_state="$(forecasts/operations/state-dir.sh)" || exit 1
 pixi run --locked terraform -chdir=forecasts/infra/aws init
 pixi run --locked terraform -chdir=forecasts/infra/aws output -state="$forecast_state/terraform.tfstate" -json
+```
+
+For a bound release, recover its pin and current enablement from the deployed daily schedule. Use these inputs even when the release is paused. For a deployment that has never been bound, use the bootstrap plan below.
+
+```sh
+daily_schedule=$(aws scheduler get-schedule --region eu-west-1 \
+  --group-name coppersushi-forecast-operations --name daily-issue) || exit 1
+PIN_SHA=$(printf '%s' "$daily_schedule" | jq -er   '.Target.Input | fromjson | .Parameters | fromjson | .config_pin | fromjson | .sha256 | select(test("^[0-9a-f]{64}$"))') || exit 1
+enabled=$(printf '%s' "$daily_schedule" | jq -er   '.State | if . == "ENABLED" then "true" elif . == "DISABLED" then "false" else error("unknown schedule state") end') || exit 1
+RELEASE_VARS="$forecast_state/$PIN_SHA.tfvars.json"
 pixi run --locked terraform -chdir=forecasts/infra/aws plan \
   -state="$forecast_state/terraform.tfstate" \
   -var-file="$forecast_state/terraform.tfvars.json" \
+  -var-file="$RELEASE_VARS" -var="schedules_enabled=$enabled" \
   -out="$forecast_state/forecast.tfplan"
 pixi run --locked terraform -chdir=forecasts/infra/aws show "$forecast_state/forecast.tfplan"
 ```
+
+For routine maintenance, confirm all three schedules keep their state, numbered targets and pin, and that the Scheduler role retains permission to start them. If the saved release file is missing or the plan changes these bindings, recover the matching variables before applying.
 
 After reviewing the plan, apply it with `pixi run --locked terraform -chdir=forecasts/infra/aws apply -state="$forecast_state/terraform.tfstate" "$forecast_state/forecast.tfplan"`.
 
@@ -47,7 +60,17 @@ Use the outputs for the Metaflow deployment. Provide an immutable image digest f
 
 ## Provision a new deployment
 
-For a new deployment, create `forecasts/infra/aws/.state/` in the primary checkout. Save `terraform.tfvars.json` there with the existing `market_archive_bucket`. Use the plan and apply commands above with the absolute path to that directory. The initial plan provisions a new private operations bucket and queue, and keeps the schedules disabled. Use the state lookup script after the first apply. The storage root and the shared archive remain separate.
+For a new deployment, create `forecasts/infra/aws/.state/` in the primary checkout. Save `terraform.tfvars.json` there with the existing `market_archive_bucket`. Set `forecast_state` to the absolute path of that directory and initialize Terraform as above. Plan with only the bootstrap inputs:
+
+```sh
+pixi run --locked terraform -chdir=forecasts/infra/aws plan \
+  -state="$forecast_state/terraform.tfstate" \
+  -var-file="$forecast_state/terraform.tfvars.json" \
+  -out="$forecast_state/forecast.tfplan"
+pixi run --locked terraform -chdir=forecasts/infra/aws show "$forecast_state/forecast.tfplan"
+```
+
+Review and apply this saved plan as above. The initial plan provisions a new private operations bucket and queue, and keeps the schedules disabled. Use the state lookup script after the first apply. The storage root and the shared archive remain separate.
 
 ## Bind and schedule a release
 
@@ -68,7 +91,7 @@ pixi run --locked python -m forecasts.operations.prepare_release \
   --state "$forecast_state/terraform.tfstate" --config-pin "$CONFIG_PIN" > "$RELEASE_VARS"
 ```
 
-Add `-var-file="$RELEASE_VARS"` to the plan. Terraform verifies the pinned S3 body and both workflow versions. The monthly schedule starts on the last Berlin day at 11:00. The daily schedule starts at 11:00, and the deadline schedule starts a check-only execution at the pinned publication time. All three targets receive the same pin.
+For first binding or release replacement, add `-var-file="$RELEASE_VARS" -var="schedules_enabled=false"` to the bootstrap plan. Terraform verifies the pinned S3 body and both workflow versions. The monthly schedule starts on the last Berlin day at 11:00. The daily schedule starts at 11:00, and the deadline schedule starts a check-only execution at the pinned publication time. All three targets receive the same pin.
 
 ## Prove the deployment
 
