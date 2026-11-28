@@ -45,6 +45,14 @@ predicted owners for the follow-up and their reason. Then trace the actual path
 in code, report where their prediction held or broke, and explain the PR's design
 decision and strongest challenge. The lead checks the evidence, repairs the cause
 of a material misunderstanding within scope, and has the affected path retraced.
+Before calling a large implementation ready to merge, run a fresh final
+[goldfish](../goldfish/SKILL.md) on the resulting PR or cumulative stack tip.
+Give it the public brief and exact base and head. Have it discover applicable
+instructions, apply “Review findings”, and cite evidence for its architectural
+and merge verdicts, including anything it could not verify. The lead checks
+the review trace against those obligations and the current tip. After changes,
+recheck their impact and renew the verdict on the new head.
+
 Carry unresolved tradeoffs and the next verifiable step into the next session.
 
 Guardrails:
