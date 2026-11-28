@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Maintain a concise HTML explainer spec as the working memory of a large or multi-session task. Use when work spans sessions, when the user asks for a spec or brief, or when a grill ends on a task too big to carry in a confirmed summary alone.
+description: Design and carry large changes through implementation and independent engineering handoff. Maintain the HTML spec as working memory. Use when work spans sessions, when the user asks for a spec or brief, or when a grill ends on a task too big to carry in a confirmed summary alone.
 ---
 
 # spec — a task-scoped HTML explainer
@@ -25,6 +25,27 @@ an HTML diagram, or both; omit whichever adds no useful information.
 
 Distinguish the verified baseline, agreed changes and parked ideas. Deferred ideas
 do not enter implementation steps or completion criteria.
+
+## Engineering handoff
+
+Own the resulting system across PRs. From the brief, derive the consumer's goal,
+the simplest complete design and the constraint that most shapes it. Show how a
+new engineer would find the responsible code. Revisit the boundaries as you build.
+Record unresolved product choices in the spec for the authorized decision maker.
+
+At the design checkpoint, give a fresh engineer the original brief and proposed
+design. Let them choose the tradeoff to challenge. Follow the agreed spec approval
+authority. At implementation handoff, give a fresh engineer the brief, resulting
+checkout and one plausible follow-up change. Use the pull-request skill's
+“Review findings” for PRs. Keep the author's explanation out of the brief.
+
+Ask the newcomer to explain the system to a colleague. Start with the README,
+diagram and directory names. Before opening implementation files, record their
+predicted owners for the follow-up and their reason. Then trace the actual path
+in code, report where their prediction held or broke, and explain the PR's design
+decision and strongest challenge. The lead checks the evidence, repairs the cause
+of a material misunderstanding within scope, and has the affected path retraced.
+Carry unresolved tradeoffs and the next verifiable step into the next session.
 
 Guardrails:
 

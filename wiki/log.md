@@ -742,3 +742,7 @@ Added three November engineering reports to [agent harness engineering](agent-ha
 ## [2026-11-28] query | Review delegation
 
 Recorded the [fresh-chat comparison](agent-harness-engineering.md#review-delegation) and its sample-size limit.
+
+## [2026-11-28] query | Forecast engineering handoff
+
+Recorded the [newcomer handoff trial](agent-harness-engineering.md#forecast-handoff) and its inference limits.
