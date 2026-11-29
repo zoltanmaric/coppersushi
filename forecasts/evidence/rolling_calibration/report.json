@@ -1,7 +1,12 @@
 {
-  "run_id": "2f3f7e710c5c41049beaef02fc46edf5",
+  "run_id": "2f0eeafc39e34e1d8078139a926b9016",
+  "code_revision": "8fd75f3b9cd8fce973e9325b28a556efaa3a7a79",
   "baseline_run": "df111a196c10416aa61d2a15",
+  "snapshot_id": "8bf5b5de2dc94d9d5db62fe9178dee50ac7e08005c2c6790e351e95081910a6d",
+  "control_predictions_sha256": "122eace7e04dda750ad8d8bdd7dbc0d853c5e8b6e452898261df973a552e2b0b",
+  "scored_predictions_sha256": "4f70f29393129830027fbe514f8dda1879da0ea5e11f0622531618e56fda82e6",
   "proposal_revision": "9acb8bd07a50128cc8d7e161967066e77f66d8e5",
+  "proposal_sha256": "3345a86bc95578f014602d4dc68c97ee2f79021da618f30471c7602ae873ad0b",
   "decision": "Advance to fresh-date confirmation",
   "methods": {
     "prices": {

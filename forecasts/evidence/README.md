@@ -17,9 +17,10 @@ Historical reproduction: [instructions](https://github.com/zoltanmaric/coppersus
 
 ## Rolling interval calibration
 
-Replay the [frozen DE–LU interval experiment](../../wiki/price-forecasting/research/interval-calibration.md) from the repository root. Point `ARCHIVE` at the accepted forecast store containing the run and reproduction named in [the baseline receipt](../reports/evaluation.json), and its verified `loaded-snapshot/`. The replay saves a new MLflow run to the [forecast data root](../execution/README.md#run-and-reproduce). Its result artifacts include daily offsets, paired quarter forecasts and monthly scores.
+Replay the [frozen DE–LU interval experiment](../../wiki/price-forecasting/research/interval-calibration.md) from the repository root. Point `ARCHIVE` at the accepted forecast store containing the run and reproduction named in [the baseline receipt](../reports/evaluation.json), and its verified `loaded-snapshot/`. The recorded execution uses a persistent [forecast data root](../execution/README.md#run-and-reproduce) outside temporary checkouts. Set the same root to inspect it in MLflow or to retain another replay. Its result artifacts include daily offsets, paired quarter forecasts and monthly scores.
 
 ```sh
+export FORECAST_DATA_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/coppersushi/forecast-research"
 pixi run --locked -e runtime python -m forecasts.evidence.rolling_calibration.run --archive-root "$ARCHIVE"
 pixi run --locked -e runtime python -m unittest forecasts.evidence.rolling_calibration.test_replay
 ```
