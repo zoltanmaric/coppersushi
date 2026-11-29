@@ -9,6 +9,7 @@
 }
 nav {
   display: flex;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
   gap: 35px;
   margin-bottom: 42px;
@@ -677,3 +678,13 @@ svg [fill="#aa502d"] { fill: var(--gold); }
   .metric-value { color: var(--ink); }
   .statement { background: var(--soft); }
 }
+
+
+.issue-figure { margin: 1.5rem 0; }
+#issued-chart { display: block; width: 100%; max-width: 920px; }
+#issued-chart text { fill: var(--ink); font-size: 13px; }
+.issue-figure figcaption { color: var(--muted); font-size: 0.875rem; }
+
+.aws-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; padding: 0; list-style: none; }
+.aws-flow li { border-top: 2px solid var(--accent); padding-top: 0.5rem; font-weight: 600; }
+.aws-flow small { display: block; margin-top: 0.35rem; color: var(--muted); font-weight: 400; }

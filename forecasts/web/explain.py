@@ -138,10 +138,12 @@ def build_payload(run: Path) -> Report:
             'folds': folds, 'days': days}
 
 
-def export(run: Path, output: Path) -> Path:
+def export(run: Path, output: Path, *, operations: Report | None = None) -> Path:
     if output.exists():
         raise ValueError('Choose a new output directory; exports are never overwritten')
     payload = build_payload(run)
+    if operations is not None:
+        payload["operations"] = operations
     output.mkdir(parents=True)
     for name, source in PRESENTATION.items():
         destination = output / name
@@ -155,8 +157,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--aws-from', type=date.fromisoformat, help='First AWS delivery date to include')
+    parser.add_argument('--prior-release', nargs=2, metavar=('LAST_DELIVERY_DATE', 'PIN_FILE'),
+                        action='append', default=[], help='Previous release pin through this delivery date')
     args = parser.parse_args()
-    print(export(args.run, args.output).resolve())
+    operations = None
+    if args.aws_from:
+        from forecasts.web.issued import collect
+        releases = {date.fromisoformat(end): Path(path) for end, path in args.prior_release}
+        operations = collect(args.aws_from, releases)
+    elif args.prior_release:
+        parser.error('--prior-release requires --aws-from')
+    print(export(args.run, args.output, operations=operations).resolve())
 
 
 def _sources() -> dict[str, dict[str, str]]:

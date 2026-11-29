@@ -26,6 +26,26 @@ const change = (id, value) => {
   $(id).dispatchEvent(new window.Event("change"));
 };
 const data = window.FORECAST;
+if (data.operations) {
+  assert(!$("issued").hidden);
+  assert.equal($("schedules").children.length, data.operations.schedules.length);
+  for (const day of data.operations.days) {
+    change("issued-day", day.date);
+    if (day.error) {
+      assert($("issue-prices").hidden);
+      assert($("issue-summary").textContent.includes(day.error));
+      continue;
+    }
+    for (const method of ["prices", "reference"]) {
+      change("issue-method", method);
+      assert.equal($("issue-rows").children.length, day.quarters.length);
+      assert.equal($("issue-rows").firstChild.children[3].textContent, day.quarters[0][method][2].toFixed(2));
+      assert.equal($("issued-chart").querySelectorAll("polygon").length, 2);
+    }
+  }
+  window.location.hash = "#explore";
+  window.dispatchEvent(new window.HashChangeEvent("hashchange"));
+}
 const model = data.model_method ?? "system";
 assert($("error").hidden, $("error").textContent);
 if (data.report.comparison[model]?.ci_95) {
