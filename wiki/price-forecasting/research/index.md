@@ -2,6 +2,8 @@
 
 The [price-history baseline](prices-only-baseline.md) has a [recorded result](../evaluation.md#result). The earlier candidates remain deferred. [Retrospective baseline review](baseline-review.md) owns the observations and execution links. The [research-record contract](../forecast-infrastructure.md#research-history) separates wiki planning from MLflow execution evidence.
 
+The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possible additions. Its first diagnostic checks whether median errors at each quarter position recur across development periods.
+
 ## Candidates
 
 | Proposal | Status | What it teaches / expected value | Rough cost | Relationship |

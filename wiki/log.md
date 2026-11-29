@@ -762,3 +762,7 @@ The [forecast contract](price-forecasting/germany-luxembourg.md#contract) sets 1
 ## [2026-11-28] decision | Immutable forecast workflow releases
 
 The [forecast execution design](price-forecasting/forecast-infrastructure.md#cloud-execution) records what keeps the scheduled Batch image fixed through later Metaflow deployments.
+
+## [2026-11-28] ingest | Kpler day-ahead power forecasting
+
+[Methodology and ranked feature candidates](price-forecasting/research/kpler-day-ahead-features.md) connect Kpler’s next-day model and morning revisions to experiments possible at the DE–LU issue cutoff.
