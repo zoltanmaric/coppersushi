@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from coppersushi.pipelines.market_data.data_sources import collect_market_editions, market_collection_handler
+from coppersushi.pipelines.market_data.data_sources.editions import read_editions
 from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics, read_invocation_failures
 from coppersushi.pipelines.market_data.test_editions import DAY
 from coppersushi.pipelines.market_data.test_market_collection import CollectorS3
@@ -136,3 +137,7 @@ def test_smard_publication_window(monkeypatch, delivery, observed, status, body,
     else:
         assert record.outcome == "failed" and expected in record.diagnostic
         assert failures == [record]
+    if status == 200:
+        (edition, rows), = read_editions(store, "test", day, received + timedelta(seconds=1))
+        assert edition.receipt.attempt_id == record.attempt_id
+        assert [row.price for row in rows] == [20.5]
