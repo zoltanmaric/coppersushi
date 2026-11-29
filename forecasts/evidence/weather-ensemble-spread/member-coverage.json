@@ -1,0 +1,50 @@
+{
+  "mlflow_run_id": "395ccc570e9b45b9ad2fb9763e45aefe",
+  "status": "FAILED",
+  "stage": "physical input coverage before fitting",
+  "inputs": {
+    "snapshot_id": "8bf5b5de2dc94d9d5db62fe9178dee50ac7e08005c2c6790e351e95081910a6d",
+    "source_audit_sha256": "bb261b369db657b380ccf1c18457815445f4c4aff9ad7f607d51b2c5710301ab",
+    "public_probe_manifest_sha256": "9b1df56101b89169ffba9c1e65fde8d8899aa8a0860e154ff474130244b2d181"
+  },
+  "frozen_proposal": "0a18178c829eea487a8eafa76a1dcb1367d90ed9",
+  "audit_code_revision": "687dee064e04fa62d7c06c5c64bf84671debe307",
+  "reason": "No recovered edition supplied matched German demand, wind and solar MW members with publication evidence by the preceding 11:00 Berlin cutoff.",
+  "fully_covered_days": 0,
+  "matched_member_quarters": 0,
+  "affected_periods": {
+    "initial_training": {
+      "first_delivery_day": "2025-10-15",
+      "last_delivery_day": "2025-12-31",
+      "days": 78,
+      "quarters": 7492
+    },
+    "warmup": {
+      "first_delivery_day": "2026-01-01",
+      "last_delivery_day": "2026-01-31",
+      "days": 31,
+      "quarters": 2976
+    },
+    "scoring": {
+      "first_delivery_day": "2026-02-01",
+      "last_delivery_day": "2026-09-30",
+      "days": 242,
+      "quarters": 23228
+    }
+  },
+  "variants": {
+    "residual_load_median": {
+      "status": "FAILED",
+      "fitted_folds": 0,
+      "scored_quarters": 0,
+      "wis": null
+    },
+    "residual_load_median_plus_iqr": {
+      "status": "FAILED",
+      "fitted_folds": 0,
+      "scored_quarters": 0,
+      "wis": null
+    }
+  },
+  "decision": "Keep the price control. The incremental WIS of spread is unknown. Reopen when a qualifying member archive covers the registered dates."
+}
