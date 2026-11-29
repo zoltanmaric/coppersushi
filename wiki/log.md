@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] decision | Early British auction history
+
+The [GB auction study](price-forecasting/research/early-british-auction.md) recovered two pre-cutoff editions. Missing training history leaves the feature’s skill unresolved. The price control reproduced the accepted predictions across the full decision window.

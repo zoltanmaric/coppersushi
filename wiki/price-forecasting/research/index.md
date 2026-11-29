@@ -4,7 +4,7 @@ The [price-history baseline](prices-only-baseline.md) has a [recorded result](..
 
 The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possible additions. Its first diagnostic checks whether median errors at each quarter position recur across development periods.
 
-The [early British auction comparison](early-british-auction.md) is selected in the five-experiment development study.
+The [early British auction comparison](early-british-auction.md) failed its coverage check. Two of 351 required editions were recovered. Continue with independent comparisons while the GB feature awaits a timestamped archive.
 
 ## Candidates
 
