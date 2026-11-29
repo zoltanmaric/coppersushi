@@ -109,7 +109,17 @@
       "matched_candidate_quarters": 0,
       "paired_wis_difference": null,
       "independently_unresolved_demand_days": 50,
-      "first_required_prior_edition": "2025-10-14"
+      "first_required_prior_edition": "2025-10-14",
+      "prior_day_demand_unresolved_targets": 51,
+      "targets_with_current_or_prior_demand_unresolved": 63,
+      "prior_day_demand_unassessed_history": [
+        "2025-10-14"
+      ]
     }
+  },
+  "recovery_artifacts": {
+    "entsoe_public_value_detail": "recovery/entsoe/signed-out-detail-samples.csv",
+    "rebase_cutoff_queries": "recovery/rebase",
+    "electricity_maps_scope": "recovery/electricity-maps"
   }
 }
