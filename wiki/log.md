@@ -750,3 +750,7 @@ Recorded the [unprompted merge decisions](agent-harness-engineering.md#forecast-
 ## [2026-11-28] query | Forecast engineering handoff
 
 Recorded the [newcomer handoff trial](agent-harness-engineering.md#forecast-handoff) and its inference limits.
+
+## [2026-11-28] decision | Immutable forecast workflow releases
+
+The [forecast execution design](price-forecasting/forecast-infrastructure.md#cloud-execution) records what keeps the scheduled Batch image fixed through later Metaflow deployments.
