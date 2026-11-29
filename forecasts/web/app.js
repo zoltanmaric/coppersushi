@@ -78,6 +78,70 @@
       definition(details, "Limitations", Array.isArray(review.limitations) ? review.limitations.join(" ") : review.limitations);
       definition(details, "Decision", review.decision);
     }
+    const historicalStatus = $("status").textContent;
+    const ops = D.operations;
+    const berlinTime = (value) => new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "long",
+    }).format(new Date(value));
+    function renderIssued() {
+      const day = ops.days.find((item) => item.date === $("issued-day").value);
+      $("issue-prices").hidden = !day?.quarters;
+      $("issue-summary").textContent = day?.error ?? (day
+        ? `Verified live issue · ${day.quarters.length} quarters · Monthly fit ${day.fit}`
+        : "No delivery dates were due in this export.");
+      $("issue-times").textContent = day?.quarters
+        ? `Issued ${berlinTime(day.issued)} · First verified read ${berlinTime(day.observed)} · Deadline ${berlinTime(day.deadline)}`
+        : day ? `Deadline ${berlinTime(day.deadline)}` : "";
+      $("issue-head").replaceChildren();
+      $("issue-rows").replaceChildren();
+      if (!day?.quarters) return;
+      drawIssuedCurve(day.quarters, $("issue-method").value);
+      const head = el("tr");
+      for (const label of ["Berlin time", ...day.quantiles.map((q) => `P${q * 100}`)]) head.append(el("th", label));
+      $("issue-head").append(head);
+      for (const quarter of day.quarters) {
+        const row = el("tr");
+        row.append(el("th", berlinTime(quarter.delivery_utc)));
+        for (const value of quarter[$("issue-method").value]) row.append(el("td", fmt(value)));
+        $("issue-rows").append(row);
+      }
+    }
+    function drawIssuedCurve(quarters, method) {
+      const chart = $("issued-chart");
+      chart.replaceChildren();
+      const values = quarters.map((quarter) => quarter[method]);
+      const low = Math.floor(Math.min(...values.map((q) => q[0])));
+      const high = Math.max(low + 1, Math.ceil(Math.max(...values.map((q) => q[4]))));
+      const x = (i) => 64 + 665 * i / (values.length - 1);
+      const y = (price) => 190 - 169 * (price - low) / (high - low);
+      for (const price of [low, (high + low) / 2, high]) {
+        svg("line", {x1: 60, x2: 732, y1: y(price), y2: y(price), stroke: "var(--line)"}, chart);
+        svg("text", {x: 54, y: y(price) + 4, "text-anchor": "end"}, chart, price.toFixed(1));
+      }
+      const points = (k) => values.map((q, i) => `${x(i)},${y(q[k])}`);
+      for (const [lo, hi, fill] of [[0, 4, "var(--band-wide)"], [1, 3, "var(--band)"]]) {
+        svg("polygon", {points: points(lo).concat(points(hi).reverse()).join(" "), fill}, chart);
+      }
+      svg("polyline", {points: points(2).join(" "), fill: "none", stroke: "var(--gold)", "stroke-width": 2}, chart);
+      const clock = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Berlin", timeStyle: "short"});
+      for (const i of [0, Math.floor(values.length / 2), values.length - 1]) {
+        svg("text", {x: x(i), y: 213, "text-anchor": "middle"}, chart, clock.format(new Date(quarters[i].delivery_utc)));
+      }
+    }
+    if (ops) {
+      $("issued-link").hidden = false;
+      $("issued-as-of").textContent = `AWS snapshot · ${berlinTime(ops.checked_at)}`;
+      $("schedule-snapshot").hidden = false;
+      $("aws-as-of").textContent = `${ops.region} · Checked ${berlinTime(ops.checked_at)}`;
+      for (const item of ops.schedules) {
+        $("schedules").append(el("li", `${item.name} · ${item.state.toLowerCase()} · ${item.expression} ${item.zone} · ${item.workflow} v${item.version}`));
+      }
+      for (const day of [...ops.days].reverse()) option($("issued-day"), day.date, day.date);
+      $("issued-day").addEventListener("change", renderIssued);
+      $("issue-method").addEventListener("change", renderIssued);
+      renderIssued();
+    }
+    const views = ["explore", "understand", "trace", ...(ops ? ["issued"] : [])];
     let index = 0,
       quarterIndex = 0,
       node = "features";
@@ -112,12 +176,12 @@
       );
     }
     function address(view) {
-      if (view === "trace") return "#trace";
+      if (view === "trace" || view === "issued") return "#" + view;
       return `#${view}?day=${D.days[index].date}&method=${$("method").value}&period=${$("period").value}`;
     }
     function route() {
-      const view = location.hash.slice(1).split("?")[0] || "explore";
-      const target = ["explore", "understand", "trace"].includes(view)
+      const view = location.hash.slice(1).split("?")[0] || (ops ? "issued" : "explore");
+      const target = views.includes(view)
         ? view
         : "explore";
       const p = new URLSearchParams(location.hash.split("?")[1] || "");
@@ -134,6 +198,9 @@
       overview();
       if (methods.includes(p.get("method")))
         $("method").value = p.get("method");
+      $("status").textContent = target === "issued" ? "AWS ISSUANCE" : historicalStatus;
+      $("review-summary").hidden = target === "issued" || !review?.result;
+      $("historical-notice").hidden = target === "issued" || !historical;
       for (const section of document.querySelectorAll(".view"))
         section.hidden = section.id !== target;
       for (const a of document.querySelectorAll("nav a")) {
@@ -145,12 +212,12 @@
     function links() {
       for (const a of document.querySelectorAll('a[href^="#"]')) {
         const target = a.getAttribute("href").slice(1).split("?")[0];
-        if (["explore", "understand", "trace"].includes(target))
+        if (views.includes(target))
           a.href = address(target);
       }
     }
     function refreshAddress() {
-      const view = location.hash.slice(1).split("?")[0] || "explore";
+      const view = location.hash.slice(1).split("?")[0] || (ops ? "issued" : "explore");
       history.replaceState(null, "", address(view));
       links();
     }

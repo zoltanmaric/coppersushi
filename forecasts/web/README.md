@@ -18,3 +18,21 @@ Run the DOM integration check against an export.
 npm install --prefix data/forecasts/ui-test --no-save jsdom@26.1.0
 NODE_PATH="$PWD/data/forecasts/ui-test/node_modules" node forecasts/web/tests/viewer.cjs data/forecasts/explainers/RUN_ID
 ```
+
+## Daily AWS editions
+
+With the forecast AWS profile and region configured, include every delivery date
+from the first live issue through the last elapsed publication deadline:
+
+```sh
+pixi run --locked python -m forecasts.explain --run data/forecasts/runs/RUN_ID \
+  --aws-from 2026-11-30 --output data/forecasts/explainers/NEW_EXPORT
+```
+
+The exporter reads the three EventBridge schedules and the settings pin bound
+to the daily workflow. For each earlier release, add
+`--prior-release LAST_DELIVERY_DATE PIN_FILE` using its retained live pin.
+The [operations reader](../operations/README.md) checks the edition, monthly fit
+and on-time first read. Each due date appears even if verification fails.
+The browser opens the latest day and can switch between the two methods.
+The export is a dated offline snapshot. Run the command again to include new issues.

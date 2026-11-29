@@ -13,7 +13,7 @@ The Germany–Luxembourg day-ahead forecast has its own [product package](../for
 
 ## Architecture
 
-Read the [forecast stages and connections](../forecasts/web/pipeline.json) directly in the checkout. The viewer renders this definition as its **How it works** diagram. [Open the interactive diagram with a saved run](../forecasts/web/README.md).
+Read the [forecast stages and connections](../forecasts/web/pipeline.json) directly in the checkout. The viewer renders the historical computation in **How it works**. Its [AWS export](../forecasts/web/README.md#daily-aws-editions) shows the schedule state at export time and each delivery day’s verified edition. [Open the interactive diagram with a saved run](../forecasts/web/README.md).
 
 Scientific contracts and decisions remain in the design pages linked above. The viewer links to their recorded revisions. The [cloud execution record](price-forecasting/forecast-infrastructure.md#cloud-execution) covers AWS fit and issue evidence.
 

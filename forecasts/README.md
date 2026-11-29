@@ -6,6 +6,7 @@ Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin deliv
 
 | What you want to inspect | Where to start |
 |---|---|
+| What did AWS issue for each delivery day, and when was it verified? | [Issued forecasts in the Observatory](web/README.md#daily-aws-editions) |
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
 | Which features enter the monthly fit and the daily prediction? | [Model](model/README.md) |
 | Where do realised prices enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
@@ -40,6 +41,8 @@ flowchart TB
     editions --> reader
     receipts --> reader
     models --> reader
+    reader -->|Verified quarters and first-read time| viewer["Offline Forecast Observatory"]
+    scheduler["EventBridge Scheduler"] -->|Schedule state and workflow version at export| viewer
     click fit "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click reader "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/README.md"
