@@ -1,6 +1,6 @@
 # Does weather ensemble spread improve DE–LU price intervals?
 
-**Outcome: missing member editions.** Both weather comparisons failed before fitting. The [source audit](../../../forecasts/evidence/weather-ensemble-spread/source-audit.md) identifies the archive and timing evidence needed to reopen them.
+**Missing member editions.** Both weather comparisons failed before fitting. The [source audit](../../../forecasts/evidence/weather-ensemble-spread/source-audit.md) identifies the archive and timing evidence needed to reopen them.
 
 **Frozen proposal.** The [approved plan](https://github.com/zoltanmaric/coppersushi/blob/7d5c786e/specs/kpler-wis.html) requests this comparison independently of the four other experiments. Disagreement about tomorrow’s German residual load could identify quarters in which CatBoost should widen its price intervals. The [accepted price model](../../../forecasts/reports/evaluation.json) covered only 60.1% of quarters with its 95% interval (MLflow `4d647013a5414b35ad4fdc8db0175a33`). The [Kpler synthesis](kpler-day-ahead-features.md) motivates preserving coherent weather scenarios. Cost is one source audit and up to three sets of nine monthly fits. Learning a weather-to-MW model is a separate experiment.
 
@@ -30,9 +30,13 @@ The independent price control refitted all nine months. All ten published quanti
 
 ### Reproduction
 
-From a clean checkout, point `BASELINE_SNAPSHOT` at the registered snapshot and `ACCEPTED_RUN` at the saved forecast run `df111a196c10416aa61d2a15`. The control writes a fresh MLflow execution to the [local forecast store](../../../forecasts/execution/README.md). The inventory command reports the physical tables and the Berlin delivery grid used by the audit.
+The two original MLflow runs and fitted bundle are preserved in the local study store at `$HOME/.local/share/coppersushi/forecast-research/weather-ensemble-spread`. Set `FORECAST_DATA_ROOT` to that directory to inspect them with the [tracking tools](../../../forecasts/execution/README.md). Use a separate store for verification runs.
+
+From a clean checkout, point `BASELINE_SNAPSHOT` at the registered snapshot and `ACCEPTED_RUN` at the saved forecast run `df111a196c10416aa61d2a15`. The control reads the proposal from its original Git commit. The conditional fetch below recovers it in a shallow clone or after a squash merge. The inventory command reports the physical tables and the Berlin delivery grid used by the audit.
 
 ```sh
+proposal=0a18178c829eea487a8eafa76a1dcb1367d90ed9
+git cat-file -e "$proposal^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$proposal"
 pixi run --locked --environment runtime python -m scripts.weather_ensemble_spread.price_control --snapshot "$BASELINE_SNAPSHOT" --accepted-run "$ACCEPTED_RUN"
 pixi run --locked --environment runtime python -m scripts.weather_ensemble_spread.snapshot_inventory --snapshot "$BASELINE_SNAPSHOT"
 ```
