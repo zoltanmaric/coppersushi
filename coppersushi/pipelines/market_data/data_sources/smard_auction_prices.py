@@ -1,5 +1,5 @@
 """SMARD series 4169, native DE–LU auction prices in EUR/MWh."""
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 import json
 from urllib.request import Request
@@ -22,6 +22,11 @@ def request(zone: str, day: MarketDay) -> Request:
     epoch_ms = int(first.start_time_utc.timestamp()) * 1000
     grain = "quarterhour" if day.market_time_unit == "15min" else "hour"
     return Request(f"https://www.smard.de/app/chart_data/4169/DE/4169_DE_{grain}_{epoch_ms}.json")
+
+
+def publication_deadline(day: MarketDay) -> datetime:
+    """SMARD delivers day-ahead prices within two hours of local noon gate closure."""
+    return datetime.combine(day.date - timedelta(days=1), time(14), tzinfo=day.zone)
 
 
 def prices(body: bytes, zone: str, day: MarketDay) -> list[PriceRow]:

@@ -73,6 +73,6 @@ class AttemptOutcome(Poll):
     invocation_id: UUID | None = None
     publisher_retry_at: AwareDatetime | None = None
     completed_at: AwareDatetime
-    outcome: Literal["validated", "empty", "failed"]
+    outcome: Literal["validated", "empty", "pending", "failed"]
     rows: Annotated[int, Field(ge=0)]
     diagnostic: str | None = None

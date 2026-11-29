@@ -26,6 +26,10 @@ The frozen training and evaluation contract below uses SMARD. For daily issuance
 
 [SMARD's Germany–Luxembourg price feed](https://www.smard.de/app/chart_data/4169/DE/index_quarterhour.json), filter `4169`, provides the weekly quarter-hour series. The diagnostic collector records the exact requests. October 2025–September 2026 contains 35,040 quarter-hours with native market resolution. Attribute Bundesnetzagentur | SMARD.de.
 
+[EPEX SPOT’s auction timetable](https://www.epexspot.com/sites/default/files/download_center_files/sdac-fallback-manual.pdf) places gate closure at 12:00 local time and preliminary results at 12:55. [SMARD’s market data description](https://www.smard.de/home/marktdaten) allows two hours after gate closure for day-ahead price delivery, or 14:00 local time.
+
+At 12:29 UTC on Sunday, November 29, 2026, the weekly index ended at November 23. The [file for Monday, November 30](https://www.smard.de/app/chart_data/4169/DE/4169_DE_quarterhour_1795993200000.json) returned HTTP 404 with an empty body. A poll for Monday can therefore reach the feed before its new weekly file appears.
+
 Keep negative prices. Use only auction results already available at forecast issue time. Candidate lags from the diagnostic: the same local-clock quarter 1, 2, 7 and 14 days earlier; previous-day/week mean, minimum and maximum. Publication latency of the public price feed was not independently audited. A Berlin delivery day can contain 92, 96 or 100 quarters.
 
 For a single delivery day, refresh requires every Berlin quarter on the four lag dates (1, 2, 7 and 14 days earlier). A contiguous training refresh requires every quarter throughout its requested window. The November 23, 2026 archive had gaps on November 20 and 21. Neither supplies a feature for November 25 delivery. This separates an irrelevant gap from a missing required price. [Daily refresh regression](../../forecasts/inputs/tests/test_fresh_sources.py) · [Source review](https://github.com/zoltanmaric/coppersushi/pull/320#discussion_r4671411210).

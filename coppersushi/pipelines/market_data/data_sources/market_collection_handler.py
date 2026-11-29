@@ -73,8 +73,11 @@ def handler(event: dict, context: _Invocation) -> dict:
         recovered = {attempt.zone for attempt in attempts if attempt.outcome != "failed"}
         previous = read_invocation_failures(client, bucket, day, invocation_id)
         return _deferred(request, day, pause, [failure for failure in previous if failure.zone not in recovered])
-    return {"publisher": request.publisher, "delivery_day": day.isoformat(),
-            "attempt_ids": [str(attempt.attempt_id) for attempt in attempts]}
+    result = {"publisher": request.publisher, "delivery_day": day.isoformat(),
+              "attempt_ids": [str(attempt.attempt_id) for attempt in attempts]}
+    if any(attempt.outcome == "pending" for attempt in attempts):
+        result["status"] = "pending"
+    return result
 
 
 def _deferred(request: PollRequest, day: date, pause: PublisherCoolingDown, failures: list[AttemptOutcome]) -> dict:

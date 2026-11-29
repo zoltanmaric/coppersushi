@@ -93,9 +93,9 @@ def _checked_receipt(fields: dict[str, object], attempt_id: UUID) -> Receipt:
 
 
 def save_diagnostic(client: "S3Client", bucket: str, outcome: AttemptOutcome) -> None:
-    """Record a diagnosed failure for point-in-time lookup by delivery day."""
-    if outcome.outcome != "failed":
-        raise ValueError("Only failed attempts have a separate diagnostic")
+    """Record a pending publication or diagnosed failure for point-in-time lookup by delivery day."""
+    if outcome.outcome not in ("pending", "failed"):
+        raise ValueError("Only pending or failed attempts have a separate diagnostic")
     key = _diagnostic_key(outcome)
     put_once(client, bucket, key, outcome.model_dump_json().encode())
 

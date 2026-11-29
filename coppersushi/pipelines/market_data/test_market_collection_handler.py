@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -94,3 +95,35 @@ def test_cooldown_retry_reports_unfinished_archive_attempt(monkeypatch: pytest.M
             market_collection_handler.handler(event, invocation)
     assert market_collection_handler.handler(event, SimpleNamespace(aws_request_id=str(uuid4())))["status"] == "deferred"
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize(("delivery", "observed", "status", "body", "expected"), [
+    ("2026-11-30", "2026-11-29T12:59:59Z", 404, b"", "pending"),
+    ("2026-11-30", "2026-11-29T13:00:00Z", 404, b"", "HTTP 404"),
+    ("2026-08-03", "2026-08-02T11:59:59Z", 404, b"", "pending"),
+    ("2026-08-03", "2026-08-02T12:00:00Z", 404, b"", "HTTP 404"),
+    ("2026-12-01", "2026-11-30T12:30:00Z", 404, b"", "HTTP 404"),
+    ("2026-11-30", "2026-11-29T12:30:00Z", 503, b"", "HTTP 503"),
+    ("2026-11-30", "2026-11-29T12:30:00Z", 404, b"unexpected", "HTTP 404"),
+    ("2026-11-30", "2026-11-29T13:00:00Z", 200, None, "missing 95 intervals"),
+])
+def test_smard_publication_window(monkeypatch, delivery, observed, status, body, expected):
+    store = CollectorS3()
+    if body is None:
+        body = (Path(__file__).parent / "fixtures" / "smard_partial_week.json").read_bytes()
+    received = datetime.fromisoformat(observed)
+    invocation = SimpleNamespace(aws_request_id=str(uuid4()))
+    monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
+    monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
+    monkeypatch.setattr(market_collection_handler, "collect_day",
+                        partial(collect_market_editions.collect_day, clock=lambda: received))
+    monkeypatch.setattr(collect_market_editions, "urlopen",
+                        lambda req, timeout: addinfourl(BytesIO(body), {}, req.full_url, status))
+    event = {"publisher": "smard", "delivery_day": delivery}
+    if expected == "pending":
+        assert market_collection_handler.handler(event, invocation)["status"] == "pending"
+    else:
+        with pytest.raises(RuntimeError, match=expected):
+            market_collection_handler.handler(event, invocation)
+    record, = [value for key, value in store.objects.items() if "/outcomes/" in key]
+    assert (b'"outcome":"pending"' if expected == "pending" else b'"outcome":"failed"') in record

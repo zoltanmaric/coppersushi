@@ -34,6 +34,8 @@ flowchart TB
 
 The [collector](data_sources/collect_market_editions.py) checks the publisher’s saved cooldown before each request. An active cooldown defers the poll.
 
+SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Before 14:00 market time the collector records that response as pending. From 14:00 it reports a missing file or missing delivery intervals as a failure. Valid prices remain available in the archive.
+
 ## Write and read an edition
 
 1. Save the response with [`save_response`](data_sources/responses.py). It returns the receipt once the raw bytes are durable. A transport error goes through `save_failure`.

@@ -766,3 +766,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-28] ingest | Kpler day-ahead power forecasting
 
 [Methodology and ranked feature candidates](price-forecasting/research/kpler-day-ahead-features.md) connect Kpler’s next-day model and morning revisions to experiments possible at the DE–LU issue cutoff.
+
+## [2026-11-29] query | SMARD weekly file availability
+
+Recorded the Sunday observation for the [Germany–Luxembourg price feed](price-forecasting/data-sources.md).
