@@ -14,7 +14,7 @@ description: Guides pull request creation, review, stacking, and local cleanup w
 ## Lifecycle protocol
 
 - **At PR creation**, **before marking ready for review**, and **when reviewing**, apply the fission tests:
-  - *The and-test*: if one plain title cannot cover every commit without "and", it is at least two PRs.
+  - *The and-test*: group the actual acceptance evidence by the decision it settles. If one claim can pass while another remains open, sketch the smallest working lower layer that proves the first, including its dependencies and tests. Place the remaining decision and integrated proof at the tip. Offer the strongest viable split in the owner-facing verdict, even if you prefer keeping one PR. Keep a fix and the evidence for that same claim together.
   - *The piggyback test*: any change that entered as "while we're at it" is a candidate layer.
 - **When scope grows inside an open PR** (a piggyback lands), record it immediately in a "Piggybacks" ledger in the PR body, one line per item **stating the verdict**: "rides — must be understood with the feature: <reason>" or "separable — chop offered". The fission decision at ready-time then reads off the ledger instead of anyone's memory.
 - When a test fires, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
@@ -25,6 +25,32 @@ description: Guides pull request creation, review, stacking, and local cleanup w
 - Once a PR is ready for review, watch its review threads and checks while other work continues; stop watching when it becomes draft, merges or closes.
 - As soon as you learn a PR merged or closed, remove its local branch and unused worktree. Preserve uncommitted or local-only work and branches still needed by open PRs; report any cleanup blocked by those conditions. Use the worktree manager's archive operation for managed worktrees.
 - When a goldfish reviews a PR touching `.agents/` or any `AGENTS.md`, the critic reads `.agents/skills/AGENTS.md` and the vendor guidelines it links before the diff.
+
+## Merge readiness for large changes
+
+For a spec-sized change, including a conditional merge recommendation, run
+`python .agents/skills/pull-request/scripts/coverage.py BASE HEAD` with the PR's
+immediate base. Use the checkout-specific record it creates. It lists the skill and PR template questions, changed files and owning README
+hierarchy. Assess the PR packet against those questions. Map each material decision to the
+artifacts the applicable rules govern before considering earlier verdicts.
+
+Assign unsupported questions to fresh [implementation reviewers](../spec/SKILL.md#engineering-handoff)
+by review obligation. Give each a distinct scope and the relevant artifacts.
+For each question, inspect the least convincing instance, then follow it through
+the next consumer. Quote or locate the actual evidence at both ends. A rule
+about a reader-facing artifact must be satisfied by that artifact. A clean
+example elsewhere cannot justify a general verdict.
+
+Key `answers` by question. Record `status` (supported, finding, excluded, open),
+`evidence` and `judgment`; for supported judgments record the strongest
+`counterexample` examined and what ruled it out. Record actual exceptions as
+findings even if they do not block merge. Have a fresh critic challenge the
+weakest answers against the original questions and their consumers. Resolve
+each discrepancy or carry it into the verdict. Fill `critic` with the independent
+reviewer’s identity, their actual challenge, and its disposition. Link or attach
+the completed record where the next reviewer can retrieve it. Run `--check`;
+name remaining gaps in the verdict and reuse
+supported answers while they cover the proposed revision.
 
 ## Review findings
 

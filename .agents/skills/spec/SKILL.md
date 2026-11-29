@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Maintain a concise HTML explainer spec as the working memory of a large or multi-session task. Use when work spans sessions, when the user asks for a spec or brief, or when a grill ends on a task too big to carry in a confirmed summary alone.
+description: Design and carry large changes through implementation and independent engineering handoff. Maintain the HTML spec as working memory. Use when work spans sessions, when the user asks for a spec or brief, or when a grill ends on a task too big to carry in a confirmed summary alone.
 ---
 
 # spec — a task-scoped HTML explainer
@@ -25,6 +25,29 @@ an HTML diagram, or both; omit whichever adds no useful information.
 
 Distinguish the verified baseline, agreed changes and parked ideas. Deferred ideas
 do not enter implementation steps or completion criteria.
+
+## Engineering handoff
+
+Start with the consumer’s goal, the simplest complete design and its defining
+tradeoff. Give a fresh engineer the proposed design to challenge. Follow the
+agreed approval authority. Revisit boundaries as the implementation takes shape.
+
+The lead owns the outcome through handoff. Before declaring it ready, verify
+what the next person will actually receive and can do with it. When the work
+changes, establish which earlier evidence still supports that claim.
+
+For the final implementation handoff, run a fresh [goldfish](../goldfish/SKILL.md)
+on the resulting PR or cumulative stack tip using the [PR review and coverage criteria](../pull-request/SKILL.md#merge-readiness-for-large-changes). Give the reviewer the original brief and a plausible follow-up
+change. Have them explain the system from the README, diagram and tree, predict
+where the change belongs, then check their account against the implementation.
+For changed architecture claims, have them compare the before/after diagrams
+with the entry points that implement each affected responsibility. Ask for the
+claim and its evidence or discrepancy. The lead follows up on any uncovered claim
+before accepting the architectural verdict.
+Record the revision, coverage evidence, architectural and merge verdicts, and
+anything still unverified.
+
+Carry unresolved tradeoffs and the next verifiable step into the next session.
 
 Guardrails:
 

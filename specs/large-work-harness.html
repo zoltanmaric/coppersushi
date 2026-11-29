@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Could another engineer own this system?</title>
+  <link rel="stylesheet" href="../theme/article.css">
+  <link rel="stylesheet" href="spec.css">
+</head>
+<body>
+<header><a class="brand" href="#overview">COPPER SUSHI <span>/ ENGINEERING</span></a><span class="status">PILOT TESTED</span></header>
+<main>
+<div class="intro" id="overview">
+  <p class="eyebrow">AGENT-LED ENGINEERING</p>
+  <h1>Could another engineer<br><em>own this system?</em></h1>
+  <p class="dek">The owner explains the outcome once. A lead engineer carries the design through implementation until someone new can explain it, defend its important choices and find their way around the code.</p>
+</div>
+<section>
+  <h2>Start at the whiteboard</h2>
+  <p>Imagine a 45–60 minute system design interview. What matters enough to spend the interview on? Establish who needs the system and what they need it to do. Identify the few concepts they deal with. Draw a complete design for their main journey. Spend the remaining time on the constraint that most shapes the design and the credible alternative it rules out. This adapts the <a href="https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery" target="_blank" rel="noopener">Hello Interview delivery framework</a>.</p>
+  <p>The lead owns that reasoning across the whole change. Specialists can investigate or build pieces. The lead decides how those pieces fit and revisits the boundaries when the implementation reveals a simpler design.</p>
+</section>
+<section>
+  <h2>Read the design at three scales</h2>
+  <dl>
+    <dt><strong>The system diagram</strong></dt>
+    <dd>A newcomer can point to the consumer, follow a meaningful operation across components, and say who owns the state at each handoff. The diagram leaves room to discuss the tradeoff that matters.</dd>
+    <dt><strong>The repository</strong></dt>
+    <dd>Give that engineer a plausible follow-up change. From the component names, folder tree and owning READMEs, where would they start? Open the code and see whether their prediction was right. One deployable service may own several packages. Their responsibilities should still be recognizable.</dd>
+    <dt><strong>The pull request</strong></dt>
+    <dd>The reviewer can explain what capability this change adds, how it fits into the resulting system, and which decision they are being asked to accept. Choose the review boundary around that decision.</dd>
+  </dl>
+</section>
+<section>
+  <h2>Let a newcomer give the design review</h2>
+  <p>At design time, give a fresh engineer the original brief and the proposed design. Let them choose the hardest question. After implementation, give a fresh engineer the brief and the resulting checkout. With the author silent, have them draw the system, walk one journey, and locate the next change. Ask which choice they would challenge and why. Check their account against the code. Agreement between agents is cheap; a correct prediction about unfamiliar code is observable.</p>
+  <p>When their account breaks down, the lead owns the repair. A confused reader may have exposed an awkward component boundary, a misleading name, an inaccurate drawing or a PR that asks two unrelated questions. Change whichever caused the confusion. The lead brings the owner back when the choice changes what the product promises or exceeds the authority the owner delegated.</p>
+</section>
+<section>
+  <h2>Decide whether to hand it over</h2>
+  <p>At merge time the lead maps the proposed change to the <a href="../.agents/skills/pull-request/SKILL.md#merge-readiness-for-large-changes" target="_blank" rel="noopener">PR review questions</a>. The evidence record lets a fresh engineer see which decisions still need work.</p>
+  <div class="table"><table>
+    <thead><tr><th scope="col">What the lead finds</th><th scope="col">What happens next</th></tr></thead>
+    <tbody>
+      <tr><td>An approval with no supporting evidence</td><td>A fresh reviewer traces the affected claim to its consumer and records what they found.</td></tr>
+      <tr><td>A supported judgment</td><td>An independent critic challenges the weakest evidence. The lead records what changed or why the judgment holds.</td></tr>
+      <tr><td>A challenged record that still covers the revision</td><td>The lead reuses it, preserves open findings and gives a scoped merge verdict.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The checker flags missing answers and critic evidence. The lead decides whether the evidence is sound and attaches the record to the verdict.</p>
+</section>
+<section>
+  <h2>Test the next handoff</h2>
+  <p>On <a href="https://github.com/zoltanmaric/coppersushi/pull/356" target="_blank" rel="noopener">the forecast port</a>, a fresh lead asked only whether the PR was ready found three omissions behind an earlier approval. The <a href="../wiki/agent-harness-engineering.md#forecast-handoff" target="_blank" rel="noopener">trial record</a> describes the comparison and its limits.</p>
+  <p>On the next substantial change outside forecasting, give the lead the brief once. Record which design decisions the owner has to reopen at handoff and how long review takes. Use that evidence to decide whether to keep the extra review cost.</p>
+</section>
+</main>
+</body>
+</html>

@@ -738,3 +738,15 @@ Recorded [historical fallback and cutoff rules](price-forecasting/forecast-infra
 ## [2026-11-28] ingest | Production feedback for coding agents
 
 Added three November engineering reports to [agent harness engineering](agent-harness-engineering.md#production-feedback).
+
+## [2026-11-28] query | Review delegation
+
+Recorded the [fresh-chat comparison](agent-harness-engineering.md#review-delegation) and its sample-size limit.
+
+## [2026-11-28] query | Merge review handoff
+
+Recorded the [unprompted merge decisions](agent-harness-engineering.md#forecast-handoff) on defective and approved revisions.
+
+## [2026-11-28] query | Forecast engineering handoff
+
+Recorded the [newcomer handoff trial](agent-harness-engineering.md#forecast-handoff) and its inference limits.
