@@ -2,7 +2,7 @@
 
 import argparse
 import csv
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
 from hashlib import file_digest
@@ -49,7 +49,7 @@ def _quarter(directory: Path, edition: str) -> dict:
         raise ValueError(f"Catalogue update date absent for {edition}")
     receipt = json.loads((directory / f"{edition}-receipt.json").read_text())
     as_of = date.fromisoformat(edition[:8])
-    totals: Counter[str] = Counter()
+    totals: defaultdict[str, Decimal] = defaultdict(Decimal)
     counts: Counter[str] = Counter()
     mannheim = []
     for _, unit in ElementTree.iterparse(path, events=["end"]):

@@ -108,6 +108,7 @@ def main() -> None:
         for revisions in events.values() for _, rows in revisions for row in rows
         if row.area in GERMAN_CONTROL_AREAS
     )
+    period_results: dict[str, object] = {}
     output = {
         'sha256': {p.name: sha256(p.read_bytes()).hexdigest()
                    for p in [*months, hierarchy_path, args.per_production, *rest]},
@@ -119,12 +120,12 @@ def main() -> None:
         'rest_samples': _inspect_rest(rest, hierarchy, notice_fuels),
         'geography': ('DE–LU and four German control areas. Plant-level quarter counts require '
                       'an EIC with German control-area evidence. REST sample counts cover DE–LU.'),
-        'periods': {},
+        'periods': period_results,
     }
     for name, start, end in PERIODS:
         days_by_flag = defaultdict(list)
-        quarters_by_flag = Counter()
-        examples = {}
+        quarters_by_flag: Counter[str] = Counter()
+        examples: dict[str, Example] = {}
         day = start
         while day < end:
             n_quarters, flags = _inspect_day(
@@ -136,7 +137,7 @@ def main() -> None:
                 quarters_by_flag[label] += len(quarters)
                 days_by_flag[label].append(day)
             day += DAY
-        output['periods'][name] = {
+        period_results[name] = {
             label: {'days': len(days), 'quarters': quarters_by_flag[label],
                     'dates': _date_ranges(days), 'example': examples.get(label)}
             for label, days in sorted(days_by_flag.items())
@@ -176,12 +177,14 @@ def _notices(paths: Iterable[Path]) -> Revisions:
                 _timestamp(row['EndTimeSeries(UTC)']), _number(row['AvailableCapacity[MW]']),
             ))
     thermal_events = {row.event for row in rows if row.fuel in FUELS.values()}
-    events = defaultdict(lambda: defaultdict(list))
-    for row in sorted(rows, key=lambda row: (row.event, row.revision, row.publication, row.area,
-                                              row.asset, row.status, str(row.start), str(row.end),
-                                              row.fuel, row.kind, str(row.availability))):
-        if row.event in thermal_events:
-            events[row.event][row.publication, row.revision].append(row)
+    events: dict[str, dict[tuple[datetime, int], list[Notice]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for notice in sorted(rows, key=lambda row: (row.event, row.revision, row.publication, row.area,
+                                                 row.asset, row.status, str(row.start), str(row.end),
+                                                 row.fuel, row.kind, str(row.availability))):
+        if notice.event in thermal_events:
+            events[notice.event][notice.publication, notice.revision].append(notice)
     return {event: sorted(revisions.items(), reverse=True) for event, revisions in events.items()}
 
 
@@ -233,6 +236,10 @@ def _matching(index: CapacityIndex, kind: str, asset: str, start: datetime,
     }
 
 
+def _ratings(candidates: Iterable[Capacity]) -> list[float]:
+    return sorted({candidate.mw for candidate in candidates if candidate.mw is not None})
+
+
 def _count_overlap(grid: Grid, label: str, start: datetime, end: datetime,
                   day_start: datetime) -> None:
     first = (start - day_start) // QUARTER
@@ -259,9 +266,9 @@ def _inspect_day(day: date, events: Revisions, hierarchy: CapacityIndex,
                     and row.start < finish and begin < row.end
                 )
                 break
-    grid = defaultdict(set)
-    by_asset = defaultdict(list)
-    parent_child = defaultdict(lambda: defaultdict(list))
+    grid: Grid = defaultdict(set)
+    by_asset: dict[tuple[str, str], list[Segment]] = defaultdict(list)
+    parent_child: dict[str, dict[str, list[Segment]]] = defaultdict(lambda: defaultdict(list))
 
     def flag(label: str, row: Notice, start: datetime, end: datetime,
              detail: object = None) -> None:
@@ -285,7 +292,7 @@ def _inspect_day(day: date, events: Revisions, hierarchy: CapacityIndex,
             if row.availability is not None and row.availability > 0:
                 flag('positive_availability_without_commissioned_latest_match', row, start, end)
         else:
-            mw = sorted({c.mw for c in candidates})
+            mw = _ratings(candidates)
             if row.availability is not None and row.availability > mw[-1]:
                 flag('available_above_all_registry_mw', row, start, end, mw)
             different_parent_fuels = sorted({c.parent_fuel for c in candidates if
@@ -360,10 +367,10 @@ def _date_ranges(days: list[date]) -> list[str]:
 
 def _inspect_rest(paths: Iterable[Path], hierarchy: CapacityIndex,
                  notice_fuels: dict[tuple[str, int, str], set[str]]) -> dict[str, object]:
-    summary = {}
+    summary: dict[str, object] = {}
     for path in paths:
-        counts = Counter()
-        examples = {}
+        counts: Counter[str] = Counter()
+        examples: dict[str, Example] = {}
         with ZipFile(path) as archive:
             for member in archive.namelist():
                 doc = ElementTree.fromstring(archive.read(member))
@@ -373,7 +380,7 @@ def _inspect_rest(paths: Iterable[Path], hierarchy: CapacityIndex,
                     if series.findtext('biddingZone_Domain.mRID') != ZONE:
                         continue
                     resource = 'production_RegisteredResource.'
-                    fuel = FUELS.get(series.findtext(resource + 'pSRType.psrType'))
+                    fuel = FUELS.get(series.findtext(resource + 'pSRType.psrType', default=''))
                     counts['all_zone_timeseries'] += 1
                     if fuel is None:
                         continue
@@ -397,7 +404,7 @@ def _inspect_rest(paths: Iterable[Path], hierarchy: CapacityIndex,
                         })
                     nominal_field = series.find(resource + 'pSRType.powerSystemResources.nominalP')
                     nominal = _number(nominal_field.text) if nominal_field is not None else None
-                    if nominal is None or nominal_field.get('unit') != 'MAW':
+                    if nominal_field is None or nominal is None or nominal_field.get('unit') != 'MAW':
                         counts['missing_nominal_mw'] += 1
                         continue
                     counts['child_id_and_nominal_mw' if child else 'parent_only_nominal_mw'] += 1
@@ -408,14 +415,18 @@ def _inspect_rest(paths: Iterable[Path], hierarchy: CapacityIndex,
                     lookup = _matching(hierarchy, kind, asset, start, start)
                     if not any(row.update <= publication for row in lookup):
                         counts['no_registry_row_by_document_creation'] += 1
-                    available = [float(p.text) for p in series.findall('Available_Period/Point/quantity')]
+                    available = []
+                    for point in series.findall('Available_Period/Point/quantity'):
+                        if point.text is None:
+                            raise ValueError(f'Missing available MW in {path.name} {member}')
+                        available.append(float(point.text))
                     if available and max(available) > nominal:
                         counts['available_above_xml_nominal_mw'] += 1
                     if lookup and all(row.mw != nominal for row in lookup):
                         counts['xml_nominal_mw_disagrees_with_latest_registry'] += 1
                         examples.setdefault('latest_registry_nominal_mw_disagreement', {
                             'event': event, 'revision': int(revision), 'asset': asset,
-                            'xml_nominal_mw': nominal, 'registry_mw': sorted({c.mw for c in lookup}),
+                            'xml_nominal_mw': nominal, 'registry_mw': _ratings(lookup),
                         })
                     if any(row.mw == nominal and row.parent == parent and row.fuel == fuel
                            for row in lookup):
@@ -426,7 +437,7 @@ def _inspect_rest(paths: Iterable[Path], hierarchy: CapacityIndex,
                             'event': doc.findtext('mRID'), 'revision': doc.findtext('revisionNumber'),
                             'event_start': str(start), 'created': str(publication),
                             'parent': parent, 'child': child, 'fuel': fuel, 'xml_nominal_mw': nominal,
-                            'registry_mw': sorted({c.mw for c in lookup}),
+                            'registry_mw': _ratings(lookup),
                             'registry_parent': sorted({c.parent for c in lookup}),
                             'registry_fuel': sorted({c.fuel for c in lookup}),
                         })

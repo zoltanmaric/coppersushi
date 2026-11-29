@@ -5,6 +5,7 @@ import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 
 ISSUE = datetime.fromisoformat("2026-07-15T09:00:00Z")
@@ -35,7 +36,7 @@ def main() -> None:
     parser.add_argument("reported", type=Path, help="July 2026 reported-date response")
     args = parser.parse_args()
 
-    revisions = {}
+    revisions: dict[str, dict[str, Any]] = {}
     receipts = {}
     for mode in ("concerned", "reported"):
         content = getattr(args, mode).read_bytes()
@@ -47,7 +48,7 @@ def main() -> None:
             if revisions.setdefault(message, row) != row:
                 raise ValueError(f"EEX responses differ for {message}")
 
-    latest_at_issue = {}
+    latest_at_issue: dict[str, tuple[int, dict[str, Any]]] = {}
     for message, row in revisions.items():
         event, _, revision = message.rpartition("_")
         candidate = int(revision)
@@ -55,7 +56,7 @@ def main() -> None:
         if datetime.fromisoformat(row["modified"]) <= ISSUE and candidate > retained_revision:
             latest_at_issue[event] = (candidate, row)
 
-    overlaps = {eic: [] for eic in ASSETS}
+    overlaps: dict[str, list[dict[str, Any]]] = {eic: [] for eic in ASSETS}
     for _, row in latest_at_issue.values():
         eic = row["eIC"]
         if eic not in overlaps or row["eventStatus"] != "Active":
