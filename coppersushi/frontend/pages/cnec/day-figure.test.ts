@@ -79,6 +79,18 @@ test('interval and selection updates retain distinct stable map insertion points
   expect(layers.findIndex(layer=>layer.id===countryAnchor)).toBeLessThan(layers.findIndex(layer=>layer.id==='boundaries'));
 });
 
+test.each(['line', 'transformer', null] as const)('only draws overlays with coordinates when the interval has %s geometry', kind => {
+  const data = drawingFixture();
+  data.intervals[0].constraints = data.intervals[0].constraints.filter(row =>
+    row.geometry !== null && data.elements[row.geometry].kind === kind);
+  const figure = dayFigure(data, 0, null, 'DE', {mapbox:{}, uirevision:'camera'}, zoneFeatures(data));
+  const overlays = figure.data.filter(trace => trace.type === 'scattermapbox');
+  expect(overlays.every(trace => Array.isArray(trace.lon) && trace.lon.length > 0)).toBe(true);
+  expect(overlays.some(trace => trace.name === 'market-binding CNECs glow')).toBe(kind === 'line');
+  expect(overlays.some(trace => trace.name === 'binding transformers and PSTs')).toBe(kind === 'transformer');
+  expect(figure.data.some(trace => trace.type === 'choroplethmapbox')).toBe(true);
+});
+
 test('an expired selection emits no temporary empty ray-label trace',()=>{
   const figure=draw('UNKNOWN');
   expect(figure.data.some(trace=>trace.name==='ray contributions')).toBe(false);
