@@ -105,6 +105,29 @@
         "unitMeasure": "MW",
         "capacityIntervals": []
       }
+    ],
+    "11W0-0000-0004-B": [
+      {
+        "messageID": "GKM-260629072200-820#2849_003",
+        "modified": "2026-07-06T15:40:58.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-07-16T04:00:00.000Z",
+        "eventStop": "2026-07-16T16:00:00.000Z",
+        "facilityName": "GKM AG DBEnergie",
+        "unitName": "GKM AG DBEnergie",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 111.2,
+        "availableCapacity": 35.9,
+        "nonAvailableCapacity": 75.3,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      }
     ]
+  },
+  "sum_of_reported_unavailable_mw": {
+    "11W0-0000-0005-8": 463.6,
+    "11W0-0000-0006-5": 309.1,
+    "11W0-0000-0004-B": 75.3
   }
 }

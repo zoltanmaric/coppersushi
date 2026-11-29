@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from hashlib import file_digest
 import json
+import re
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -40,6 +41,13 @@ def main() -> None:
 
 def _quarter(directory: Path, edition: str) -> dict:
     path = directory / f"{edition}-EinheitenVerbrennung.xml"
+    url = f"https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_{edition}.zip"
+    catalogue = (directory / "mastr.html").read_text()
+    entry = catalogue.split(f'href="{url}"', 1)[1].split('<h4', 1)[0]
+    updated = re.search(r"Letzte Aktualisierung: (\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2})", entry)
+    if updated is None:
+        raise ValueError(f"Catalogue update date absent for {edition}")
+    receipt = json.loads((directory / f"{edition}-receipt.json").read_text())
     as_of = date.fromisoformat(edition[:8])
     totals: Counter[str] = Counter()
     counts: Counter[str] = Counter()
@@ -61,7 +69,8 @@ def _quarter(directory: Path, edition: str) -> dict:
     if set(totals) != set(FUELS.values()):
         raise ValueError(f"Missing fuel in {path.name}")
     return {
-        "source": f"https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_{edition}.zip",
+        "source": url, "catalogue_last_update_as_displayed": updated.group(1),
+        "download_http_last_modified": receipt["last_modified"], "retrieved_utc": receipt["retrieved"],
         "member": "EinheitenVerbrennung.xml", "sha256": _sha256(path), "edition": str(as_of),
         "german_in_service_units": counts, "net_mw": {f: float(v) for f, v in totals.items()},
         "mannheim_blocks": sorted(mannheim, key=lambda row: row["unit"]),

@@ -9,7 +9,7 @@ from pathlib import Path
 
 ISSUE = datetime.fromisoformat("2026-07-15T09:00:00Z")
 DELIVERY = datetime.fromisoformat("2026-07-16T05:00:00Z")
-ASSETS = ("11W0-0000-0005-8", "11W0-0000-0006-5")
+ASSETS = ("11W0-0000-0005-8", "11W0-0000-0006-5", "11W0-0000-0004-B")
 FIELDS = (
     "messageID",
     "modified",
@@ -29,6 +29,7 @@ FIELDS = (
 
 
 def main() -> None:
+    """Print the cutoff-eligible events and reconcile the three Mannheim reporting units."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("concerned", type=Path, help="July 2026 concerned-date response")
     parser.add_argument("reported", type=Path, help="July 2026 reported-date response")
@@ -69,6 +70,10 @@ def main() -> None:
         "delivery_utc": DELIVERY.isoformat(),
         "input_sha256": receipts,
         "eligible_active_events_by_eic": overlaps,
+        "sum_of_reported_unavailable_mw": {
+            eic: round(sum(event["nonAvailableCapacity"] for event in events), 3)
+            for eic, events in overlaps.items()
+        },
     }, indent=2))
 
 

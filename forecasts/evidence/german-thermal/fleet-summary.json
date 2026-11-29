@@ -80,6 +80,9 @@
   "mastr": [
     {
       "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20251001_25.1.zip",
+      "catalogue_last_update_as_displayed": "01.10.2025 03:16:58",
+      "download_http_last_modified": "Wed, 30 Sep 2026 15:44:40 GMT",
+      "retrieved_utc": "2026-11-29T23:25:23.349168+00:00",
       "member": "EinheitenVerbrennung.xml",
       "sha256": "b8e448d2bc92d75b30b0fe6dc7a99d24ad563a406b743737c549e2999c7b8c35",
       "edition": "2025-10-01",
@@ -118,6 +121,9 @@
     },
     {
       "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20260101_25.2.zip",
+      "catalogue_last_update_as_displayed": "01.01.2026 03:23:21",
+      "download_http_last_modified": "Wed, 30 Sep 2026 16:34:46 GMT",
+      "retrieved_utc": "2026-11-29T23:25:23.347299+00:00",
       "member": "EinheitenVerbrennung.xml",
       "sha256": "f0a7b5b8125489feb5de50bbd96f404ecbc68e1e38953758bbe988712961ca5e",
       "edition": "2026-01-01",
@@ -156,6 +162,9 @@
     },
     {
       "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20260401_25.2.zip",
+      "catalogue_last_update_as_displayed": "01.04.2026 03:28:39",
+      "download_http_last_modified": "Wed, 30 Sep 2026 17:01:46 GMT",
+      "retrieved_utc": "2026-11-29T23:25:23.384461+00:00",
       "member": "EinheitenVerbrennung.xml",
       "sha256": "3215d4f06306d481410d82f9f741ca62614e0033ff6936b8ff871eade333f9c6",
       "edition": "2026-04-01",
@@ -194,6 +203,9 @@
     },
     {
       "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20260701_26.1.zip",
+      "catalogue_last_update_as_displayed": "01.07.2026 03:27:46",
+      "download_http_last_modified": "Wed, 30 Sep 2026 17:31:18 GMT",
+      "retrieved_utc": "2026-11-29T23:25:31.591301+00:00",
       "member": "EinheitenVerbrennung.xml",
       "sha256": "9e9d53f898668219776e7fdd62bb349e81b70735ecd47e1b6ffe3f698adb726c",
       "edition": "2026-07-01",
