@@ -1,0 +1,1388 @@
+{
+  "sources": {
+    "entsoe_fms_notice_schema": "https://transparencyplatform.zendesk.com/hc/en-us/articles/48639064005777",
+    "entsoe_fms_fleet_schema": "https://transparencyplatform.zendesk.com/hc/en-us/articles/48639290595601",
+    "entsoe_outage_definition": "https://transparencyplatform.zendesk.com/hc/en-us/articles/16652173943828",
+    "entsoe_rest_update_parameters": "https://transparencyplatform.zendesk.com/hc/en-us/articles/15696716612372",
+    "entsoe_migration_issue": "https://transparencyplatform.zendesk.com/hc/en-us/articles/51106751516945#9472372",
+    "eex_germany_public_archive": "https://www.eex-transparency.com/power/de/umms/",
+    "eex_public_request_format": "https://eds.eex-group.com/widgets/transparency/power/unavailability-table/unavailability-table.js",
+    "eex_sftp_cessation": "https://www.eex.com/en/newsroom/detail?tx_news_pi1%5Bnews%5D=13166",
+    "eex_public_production": "https://www.eex-transparency.com/power/de/usage-capacity/production/",
+    "eex_glossary": "https://www.eex-transparency.com/service/glossary"
+  },
+  "entsoe": {
+    "notice_months": {
+      "2025_09": {
+        "rows": 3114,
+        "published_before_migration": 3090,
+        "earlier_publication_than_update": 3114,
+        "old_revision_rows": 1989,
+        "revisions": 1586,
+        "fuel": {
+          "Fossil Hard coal": 704,
+          "Fossil Gas": 867,
+          "Fossil Brown coal/Lignite": 1543
+        },
+        "status": {
+          "Active": 2549,
+          "Withdrawn": 6,
+          "Cancelled": 559
+        }
+      },
+      "2025_10": {
+        "rows": 2528,
+        "published_before_migration": 2486,
+        "earlier_publication_than_update": 2528,
+        "old_revision_rows": 1621,
+        "inconsistent_revision_metadata": 2,
+        "revisions": 1302,
+        "fuel": {
+          "Fossil Hard coal": 467,
+          "Fossil Gas": 973,
+          "Fossil Brown coal/Lignite": 1088
+        },
+        "status": {
+          "Active": 2091,
+          "Withdrawn": 8,
+          "Cancelled": 429
+        }
+      },
+      "2025_11": {
+        "rows": 2426,
+        "published_before_migration": 774,
+        "earlier_publication_than_update": 2426,
+        "old_revision_rows": 1544,
+        "revisions": 1202,
+        "fuel": {
+          "Fossil Hard coal": 788,
+          "Fossil Gas": 634,
+          "Fossil Brown coal/Lignite": 1004
+        },
+        "status": {
+          "Active": 2131,
+          "Withdrawn": 8,
+          "Cancelled": 287
+        }
+      },
+      "2025_12": {
+        "rows": 3028,
+        "published_before_migration": 223,
+        "earlier_publication_than_update": 3028,
+        "old_revision_rows": 2005,
+        "revisions": 1239,
+        "fuel": {
+          "Fossil Hard coal": 625,
+          "Fossil Gas": 1547,
+          "Fossil Brown coal/Lignite": 856
+        },
+        "status": {
+          "Active": 2549,
+          "Withdrawn": 11,
+          "Cancelled": 468
+        }
+      },
+      "2026_01": {
+        "rows": 1801,
+        "published_before_migration": 45,
+        "earlier_publication_than_update": 1801,
+        "old_revision_rows": 1130,
+        "revisions": 1067,
+        "fuel": {
+          "Fossil Hard coal": 401,
+          "Fossil Gas": 487,
+          "Fossil Brown coal/Lignite": 913
+        },
+        "status": {
+          "Active": 1636,
+          "Withdrawn": 23,
+          "Cancelled": 142
+        }
+      },
+      "2026_02": {
+        "rows": 2404,
+        "published_before_migration": 36,
+        "earlier_publication_than_update": 2404,
+        "old_revision_rows": 1654,
+        "revisions": 1136,
+        "fuel": {
+          "Fossil Hard coal": 1039,
+          "Fossil Gas": 359,
+          "Fossil Brown coal/Lignite": 1006
+        },
+        "status": {
+          "Active": 2224,
+          "Withdrawn": 16,
+          "Cancelled": 164
+        }
+      },
+      "2026_03": {
+        "rows": 5076,
+        "published_before_migration": 67,
+        "earlier_publication_than_update": 5076,
+        "old_revision_rows": 3480,
+        "revisions": 1746,
+        "fuel": {
+          "Fossil Hard coal": 1213,
+          "Fossil Gas": 2045,
+          "Fossil Brown coal/Lignite": 1818
+        },
+        "status": {
+          "Active": 4486,
+          "Withdrawn": 14,
+          "Cancelled": 576
+        }
+      },
+      "2026_04": {
+        "rows": 4652,
+        "published_before_migration": 152,
+        "earlier_publication_than_update": 4652,
+        "old_revision_rows": 3410,
+        "revisions": 1911,
+        "fuel": {
+          "Fossil Hard coal": 1656,
+          "Fossil Gas": 1377,
+          "Fossil Brown coal/Lignite": 1619
+        },
+        "status": {
+          "Active": 4222,
+          "Withdrawn": 11,
+          "Cancelled": 419
+        }
+      },
+      "2026_05": {
+        "rows": 4459,
+        "published_before_migration": 163,
+        "earlier_publication_than_update": 4459,
+        "old_revision_rows": 3386,
+        "revisions": 1811,
+        "fuel": {
+          "Fossil Hard coal": 1118,
+          "Fossil Gas": 2192,
+          "Fossil Brown coal/Lignite": 1149
+        },
+        "status": {
+          "Active": 3935,
+          "Withdrawn": 13,
+          "Cancelled": 511
+        }
+      },
+      "2026_06": {
+        "rows": 3620,
+        "published_before_migration": 187,
+        "earlier_publication_than_update": 3620,
+        "old_revision_rows": 2613,
+        "revisions": 1779,
+        "fuel": {
+          "Fossil Hard coal": 682,
+          "Fossil Gas": 1413,
+          "Fossil Brown coal/Lignite": 1525
+        },
+        "status": {
+          "Active": 3324,
+          "Withdrawn": 12,
+          "Cancelled": 284
+        }
+      },
+      "2026_07": {
+        "rows": 4917,
+        "published_before_migration": 134,
+        "earlier_publication_than_update": 4917,
+        "old_revision_rows": 3492,
+        "revisions": 1959,
+        "fuel": {
+          "Fossil Hard coal": 1127,
+          "Fossil Gas": 1514,
+          "Fossil Brown coal/Lignite": 2276
+        },
+        "status": {
+          "Active": 4502,
+          "Withdrawn": 10,
+          "Cancelled": 405
+        }
+      },
+      "2026_08": {
+        "rows": 5423,
+        "published_before_migration": 120,
+        "earlier_publication_than_update": 5423,
+        "old_revision_rows": 3425,
+        "revisions": 2254,
+        "fuel": {
+          "Fossil Hard coal": 839,
+          "Fossil Gas": 1177,
+          "Fossil Brown coal/Lignite": 3407
+        },
+        "status": {
+          "Active": 4826,
+          "Withdrawn": 9,
+          "Cancelled": 588
+        }
+      },
+      "2026_09": {
+        "rows": 5175,
+        "published_before_migration": 91,
+        "earlier_publication_than_update": 5175,
+        "old_revision_rows": 3493,
+        "revisions": 2130,
+        "fuel": {
+          "Fossil Hard coal": 1166,
+          "Fossil Gas": 1434,
+          "Fossil Brown coal/Lignite": 2575
+        },
+        "status": {
+          "Active": 4694,
+          "Withdrawn": 7,
+          "Cancelled": 474
+        }
+      },
+      "2026_10": {
+        "rows": 3689,
+        "published_before_migration": 54,
+        "earlier_publication_than_update": 3689,
+        "old_revision_rows": 2389,
+        "revisions": 1759,
+        "fuel": {
+          "Fossil Hard coal": 630,
+          "Fossil Gas": 1045,
+          "Fossil Brown coal/Lignite": 2014
+        },
+        "status": {
+          "Active": 3259,
+          "Withdrawn": 15,
+          "Cancelled": 415
+        }
+      }
+    },
+    "notice_revisions": {
+      "events": 6280,
+      "versions": 16830,
+      "multiple_versions": 4669,
+      "with_missing_version_numbers": 10,
+      "without_revision_1": 30,
+      "latest_observed_still_old": 14,
+      "changed_first_to_latest_outage_bounds": 2951,
+      "events_without_publisher_timestamp": 0
+    },
+    "some_ids_with_no_latest_observed": [
+      [
+        "sR3ZZ-AFzHR557YeZhGN-A",
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          "2024-12-13 09:58:29.45",
+          "Active",
+          "11WD7VOLK5S-HKVM",
+          "Fossil Hard coal",
+          "2024-12-13 10:00:00",
+          "2026-09-30 22:00:00",
+          "true"
+        ]
+      ],
+      [
+        "EcmHzJcitKmQCaEqNKuRWw",
+        [
+          1,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        [
+          "2025-05-27 12:05:51.528",
+          "Active",
+          "11WD8WED15C---1M",
+          "Fossil Hard coal",
+          "2025-05-27 12:15:00",
+          "2025-09-01 22:00:00",
+          "true"
+        ]
+      ],
+      [
+        "bDCw-DJQLN9kdKFae7SdbA",
+        [
+          1,
+          2
+        ],
+        [
+          "2022-01-24 12:35:48.482",
+          "Active",
+          "11WD8SCHK1L---B0",
+          "Fossil Brown coal/Lignite",
+          "2025-06-14 22:00:00",
+          "2025-12-31 23:00:00",
+          "true"
+        ]
+      ],
+      [
+        "wgRjccauZGQ9lNQALaIXUg",
+        [
+          1
+        ],
+        [
+          "2025-01-21 15:44:40.971",
+          "Active",
+          "11WD7WEIS1B--G-J",
+          "Fossil Brown coal/Lignite",
+          "2025-01-21 15:35:00",
+          "2025-10-21 18:00:00",
+          "true"
+        ]
+      ]
+    ],
+    "some_ids_with_revision_number_gaps": [
+      [
+        "EcmHzJcitKmQCaEqNKuRWw",
+        [
+          1,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        [
+          "2025-05-27 12:05:51.528",
+          "Active",
+          "11WD8WED15C---1M",
+          "Fossil Hard coal",
+          "2025-05-27 12:15:00",
+          "2025-09-01 22:00:00",
+          "true"
+        ],
+        [
+          "2022-03-11 08:24:08.282",
+          "Active",
+          "11WD8WED15C---1M",
+          "Fossil Hard coal",
+          "2024-12-31 23:00:00",
+          "2025-12-31 23:00:00",
+          "true"
+        ]
+      ],
+      [
+        "WvaIljy2A-pcxFhZFNqhqg",
+        [
+          2,
+          3,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13
+        ],
+        [
+          "2025-09-07 23:37:43.523",
+          "Cancelled",
+          "11WD8JAEN1L---D7",
+          "Fossil Brown coal/Lignite",
+          "2025-05-08 20:00:00",
+          "2025-09-08 19:00:00",
+          "false"
+        ],
+        [
+          "2025-05-07 13:05:59.892",
+          "Active",
+          "11WD8JAEN1L---D7",
+          "Fossil Brown coal/Lignite",
+          "2025-05-08 20:00:00",
+          "2025-09-30 22:00:00",
+          "true"
+        ]
+      ],
+      [
+        "qpZmhMPLBnRmbLfjbJYQNw",
+        [
+          1,
+          3,
+          4,
+          5,
+          6
+        ],
+        [
+          "2025-05-28 08:32:09.485",
+          "Cancelled",
+          "11WD8REUW1C---EB",
+          "Fossil Hard coal",
+          "2025-06-11 22:00:00",
+          "2025-09-09 22:00:00",
+          "false"
+        ],
+        [
+          "2024-05-01 04:27:53.994",
+          "Active",
+          "11WD8REUW1C---EB",
+          "Fossil Hard coal",
+          "2025-05-26 22:00:00",
+          "2025-09-30 22:00:00",
+          "true"
+        ]
+      ],
+      [
+        "1m2ukcvHatRdCjVg5-OW5w",
+        [
+          1,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        [
+          "2025-10-26 02:35:46.528",
+          "Active",
+          "11WD8BOXB1L---R0",
+          "Fossil Brown coal/Lignite",
+          "2025-06-26 22:00:00",
+          "2025-10-27 17:00:00",
+          "false"
+        ],
+        [
+          "2022-01-01 00:05:43.836",
+          "Active",
+          "11WD8BOXB1L---R0",
+          "Fossil Brown coal/Lignite",
+          "2025-07-25 22:00:00",
+          "2025-09-17 22:00:00",
+          "true"
+        ]
+      ]
+    ],
+    "some_ids_with_changed_bounds": [
+      [
+        "sR3ZZ-AFzHR557YeZhGN-A",
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          "2024-12-13 09:58:29.45",
+          "Active",
+          "11WD7VOLK5S-HKVM",
+          "Fossil Hard coal",
+          "2024-12-13 10:00:00",
+          "2026-09-30 22:00:00",
+          "true"
+        ],
+        [
+          "2024-11-05 08:14:02.191",
+          "Active",
+          "11WD7VOLK5S-HKVM",
+          "Fossil Hard coal",
+          "2024-11-24 23:00:00",
+          "2026-09-30 22:00:00",
+          "true"
+        ]
+      ],
+      [
+        "-Y19HU42L-IEQdEHyIeX5w",
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          "2026-05-05 13:29:50.308",
+          "Cancelled",
+          "11WD7VOLK5S-HKVM",
+          "Fossil Hard coal",
+          "2024-12-13 10:00:00",
+          "2030-03-06 23:00:00",
+          "false"
+        ],
+        [
+          "2024-11-05 08:17:12.152",
+          "Active",
+          "11WD7VOLK5S-HKVM",
+          "Fossil Hard coal",
+          "2024-11-24 23:00:00",
+          "2030-03-06 23:00:00",
+          "true"
+        ]
+      ],
+      [
+        "xiqPtcaI1oVR09i9ij9H6g",
+        [
+          3,
+          4
+        ],
+        [
+          "2025-08-07 09:03:15.299",
+          "Active",
+          "11WD7FUEH5GMERKA",
+          "Fossil Gas",
+          "2024-12-31 23:00:00",
+          "2025-09-30 22:00:00",
+          "false"
+        ],
+        [
+          "2025-07-28 07:43:29.353",
+          "Active",
+          "11WD7FUEH5GMERKA",
+          "Fossil Gas",
+          "2024-12-31 23:00:00",
+          "2025-09-30 21:59:00",
+          "true"
+        ]
+      ],
+      [
+        "EcmHzJcitKmQCaEqNKuRWw",
+        [
+          1,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        [
+          "2025-05-27 12:05:51.528",
+          "Active",
+          "11WD8WED15C---1M",
+          "Fossil Hard coal",
+          "2025-05-27 12:15:00",
+          "2025-09-01 22:00:00",
+          "true"
+        ],
+        [
+          "2022-03-11 08:24:08.282",
+          "Active",
+          "11WD8WED15C---1M",
+          "Fossil Hard coal",
+          "2024-12-31 23:00:00",
+          "2025-12-31 23:00:00",
+          "true"
+        ]
+      ]
+    ],
+    "fleet_editions": {
+      "Production-CANCELLED": 2,
+      "Generation-CANCELLED": 3,
+      "Production-COMMISSIONED": 141,
+      "Generation-COMMISSIONED": 257,
+      "Generation-DECOMMISSIONED": 137,
+      "Production-DECOMMISSIONED": 22
+    },
+    "first_issue_fleet_counts": {
+      "fleet_effective_on_first_train_delivery": {
+        "Fossil Brown coal/Lignite": 28,
+        "Fossil Gas": 102,
+        "Fossil Hard coal": 45
+      }
+    },
+    "notice_asset_codes": 108,
+    "notice_assets_matching_fleet_code_and_fuel_class": 108,
+    "unmatched_notice_eics": [],
+    "potentially_eligible_active_unmapped_notice_revisions": 0,
+    "sample_potentially_eligible_active_unmapped_notice_revisions": [],
+    "rest_comparison": {
+      "rest-A77-202510150000": {
+        "documents": 162,
+        "thermal_pairs_in_FMS": 0,
+        "matches_to_second": 0
+      },
+      "rest-A77-202602010000": {
+        "documents": 82,
+        "thermal_pairs_in_FMS": 0,
+        "matches_to_second": 0
+      },
+      "rest-A77-202609290000": {
+        "documents": 59,
+        "thermal_pairs_in_FMS": 0,
+        "matches_to_second": 0
+      },
+      "rest-A80-202510150000": {
+        "documents": 133,
+        "thermal_pairs_in_FMS": 76,
+        "matches_to_second": 76
+      },
+      "rest-A80-202602010000-updates": {
+        "documents": 42,
+        "thermal_pairs_in_FMS": 34,
+        "matches_to_second": 34
+      },
+      "rest-A80-202609290000": {
+        "documents": 190,
+        "thermal_pairs_in_FMS": 140,
+        "matches_to_second": 140
+      }
+    },
+    "method": {
+      "notice_zone": "10Y1001A1001A82H (DE\u2013LU). This source audit has no Germany-only asset crosswalk.",
+      "thermal_filter": [
+        "Fossil Gas",
+        "Fossil Hard coal",
+        "Fossil Brown coal/Lignite"
+      ],
+      "notice_rows": "Read monthly tab-delimited ZIP members. Deduplicate by InstanceCode and Version for revision counts, preserving all time-series rows within a version to check metadata. EIC match in the fleet table means a thermal production or generation key exists at some date.",
+      "notice_examples": "Select sample records from observed IDs whose maximum Version remains marked OldVersion, events with internal version-number gaps, and events whose first and largest observed version have different outage bounds. Each version metadata list is publication UTC, status, EIC, fuel, outage start UTC, outage end UTC and old-version flag.",
+      "fleet_counts": "Deduplicate records separately for production and generation EIC by validity, update timestamp, status, fuel, capacity, hierarchy and EIC. Compare the last retained update to the first issue at 2025-10-14 09:00:00 UTC. Parent and child entries are both counted. Their summed capacity would double count where both represent the same plant.",
+      "rest_comparison": "Compare only documents whose mRID and revision match the FMS thermal extract. Compare createdDateTime with FMS VersionPublicationTimestamp (UTC) to the second. A match supports the preserved original timestamp for that edition. A missing match does not establish incomplete FMS coverage."
+    },
+    "notice_rows_by_asset_type": {
+      "GENERATION": 52297,
+      "PRODUCTION": 15
+    },
+    "conflicting_publication_timestamps": {
+      "id": "HWr--0cqYVHg_HXM8c-emA",
+      "asset_eic": "11WD8KLIN5G--13E",
+      "delivery_start_utc": "2025-10-27T05:00:00Z",
+      "delivery_end_utc": "2025-10-27T08:00:00Z",
+      "issue_utc": "2025-10-26T10:00:00Z",
+      "v1": [
+        "2025-10-27T08:59:03.023Z",
+        "2025-11-10T14:55:55.744Z"
+      ],
+      "v2": [
+        "2025-10-27T08:59:03.023Z",
+        "2025-11-10T14:55:56.008Z"
+      ],
+      "cutoff_result": "All observed timestamps are after the cutoff for the sole affected delivery day."
+    }
+  },
+  "eex": {
+    "monthly": {
+      "concerned-2025-10": {
+        "all": 15033,
+        "thermal": 2799,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1131,
+          "Fossil Gas": 1257,
+          "Fossil Hard coal": 411
+        },
+        "unit_EIC_missing_or_blank": 6
+      },
+      "concerned-2025-11": {
+        "all": 12637,
+        "thermal": 2680,
+        "by_fuel": {
+          "Fossil Gas": 1032,
+          "Fossil Brown coal/Lignite": 1026,
+          "Fossil Hard coal": 622
+        },
+        "unit_EIC_missing_or_blank": 10
+      },
+      "concerned-2025-12": {
+        "all": 12179,
+        "thermal": 2547,
+        "by_fuel": {
+          "Fossil Gas": 1175,
+          "Fossil Brown coal/Lignite": 953,
+          "Fossil Hard coal": 419
+        },
+        "unit_EIC_missing_or_blank": 15
+      },
+      "concerned-2026-01": {
+        "all": 12998,
+        "thermal": 2508,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1187,
+          "Fossil Gas": 866,
+          "Fossil Hard coal": 455
+        },
+        "unit_EIC_missing_or_blank": 13
+      },
+      "concerned-2026-02": {
+        "all": 15576,
+        "thermal": 2614,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1346,
+          "Fossil Hard coal": 429,
+          "Fossil Gas": 839
+        },
+        "unit_EIC_missing_or_blank": 20
+      },
+      "concerned-2026-03": {
+        "all": 11163,
+        "thermal": 4097,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1908,
+          "Fossil Gas": 1775,
+          "Fossil Hard coal": 414
+        },
+        "unit_EIC_missing_or_blank": 19
+      },
+      "concerned-2026-04": {
+        "all": 16467,
+        "thermal": 3749,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1483,
+          "Fossil Gas": 1579,
+          "Fossil Hard coal": 687
+        },
+        "unit_EIC_missing_or_blank": 6
+      },
+      "concerned-2026-05": {
+        "all": 18219,
+        "thermal": 2952,
+        "by_fuel": {
+          "Fossil Gas": 1353,
+          "Fossil Hard coal": 539,
+          "Fossil Brown coal/Lignite": 1060
+        },
+        "unit_EIC_missing_or_blank": 1
+      },
+      "concerned-2026-06": {
+        "all": 16095,
+        "thermal": 3345,
+        "by_fuel": {
+          "Fossil Gas": 1179,
+          "Fossil Brown coal/Lignite": 1717,
+          "Fossil Hard coal": 449
+        },
+        "unit_EIC_missing_or_blank": 9
+      },
+      "concerned-2026-07": {
+        "all": 17685,
+        "thermal": 4007,
+        "by_fuel": {
+          "Fossil Gas": 1331,
+          "Fossil Brown coal/Lignite": 2203,
+          "Fossil Hard coal": 473
+        },
+        "unit_EIC_missing_or_blank": 10
+      },
+      "concerned-2026-08": {
+        "all": 22676,
+        "thermal": 4581,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 2950,
+          "Fossil Gas": 1125,
+          "Fossil Hard coal": 506
+        },
+        "unit_EIC_missing_or_blank": 25
+      },
+      "concerned-2026-09": {
+        "all": 18562,
+        "thermal": 4551,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 2433,
+          "Fossil Gas": 1239,
+          "Fossil Hard coal": 879
+        },
+        "unit_EIC_missing_or_blank": 23
+      },
+      "reported-2025-10": {
+        "all": 13849,
+        "thermal": 2301,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1028,
+          "Fossil Gas": 1010,
+          "Fossil Hard coal": 263
+        },
+        "unit_EIC_missing_or_blank": 6
+      },
+      "reported-2025-11": {
+        "all": 11202,
+        "thermal": 2285,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 972,
+          "Fossil Gas": 817,
+          "Fossil Hard coal": 496
+        },
+        "unit_EIC_missing_or_blank": 1
+      },
+      "reported-2025-12": {
+        "all": 11032,
+        "thermal": 2261,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 883,
+          "Fossil Gas": 1053,
+          "Fossil Hard coal": 325
+        },
+        "unit_EIC_missing_or_blank": 4
+      },
+      "reported-2026-01": {
+        "all": 14845,
+        "thermal": 2643,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1134,
+          "Fossil Hard coal": 366,
+          "Fossil Gas": 1143
+        },
+        "unit_EIC_missing_or_blank": 7
+      },
+      "reported-2026-02": {
+        "all": 15226,
+        "thermal": 2961,
+        "by_fuel": {
+          "Fossil Hard coal": 369,
+          "Fossil Gas": 1335,
+          "Fossil Brown coal/Lignite": 1257
+        },
+        "unit_EIC_missing_or_blank": 0
+      },
+      "reported-2026-03": {
+        "all": 10700,
+        "thermal": 3727,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1857,
+          "Fossil Gas": 1529,
+          "Fossil Hard coal": 341
+        },
+        "unit_EIC_missing_or_blank": 6
+      },
+      "reported-2026-04": {
+        "all": 15718,
+        "thermal": 3213,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1392,
+          "Fossil Gas": 1277,
+          "Fossil Hard coal": 544
+        },
+        "unit_EIC_missing_or_blank": 1
+      },
+      "reported-2026-05": {
+        "all": 17627,
+        "thermal": 2772,
+        "by_fuel": {
+          "Fossil Gas": 1348,
+          "Fossil Brown coal/Lignite": 1022,
+          "Fossil Hard coal": 402
+        },
+        "unit_EIC_missing_or_blank": 0
+      },
+      "reported-2026-06": {
+        "all": 14988,
+        "thermal": 2814,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 1621,
+          "Fossil Gas": 943,
+          "Fossil Hard coal": 250
+        },
+        "unit_EIC_missing_or_blank": 59
+      },
+      "reported-2026-07": {
+        "all": 19456,
+        "thermal": 3703,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 2192,
+          "Fossil Gas": 1184,
+          "Fossil Hard coal": 327
+        },
+        "unit_EIC_missing_or_blank": 7
+      },
+      "reported-2026-08": {
+        "all": 22539,
+        "thermal": 4062,
+        "by_fuel": {
+          "Fossil Hard coal": 406,
+          "Fossil Brown coal/Lignite": 2797,
+          "Fossil Gas": 859
+        },
+        "unit_EIC_missing_or_blank": 15
+      },
+      "reported-2026-09": {
+        "all": 18439,
+        "thermal": 4264,
+        "by_fuel": {
+          "Fossil Brown coal/Lignite": 2388,
+          "Fossil Hard coal": 877,
+          "Fossil Gas": 999
+        },
+        "unit_EIC_missing_or_blank": 23
+      }
+    },
+    "unique_message_revisions": 38376,
+    "stable_events": 18119,
+    "events_with_revision_number_gaps": 1,
+    "example_revision_number_gaps": [
+      {
+        "id": "00000SWM133987681667#2913",
+        "missing_version": 3,
+        "v4_published_utc": "2025-04-23T04:36:45.000Z",
+        "v12_published_utc": "2025-10-08T04:03:45.000Z",
+        "v12_event_end_utc": "2025-10-08T06:00:00.000Z",
+        "cutoff_result": "Revision 12 was known by the first model cutoff and its event interval ends before the first model delivery day."
+      }
+    ],
+    "events_with_no_revision_001": 0,
+    "multi_revision_events": 11596,
+    "concerned_revision_count": 36401,
+    "reported_revision_count": 37006,
+    "reported_only_overlaps_experiment_delivery": 4,
+    "sample_reported_only_overlaps_experiment_delivery": [
+      [
+        "00000SWM159293226757#4475_001",
+        "2022-07-05T14:55:35.000Z",
+        "11W0-0000-0240-Y",
+        "Fossil Gas",
+        "2025-10-03T22:00:00.000Z",
+        "2025-10-17T20:00:00.000Z"
+      ],
+      [
+        "00000SWM159293189038#4476_001",
+        "2022-07-05T14:55:35.000Z",
+        "11W0-0000-0241-V",
+        "Fossil Gas",
+        "2025-10-03T22:00:00.000Z",
+        "2025-10-17T20:00:00.000Z"
+      ],
+      [
+        "02507081447033135955#1997_004",
+        "2026-07-27T06:56:05.000Z",
+        "11WD2NDR1000021I",
+        "Fossil Gas",
+        "2026-07-27T07:00:59.000Z",
+        "2026-08-09T22:00:59.000Z"
+      ],
+      [
+        "00000SWM300301813405#8264_001",
+        "2025-08-29T15:11:19.000Z",
+        null,
+        "Fossil Gas",
+        "2026-09-21T10:00:00.000Z",
+        "2026-12-31T23:00:00.000Z"
+      ]
+    ],
+    "eligible_active_event_day_pairs_by_fuel": {
+      "Fossil Brown coal/Lignite": {
+        "active_event_delivery_day_pairs": 7042
+      },
+      "Fossil Gas": {
+        "active_event_delivery_day_pairs": 12412
+      },
+      "Fossil Hard coal": {
+        "active_event_delivery_day_pairs": 5386
+      }
+    },
+    "eligible_active_event_days": 351,
+    "eligible_active_event_day_pairs_missing_eic": 312,
+    "eligible_active_event_days_missing_eic": 162,
+    "eligible_active_dates_missing_eic": [
+      "2025-12-09",
+      "2025-12-25",
+      "2025-12-26",
+      "2025-12-27",
+      "2026-01-07",
+      "2026-01-08",
+      "2026-01-09",
+      "2026-01-10",
+      "2026-01-11",
+      "2026-01-12",
+      "2026-01-13",
+      "2026-01-14",
+      "2026-01-15",
+      "2026-01-16",
+      "2026-01-17",
+      "2026-01-18",
+      "2026-01-19",
+      "2026-01-20",
+      "2026-01-21",
+      "2026-01-22",
+      "2026-01-23",
+      "2026-01-24",
+      "2026-01-25",
+      "2026-01-26",
+      "2026-01-27",
+      "2026-01-28",
+      "2026-01-29",
+      "2026-01-30",
+      "2026-01-31",
+      "2026-02-01",
+      "2026-02-02",
+      "2026-02-03",
+      "2026-02-04",
+      "2026-02-05",
+      "2026-02-06",
+      "2026-02-07",
+      "2026-02-08",
+      "2026-02-09",
+      "2026-02-10",
+      "2026-02-11",
+      "2026-02-12",
+      "2026-02-13",
+      "2026-02-14",
+      "2026-02-15",
+      "2026-02-16",
+      "2026-02-17",
+      "2026-02-18",
+      "2026-02-19",
+      "2026-02-20",
+      "2026-02-21",
+      "2026-02-22",
+      "2026-02-23",
+      "2026-02-24",
+      "2026-02-25",
+      "2026-02-26",
+      "2026-02-27",
+      "2026-02-28",
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03",
+      "2026-03-04",
+      "2026-03-05",
+      "2026-03-06",
+      "2026-03-07",
+      "2026-03-08",
+      "2026-03-09",
+      "2026-03-10",
+      "2026-03-11",
+      "2026-03-12",
+      "2026-03-13",
+      "2026-03-14",
+      "2026-03-15",
+      "2026-03-16",
+      "2026-03-17",
+      "2026-03-18",
+      "2026-03-19",
+      "2026-03-20",
+      "2026-03-21",
+      "2026-03-22",
+      "2026-03-23",
+      "2026-03-24",
+      "2026-03-25",
+      "2026-03-31",
+      "2026-06-03",
+      "2026-06-04",
+      "2026-06-05",
+      "2026-06-06",
+      "2026-06-07",
+      "2026-06-08",
+      "2026-06-09",
+      "2026-06-10",
+      "2026-06-11",
+      "2026-06-12",
+      "2026-06-13",
+      "2026-06-14",
+      "2026-06-15",
+      "2026-06-16",
+      "2026-06-17",
+      "2026-06-18",
+      "2026-06-19",
+      "2026-06-20",
+      "2026-06-21",
+      "2026-06-22",
+      "2026-06-23",
+      "2026-06-24",
+      "2026-06-25",
+      "2026-06-26",
+      "2026-06-27",
+      "2026-06-28",
+      "2026-06-29",
+      "2026-06-30",
+      "2026-07-01",
+      "2026-07-02",
+      "2026-07-03",
+      "2026-07-04",
+      "2026-07-05",
+      "2026-07-06",
+      "2026-07-07",
+      "2026-07-08",
+      "2026-07-09",
+      "2026-07-10",
+      "2026-07-11",
+      "2026-07-12",
+      "2026-07-13",
+      "2026-07-14",
+      "2026-07-15",
+      "2026-07-16",
+      "2026-07-17",
+      "2026-07-18",
+      "2026-07-19",
+      "2026-07-20",
+      "2026-07-21",
+      "2026-07-22",
+      "2026-07-23",
+      "2026-07-24",
+      "2026-07-25",
+      "2026-07-26",
+      "2026-07-27",
+      "2026-07-28",
+      "2026-07-29",
+      "2026-07-30",
+      "2026-07-31",
+      "2026-08-01",
+      "2026-08-02",
+      "2026-08-03",
+      "2026-08-14",
+      "2026-08-15",
+      "2026-08-16",
+      "2026-08-17",
+      "2026-08-18",
+      "2026-08-26",
+      "2026-08-27",
+      "2026-08-31",
+      "2026-09-01",
+      "2026-09-02",
+      "2026-09-03",
+      "2026-09-04",
+      "2026-09-05",
+      "2026-09-08",
+      "2026-09-09",
+      "2026-09-10",
+      "2026-09-13"
+    ],
+    "some_eligible_active_missing_eic": [
+      [
+        "2025-12-09",
+        "0000020251209_H6_CVC#4712_001",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2025-12-25",
+        "00000000020251225_H6#4712_001",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2025-12-26",
+        "00000000020251225_H6#4712_001",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2025-12-27",
+        "00000000020251225_H6#4712_001",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2026-01-07",
+        "00000002025_01_06 H6#4712_002",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2026-01-08",
+        "00000002025_01_06 H6#4712_003",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2026-01-09",
+        "00000002025_01_06 H6#4712_003",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ],
+      [
+        "2026-01-10",
+        "00000002025_01_06 H6#4712_004",
+        "Heizkraftwerk Herdecke",
+        "Heizkraftwerk Herdecke",
+        "Fossil Gas",
+        424
+      ]
+    ],
+    "eligible_active_event_day_pairs_missing_nominal": 0,
+    "some_eligible_active_missing_nominal": [],
+    "eligible_active_overlap_pairs_conflicting_nominal": 54,
+    "eligible_active_overlap_days_conflicting_nominal": 9,
+    "eligible_active_dates_with_conflicting_nominals": [
+      "2026-07-16",
+      "2026-07-17",
+      "2026-07-18",
+      "2026-07-19",
+      "2026-07-20",
+      "2026-07-21",
+      "2026-07-22",
+      "2026-07-23",
+      "2026-07-24"
+    ],
+    "some_eligible_active_overlap_conflicts": [
+      [
+        "2026-07-16",
+        "11W0-0000-0005-8",
+        "Fossil Hard coal",
+        "GKM-260629072200-821#2851_003",
+        607.1,
+        "GKM-260310125900-809#2851_002",
+        828.9
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0005-8",
+        "Fossil Hard coal",
+        "GKM-260629072200-821#2851_003",
+        607.1,
+        "GKM-260415073200-817#2851_003",
+        828.9
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0005-8",
+        "Fossil Hard coal",
+        "GKM-260629072200-820#2851_003",
+        607.1,
+        "GKM-260310125900-809#2851_002",
+        828.9
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0005-8",
+        "Fossil Hard coal",
+        "GKM-260629072200-820#2851_003",
+        607.1,
+        "GKM-260415073200-817#2851_003",
+        828.9
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0006-5",
+        "Fossil Hard coal",
+        "GKM-260629072200-821#2847_003",
+        404.8,
+        "GKM-260310125900-809#2847_002",
+        552.7
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0006-5",
+        "Fossil Hard coal",
+        "GKM-260629072200-821#2847_003",
+        404.8,
+        "GKM-260415073200-817#2847_003",
+        552.7
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0006-5",
+        "Fossil Hard coal",
+        "GKM-260629072200-820#2847_003",
+        404.8,
+        "GKM-260310125900-809#2847_002",
+        552.7
+      ],
+      [
+        "2026-07-16",
+        "11W0-0000-0006-5",
+        "Fossil Hard coal",
+        "GKM-260629072200-820#2847_003",
+        404.8,
+        "GKM-260415073200-817#2847_003",
+        552.7
+      ]
+    ],
+    "eligible_active_event_day_pairs_inconsistent_nominal_available_unavailable": 7078,
+    "eligible_active_event_days_inconsistent_nominal_available_unavailable": 351,
+    "some_eligible_active_inconsistent_nominal_available_unavailable": [
+      [
+        "2025-10-15",
+        "02510071812390849688#3584_001",
+        "11W0-0000-0163-M",
+        "Fossil Gas",
+        191.4,
+        171.4,
+        10
+      ],
+      [
+        "2025-10-15",
+        "02510091030091045467#3584_001",
+        "11W0-0000-0163-M",
+        "Fossil Gas",
+        191.4,
+        171.4,
+        10
+      ],
+      [
+        "2025-10-15",
+        "00000000000001075494#3198_001",
+        "11WD8JAEN1L---AD",
+        "Fossil Brown coal/Lignite",
+        500,
+        0,
+        292
+      ],
+      [
+        "2025-10-15",
+        "00000000000001075574#3199_001",
+        "11WD8JAEN1L---BB",
+        "Fossil Brown coal/Lignite",
+        500,
+        226,
+        137
+      ],
+      [
+        "2025-10-15",
+        "000000020251014P1476#4768_001",
+        "11W0-0000-0413-R",
+        "Fossil Gas",
+        91,
+        67.48,
+        11.76
+      ],
+      [
+        "2025-10-15",
+        "00000Geo3Ct5mVWgB4BIb#960_002",
+        "11WD7BOLL5XBEFBQ",
+        "Fossil Brown coal/Lignite",
+        43,
+        0,
+        23
+      ],
+      [
+        "2025-10-15",
+        "00000SWM304163521724#8264_004",
+        "11WD2NOR20001055",
+        "Fossil Gas",
+        333,
+        199,
+        100
+      ],
+      [
+        "2025-10-15",
+        "00000Gehr1pG5G6OWAaZc#953_001",
+        "11WD7BOLL5BFRFBC",
+        "Fossil Brown coal/Lignite",
+        56,
+        0,
+        15
+      ]
+    ],
+    "method": {
+      "filter": "EEX Germany country filter; Production unavailability notices for fossil gas, lignite and hard coal. Query concerned and reported dates separately in monthly windows. The public widget sends website Origin and Referer headers. The v2 subscription endpoint and direct public widget requests without the website headers returned 403.",
+      "time_test": "For each of 351 Berlin delivery days 2025-10-15 through 2026-09-30, choose the highest observed event version with modified at or before 11:00 Berlin on the preceding date. Count the selected Active version when its overall event interval overlaps delivery. This is an event-level diagnostic. Capacity profile segments are not applied.",
+      "overlap_ambiguity": "Within a delivery day test overlap of event extent for concurrent active notices with identical nonblank EIC and different literal installedCapacity. Separately for notices without capacity profiles record reported installed minus available minus non-available differing from zero by more than 0.1 MW. This test detects invalidity of treating the two quantities as mathematical complements, regardless of underlying reporting convention.",
+      "clock": "The EEX display labels the field populated from modified as Publication date/time. No independent historical receiver timestamp was available."
+    },
+    "scoring_dates_missing_eic": 133
+  }
+}

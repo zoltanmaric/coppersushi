@@ -1,0 +1,1365 @@
+{
+  "entsoe": [
+    {
+      "id": "fms-auth",
+      "url": "https://keycloak.tp.entsoe.eu/realms/tp/protocol/openid-connect/token",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:22:58.738875+00:00",
+      "http_status": 200,
+      "content_type": "application/json"
+    },
+    {
+      "id": "fms-2025_10",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:22:58.914103+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2252347,
+      "sha256": "ecd54837ac5633ca372f3ae0786f4c35a317904b06599f9db4f8231ba06678e1",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2025_10_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2025_11",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:22:58.914322+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2127059,
+      "sha256": "28e3cf533f85cb3b77374efe20af2c3a413a71431a822d6df60554a8c9c8d93e",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2025_11_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_02",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:22:58.914526+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 3715469,
+      "sha256": "a265a22c846d0afe27c6816abe52723c9bc463d7d8f8483e86a4fba0f2fb7281",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_02_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_09",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:22:58.914709+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2486204,
+      "sha256": "a8259c2d10e0cf354692aad993bc34355c8e60e8de6594025a7ad6cfa00a61c4",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_09_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-fleet",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:22:59.524336+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 728329,
+      "sha256": "1a6b01a4bed9f01866334a32dc04222a0d0a75be6ada40f741897a32924a91cf",
+      "folder": "ProductionAndGenerationUnits_r3.1",
+      "filename": "ProductionAndGenerationUnits_r3.1.csv"
+    },
+    {
+      "id": "rest-A77-202510150000",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A77",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510150000",
+        "periodEnd": "202510160000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.738695+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 171237,
+      "sha256": "cfc7e6f17e17bc3c11c85d3d4bc7644f9e7bb102c600e622a1b9098093a85f7f"
+    },
+    {
+      "id": "rest-A77-202602010000",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A77",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202602010000",
+        "periodEnd": "202602020000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.738382+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 89648,
+      "sha256": "f3eee4002ac682f861c3f1fc478840b157624abfd0fbb88c3fa42316ef6ff5df"
+    },
+    {
+      "id": "rest-A77-202609290000",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A77",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202609290000",
+        "periodEnd": "202609300000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.738936+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 63472,
+      "sha256": "a3cd22064d7c6b23bbeb8b6332e02ea4f6da39ada2adc3ec15bfc1fa5885342f"
+    },
+    {
+      "id": "rest-A80-202510150000",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510150000",
+        "periodEnd": "202510160000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.738979+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 147372,
+      "sha256": "ef31c13653443a3f357e6e23a335092713251c3f4fa2519ba82defb1162e1c08"
+    },
+    {
+      "id": "rest-A80-202602010000",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202602010000",
+        "periodEnd": "202602020000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.739018+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "rest-A80-202609290000",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202609290000",
+        "periodEnd": "202609300000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.738771+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 209581,
+      "sha256": "1295d4d35c59927486f4857466354e77800b40499c9633fc98a53f1b47980585"
+    },
+    {
+      "id": "rest-A80-202602010000-updates",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202602010000",
+        "periodEnd": "202602020000",
+        "PeriodStartUpdate": "202510010000",
+        "PeriodEndUpdate": "202601311000"
+      },
+      "retrieved_utc": "2026-11-29T23:22:58.739054+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 46089,
+      "sha256": "5b3edfed5b3b4683ef71e91d3eb1c1218f57ac16cb28235f01a78719922b1926"
+    },
+    {
+      "id": "fms-auth-full",
+      "url": "https://keycloak.tp.entsoe.eu/realms/tp/protocol/openid-connect/token",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.498570+00:00",
+      "http_status": 200,
+      "content_type": "application/json"
+    },
+    {
+      "id": "fms-2025_09",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.636776+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2622237,
+      "sha256": "0bed033cc11cb6298e80c044b05e64f14d2b82cee935bb8647ffff7bd9a57c28",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2025_09_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2025_12",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.637017+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 1883658,
+      "sha256": "b01c0f87cb5b68ed8be99194e199221027ced9732fbc68e401a1fec90bf5168d",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2025_12_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_01",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.637189+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 4255193,
+      "sha256": "c90b710fd65e122129afacbefdd7d3052e5865f3b078b1f54e9cb0886d2e6ba3",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_01_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_03",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.637346+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 3968159,
+      "sha256": "2499d45bf932c26974313251bd3eb53f93cd1efc240a4d1ef32f18790cf84983",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_03_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_04",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.637479+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 3264645,
+      "sha256": "0964769444a55b2a6f5539ff70b5f2eea7813c2e695e4e1b2cfc2c7ae02eda1e",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_04_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_05",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.637589+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2702423,
+      "sha256": "12eb6b56be2673cb7e6552de79c2165960a9268c80f7554777c63f805078c7fe",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_05_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_06",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.637692+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 3169709,
+      "sha256": "f81f77ed43c5cdb212eb96c3e6744da02ed64e1669bd7bd03c6405900f2f4557",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_06_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_07",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:41.638055+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2989694,
+      "sha256": "0ae5f996eb45c05063a3e605d4d15221d7023c8e2376676b89582e5bf40649b7",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_07_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_08",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:42.288270+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2741470,
+      "sha256": "ac01fe2e466eb0384d21b771f2eea447003f433e5f48ebf6a72ff261f4dbe4c7",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_08_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    },
+    {
+      "id": "fms-2026_10",
+      "url": "https://fms.tp.entsoe.eu/downloadFileContent",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:42.321557+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 1920213,
+      "sha256": "0e131be7d9bc990502ad7eb206b8b78f44761ccaf66bd96a10ffdbc5bc29c434",
+      "folder": "UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1",
+      "filename": "2026_10_UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D_r3.1.csv"
+    }
+  ],
+  "entsoe_exact_id": [
+    {
+      "id": "exact-sR3ZZ-AFzHR557YeZhGN-A-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "sR3ZZ-AFzHR557YeZhGN-A"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.149647+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "708c5e8f9adf3675b510165deaf718e4564a4372f19ad1a9a7781fa154ab1a4c",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-EcmHzJcitKmQCaEqNKuRWw-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "EcmHzJcitKmQCaEqNKuRWw"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.149911+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "5d88b25eed1186f8088e9ded91a24bad106d7561f9a40211bf1eb2cc40ad6bdf",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-bDCw-DJQLN9kdKFae7SdbA-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "bDCw-DJQLN9kdKFae7SdbA"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.150024+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "808d7e61dcbad83d343dd5019eb73eb473b77c94a61b7868778a027f7a144bee",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-wgRjccauZGQ9lNQALaIXUg-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "wgRjccauZGQ9lNQALaIXUg"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.150119+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "2779aa1b23b37cbfec766f05a03d03514f2ae8ab47e9d684efb49a86712bb53b",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-WvaIljy2A-pcxFhZFNqhqg-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "WvaIljy2A-pcxFhZFNqhqg"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.150187+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "29f12ce5f868be179df0b54fd5c18bf4739a6c8be1e80ef8a20edbdec3c607d4",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-qpZmhMPLBnRmbLfjbJYQNw-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "qpZmhMPLBnRmbLfjbJYQNw"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.150249+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "687cd8989bdc540e2f5cda91c5a5f1f40148a426d5f6c24cce6b5439b38ae675",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-1m2ukcvHatRdCjVg5-OW5w-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "1m2ukcvHatRdCjVg5-OW5w"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.150301+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "0333d1c8f0a82e4c74c285cc3af3853a9ef333dc036f7633c81e5aefc1879fb1",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact--Y19HU42L-IEQdEHyIeX5w-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "-Y19HU42L-IEQdEHyIeX5w"
+      },
+      "retrieved_utc": "2026-11-29T23:28:11.150365+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "81c1a6ad564505e9766d125e353506cfec4e2511cfdb178fad337dea929b7298",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-xiqPtcaI1oVR09i9ij9H6g-id-only",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "xiqPtcaI1oVR09i9ij9H6g"
+      },
+      "retrieved_utc": "2026-11-29T23:28:25.078540+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 915,
+      "sha256": "819d750f152d913603203406c526ff67ac6965b9a73169353d21a883167345c4",
+      "acknowledgement": [
+        "999",
+        "The combination of [] is not valid, or the requested data is not allowed to be fetched via this service."
+      ]
+    },
+    {
+      "id": "exact-sR3ZZ-AFzHR557YeZhGN-A-with-zone-period",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "sR3ZZ-AFzHR557YeZhGN-A",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202605010000"
+      },
+      "retrieved_utc": "2026-11-29T23:28:25.092816+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 4343,
+      "sha256": "88cf25706ae1df85d64f73c425c0161e59784564f944202b5330a1ce8ae2a52f",
+      "versions": [
+        [
+          "sR3ZZ-AFzHR557YeZhGN-A",
+          "4",
+          "2024-12-13T09:58:29Z",
+          null,
+          "2024-12-13T10:00Z",
+          "2026-09-30T22:00Z"
+        ],
+        [
+          "sR3ZZ-AFzHR557YeZhGN-A",
+          "3",
+          "2024-11-24T10:52:54Z",
+          null,
+          "2024-12-21T23:00Z",
+          "2026-09-30T22:00Z"
+        ],
+        [
+          "sR3ZZ-AFzHR557YeZhGN-A",
+          "2",
+          "2024-11-24T10:52:54Z",
+          null,
+          "2024-12-21T23:00Z",
+          "2026-09-30T22:00Z"
+        ],
+        [
+          "sR3ZZ-AFzHR557YeZhGN-A",
+          "1",
+          "2024-11-05T08:14:02Z",
+          null,
+          "2024-11-24T23:00Z",
+          "2026-09-30T22:00Z"
+        ]
+      ]
+    },
+    {
+      "id": "exact-EcmHzJcitKmQCaEqNKuRWw-with-zone-period",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "EcmHzJcitKmQCaEqNKuRWw",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202605010000"
+      },
+      "retrieved_utc": "2026-11-29T23:28:25.093977+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-bDCw-DJQLN9kdKFae7SdbA-with-zone-period",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "bDCw-DJQLN9kdKFae7SdbA",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202605010000"
+      },
+      "retrieved_utc": "2026-11-29T23:28:25.097604+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 2123,
+      "sha256": "88ac21346603e0a9f29f289b6d16f0e373c0d92861c726fb61fe93907a9e5444",
+      "versions": [
+        [
+          "bDCw-DJQLN9kdKFae7SdbA",
+          "2",
+          "2022-01-24T12:35:48Z",
+          null,
+          "2025-06-14T22:00Z",
+          "2025-12-31T23:00Z"
+        ],
+        [
+          "bDCw-DJQLN9kdKFae7SdbA",
+          "1",
+          "2022-01-01T00:05:43Z",
+          null,
+          "2024-12-31T23:00Z",
+          "2025-12-31T23:00Z"
+        ]
+      ]
+    },
+    {
+      "id": "exact-wgRjccauZGQ9lNQALaIXUg-with-zone-period",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "wgRjccauZGQ9lNQALaIXUg",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202605010000"
+      },
+      "retrieved_utc": "2026-11-29T23:28:25.976927+00:00",
+      "http_status": 200,
+      "content_type": "application/zip",
+      "bytes": 1079,
+      "sha256": "b8b71b529c1704d9b9ccebf3d2ecefd49b08fd8c60e4082ca3ceebf0fa2f8512",
+      "versions": [
+        [
+          "wgRjccauZGQ9lNQALaIXUg",
+          "1",
+          "2025-01-21T15:44:40Z",
+          null,
+          "2025-01-21T15:35Z",
+          "2025-10-21T18:00Z"
+        ]
+      ]
+    },
+    {
+      "id": "exact-WvaIljy2A-pcxFhZFNqhqg-with-zone-period",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "WvaIljy2A-pcxFhZFNqhqg",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202605010000"
+      },
+      "retrieved_utc": "2026-11-29T23:28:26.657285+00:00",
+      "http_status": 200,
+      "content_type": "text/xml",
+      "bytes": 1005,
+      "sha256": "44ef2767e430c5f87394f43a08e72a9b5a5eadd52d164a3c00aa6ab978c949b4",
+      "acknowledgement": [
+        "999",
+        "No matching data found for Data item UNAVAILABILITY_OF_PRODUCTION_AND_GENERATION_UNITS [15.1.A, 15.1.B, 15.1.C, 15.1.D] (10Y1001A1001A82H) and interval 2025-10-14T00:00:00Z/2026-05-01T00:00:00Z."
+      ]
+    },
+    {
+      "id": "exact-qpZmhMPLBnRmbLfjbJYQNw-with-zone-period",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "qpZmhMPLBnRmbLfjbJYQNw",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202605010000"
+      },
+      "retrieved_utc": "2026-11-29T23:28:26.657683+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-sR3ZZ-AFzHR557YeZhGN-A-withdrawn",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "sR3ZZ-AFzHR557YeZhGN-A",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202610010000",
+        "docStatus": "A13"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.069868+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-sR3ZZ-AFzHR557YeZhGN-A-cancelled",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "sR3ZZ-AFzHR557YeZhGN-A",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202610010000",
+        "docStatus": "A09"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070146+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-sR3ZZ-AFzHR557YeZhGN-A-next-months",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "sR3ZZ-AFzHR557YeZhGN-A",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202610010000",
+        "periodEnd": "202710010000"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070248+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-bDCw-DJQLN9kdKFae7SdbA-withdrawn",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "bDCw-DJQLN9kdKFae7SdbA",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202610010000",
+        "docStatus": "A13"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070328+00:00",
+      "http_status": 200,
+      "content_type": "text/xml",
+      "bytes": 1005,
+      "sha256": "bfd569bf7798be80972c42f96a3faddf068993234839944ca0a7dadc8f38e123",
+      "acknowledgement": [
+        "999",
+        "No matching data found for Data item UNAVAILABILITY_OF_PRODUCTION_AND_GENERATION_UNITS [15.1.A, 15.1.B, 15.1.C, 15.1.D] (10Y1001A1001A82H) and interval 2025-10-14T00:00:00Z/2026-10-01T00:00:00Z."
+      ]
+    },
+    {
+      "id": "exact-bDCw-DJQLN9kdKFae7SdbA-cancelled",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "bDCw-DJQLN9kdKFae7SdbA",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202610010000",
+        "docStatus": "A09"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070392+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-bDCw-DJQLN9kdKFae7SdbA-next-months",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "bDCw-DJQLN9kdKFae7SdbA",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202610010000",
+        "periodEnd": "202710010000"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070448+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-wgRjccauZGQ9lNQALaIXUg-withdrawn",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "wgRjccauZGQ9lNQALaIXUg",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202610010000",
+        "docStatus": "A13"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070503+00:00",
+      "http_status": 200,
+      "content_type": "text/xml",
+      "bytes": 1005,
+      "sha256": "2ce019572b79fe4ef3f1884e929876cd23e625d041f6171fd596242e75a78b9e",
+      "acknowledgement": [
+        "999",
+        "No matching data found for Data item UNAVAILABILITY_OF_PRODUCTION_AND_GENERATION_UNITS [15.1.A, 15.1.B, 15.1.C, 15.1.D] (10Y1001A1001A82H) and interval 2025-10-14T00:00:00Z/2026-10-01T00:00:00Z."
+      ]
+    },
+    {
+      "id": "exact-wgRjccauZGQ9lNQALaIXUg-cancelled",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "wgRjccauZGQ9lNQALaIXUg",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202510140000",
+        "periodEnd": "202610010000",
+        "docStatus": "A09"
+      },
+      "retrieved_utc": "2026-11-29T23:29:10.070550+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-wgRjccauZGQ9lNQALaIXUg-next-months",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "wgRjccauZGQ9lNQALaIXUg",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202610010000",
+        "periodEnd": "202710010000"
+      },
+      "retrieved_utc": "2026-11-29T23:29:27.596440+00:00",
+      "http_status": 200,
+      "content_type": "text/xml",
+      "bytes": 1005,
+      "sha256": "d8ad4bccca6213463d13f8176c0bf0a70639c075c32445628e65446ecb467120",
+      "acknowledgement": [
+        "999",
+        "No matching data found for Data item UNAVAILABILITY_OF_PRODUCTION_AND_GENERATION_UNITS [15.1.A, 15.1.B, 15.1.C, 15.1.D] (10Y1001A1001A82H) and interval 2026-10-01T00:00:00Z/2027-10-01T00:00:00Z."
+      ]
+    },
+    {
+      "id": "exact-EcmHzJcitKmQCaEqNKuRWw-generation-gap",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "EcmHzJcitKmQCaEqNKuRWw",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202505010000",
+        "periodEnd": "202601010000",
+        "documentVersion": "2"
+      },
+      "retrieved_utc": "2026-11-29T23:29:27.604165+00:00",
+      "error_type": "TimeoutError",
+      "reason_type": "NoneType"
+    },
+    {
+      "id": "exact-1m2ukcvHatRdCjVg5-OW5w-generation-gap",
+      "url": "https://web-api.tp.entsoe.eu/api",
+      "params": {
+        "mRID": "1m2ukcvHatRdCjVg5-OW5w",
+        "documentType": "A80",
+        "biddingZone_Domain": "10Y1001A1001A82H",
+        "periodStart": "202505010000",
+        "periodEnd": "202601010000",
+        "documentVersion": "2"
+      },
+      "retrieved_utc": "2026-11-29T23:29:28.128668+00:00",
+      "http_status": 400,
+      "content_type": "text/xml",
+      "bytes": 858,
+      "sha256": "83d2e0944a957c9b56ff51a66c91be27ccd91120bc503155cdbae0a933a5d3be",
+      "acknowledgement": [
+        "999",
+        "Input parameter does not exist: documentVersion"
+      ]
+    }
+  ],
+  "eex_public_widget": [
+    {
+      "id": "eex-reported-2025-10-15",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2025-10-15",
+        "reportedDateTo": "2025-10-16"
+      },
+      "retrieved_utc": "2026-11-29T23:24:30.064564+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    },
+    {
+      "id": "eex-concerned-2025-10-15",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2025-10-15",
+        "concernedDateTo": "2025-10-16"
+      },
+      "retrieved_utc": "2026-11-29T23:24:30.064880+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    },
+    {
+      "id": "eex-reported-2026-02-01",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-02-01",
+        "reportedDateTo": "2026-02-02"
+      },
+      "retrieved_utc": "2026-11-29T23:24:30.064966+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    },
+    {
+      "id": "eex-concerned-2026-02-01",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-02-01",
+        "concernedDateTo": "2026-02-02"
+      },
+      "retrieved_utc": "2026-11-29T23:24:30.065024+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    },
+    {
+      "id": "eex-reported-2026-09-29",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-09-29",
+        "reportedDateTo": "2026-09-30"
+      },
+      "retrieved_utc": "2026-11-29T23:24:30.065077+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    },
+    {
+      "id": "eex-concerned-2026-09-29",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-09-29",
+        "concernedDateTo": "2026-09-30"
+      },
+      "retrieved_utc": "2026-11-29T23:24:30.065121+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    },
+    {
+      "id": "eex-website",
+      "url": "https://www.eex-transparency.com/power/de/umms/",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:00.058469+00:00",
+      "http_status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "bytes": 57626,
+      "sha256": "e267672c3df408b5ad9eb36f341deb8546ccec381116cba0a6cf992b7a8c1f77"
+    },
+    {
+      "id": "eex-api",
+      "url": "https://api.eex-group.com/v2/umm/transparency/POWER/2025-10-01T00:00:00Z",
+      "params": null,
+      "retrieved_utc": "2026-11-29T23:23:00.280539+00:00",
+      "http_status": 403,
+      "content_type": "text/plain",
+      "bytes": 101,
+      "sha256": "5bee9929d0774476ee6853cbc3027686fa60bd3a126873596abf5ab1d63aabff"
+    }
+  ],
+  "eex_website_header_probes": [
+    {
+      "id": "eex-origin-concerned-2025-10",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2025-10-01",
+        "concernedDateTo": "2025-10-31"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.284253+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5255228,
+      "sha256": "e8c5cfb5312e6394573a84a5e717e8bd06e68fa2c6ecdfc2320acaa0a24ccfa5"
+    },
+    {
+      "id": "eex-origin-concerned-2025-11",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2025-11-01",
+        "concernedDateTo": "2025-11-30"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.284676+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 4443814,
+      "sha256": "e0f9c35d9abbe424fd3d1e503aaed203f7b58845bbeff53ef6024d5bd9840df6"
+    },
+    {
+      "id": "eex-origin-concerned-2025-12",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2025-12-01",
+        "concernedDateTo": "2025-12-31"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.284888+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 4746470,
+      "sha256": "0eb2a7b7c7600564f9549912de2e6504fbe2fe0b473cb8a72f1812678bb27ced"
+    },
+    {
+      "id": "eex-origin-concerned-2026-01",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-01-01",
+        "concernedDateTo": "2026-01-31"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.285019+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 4799469,
+      "sha256": "38dc04f1f0405f04c0ca4738658390a4974ed886decae9f40d476409f75241d7"
+    },
+    {
+      "id": "eex-origin-concerned-2026-02",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-02-01",
+        "concernedDateTo": "2026-02-28"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.285136+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5861542,
+      "sha256": "c8a733b9f111f91d16eec6e58b09222465b96a8efb8f58aad13c0b61d3193547"
+    },
+    {
+      "id": "eex-origin-concerned-2026-03",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-03-01",
+        "concernedDateTo": "2026-03-31"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.285215+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5776523,
+      "sha256": "b6cf4e8e5ecebf64d69b02fddafa255192631af0a23bd9760d38303478c5c4ac"
+    },
+    {
+      "id": "eex-origin-concerned-2026-04",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-04-01",
+        "concernedDateTo": "2026-04-30"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.285281+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 8259767,
+      "sha256": "c340a7a48c0994d2a49f64dd879812d96b22a67071584a1255adf34ec2e42e23"
+    },
+    {
+      "id": "eex-origin-concerned-2026-05",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-05-01",
+        "concernedDateTo": "2026-05-31"
+      },
+      "retrieved_utc": "2026-11-29T23:25:59.285337+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 7654352,
+      "sha256": "2f251965916b39c602cda0d8c3245bc2ad72b8b3d3ce90ab2f434e6a1f7ac1cd"
+    },
+    {
+      "id": "eex-origin-concerned-2026-06",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-06-01",
+        "concernedDateTo": "2026-06-30"
+      },
+      "retrieved_utc": "2026-11-29T23:26:00.228623+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 6124941,
+      "sha256": "cca8b12ff1f7e1f677ddecded5630515ad39ef7036eb17f834fad9227d494c57"
+    },
+    {
+      "id": "eex-origin-concerned-2026-07",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-07-01",
+        "concernedDateTo": "2026-07-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:00.268357+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 7282608,
+      "sha256": "02aef8048b040682f01418091e6298dd79d781dd815edcbe8cef167e32701851"
+    },
+    {
+      "id": "eex-origin-concerned-2026-08",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-08-01",
+        "concernedDateTo": "2026-08-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:00.702951+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 9101143,
+      "sha256": "8ceaf17077cb7d653043a74f392353fb83e3f0706bf6a6478d1ab2e152372373"
+    },
+    {
+      "id": "eex-origin-concerned-2026-09",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "concernedDateFrom": "2026-09-01",
+        "concernedDateTo": "2026-09-30"
+      },
+      "retrieved_utc": "2026-11-29T23:26:00.905368+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 8981537,
+      "sha256": "26ebbf5b5088ae282a8c95b831b6d639c40bc4c3fc9fcc3c253d8df1372d3c61"
+    },
+    {
+      "id": "eex-origin-reported-2025-10",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2025-10-01",
+        "reportedDateTo": "2025-10-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696030+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 4829374,
+      "sha256": "97b70ff84b8566c63e7ff4a136cf291e0032b6c17ada63df58ed4701c8806502"
+    },
+    {
+      "id": "eex-origin-reported-2025-11",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2025-11-01",
+        "reportedDateTo": "2025-11-30"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696359+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2025-12",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2025-12-01",
+        "reportedDateTo": "2025-12-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696459+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-01",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-01-01",
+        "reportedDateTo": "2026-01-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696532+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-02",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-02-01",
+        "reportedDateTo": "2026-02-28"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696594+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5567436,
+      "sha256": "737e23fe2d7420465895dc636bef99cdd416f7a61dc04e5d19df468d25e2f91d"
+    },
+    {
+      "id": "eex-origin-reported-2026-03",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-03-01",
+        "reportedDateTo": "2026-03-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696654+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-04",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-04-01",
+        "reportedDateTo": "2026-04-30"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696709+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-05",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-05-01",
+        "reportedDateTo": "2026-05-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:06.696761+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 7418314,
+      "sha256": "57e314e0dfe15bf0c3050b8698fdcb5a7d0c283e85eb5584d1a796af25c10436"
+    },
+    {
+      "id": "eex-origin-reported-2026-06",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-06-01",
+        "reportedDateTo": "2026-06-30"
+      },
+      "retrieved_utc": "2026-11-29T23:26:07.147027+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-07",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-07-01",
+        "reportedDateTo": "2026-07-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:07.148453+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-08",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-08-01",
+        "reportedDateTo": "2026-08-31"
+      },
+      "retrieved_utc": "2026-11-29T23:26:07.155630+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-09",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-09-01",
+        "reportedDateTo": "2026-09-30"
+      },
+      "retrieved_utc": "2026-11-29T23:26:07.164061+00:00",
+      "http_status": 429,
+      "content_type": "text/plain",
+      "bytes": 67,
+      "sha256": "26804320aef7a200214cc7655d278d23c9ca4397b23fac4b53eef6fbcbff6a39"
+    },
+    {
+      "id": "eex-origin-reported-2026-09",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-09-01",
+        "reportedDateTo": "2026-09-30"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067051+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 7636677,
+      "sha256": "89b37ff7851dc527c2a2de5aa721b6c70ca7c9e3f0e4cf8a542a7b310fda9d7b"
+    },
+    {
+      "id": "eex-origin-reported-2025-11",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2025-11-01",
+        "reportedDateTo": "2025-11-30"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067326+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 3900556,
+      "sha256": "b6920591bed89f885c62c47c8746b5ab903d581a72e416fb7270a53af02c51bd"
+    },
+    {
+      "id": "eex-origin-reported-2025-12",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2025-12-01",
+        "reportedDateTo": "2025-12-31"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067446+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 4214140,
+      "sha256": "b28c50036b24d934b3dc849ab516a04ab07baac9611e467ab5d11bc0eee2d5c2"
+    },
+    {
+      "id": "eex-origin-reported-2026-01",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-01-01",
+        "reportedDateTo": "2026-01-31"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067540+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5489620,
+      "sha256": "f1ce1059b563158eca8e6021986e8af0d30d15f94ee4b223135e138df00798e2"
+    },
+    {
+      "id": "eex-origin-reported-2026-03",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-03-01",
+        "reportedDateTo": "2026-03-31"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067607+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5308812,
+      "sha256": "a7a1aa1b2cfaf60a88b7f33987ddf4e320d4ac4a49c88bee87d918fd9c4eae11"
+    },
+    {
+      "id": "eex-origin-reported-2026-04",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-04-01",
+        "reportedDateTo": "2026-04-30"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067670+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 7596679,
+      "sha256": "0056b0ac5933c10851895c4691b11e653bede9a686d143bfe8ca91eed291423c"
+    },
+    {
+      "id": "eex-origin-reported-2026-06",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-06-01",
+        "reportedDateTo": "2026-06-30"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067733+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 5660358,
+      "sha256": "46825d2233c834bdf3e4a659ce5f8e455b985ff10983c713e0a1bca583da5e47"
+    },
+    {
+      "id": "eex-origin-reported-2026-07",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-07-01",
+        "reportedDateTo": "2026-07-31"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.067788+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 7802950,
+      "sha256": "e26c0c3acd3888811bbb94b0b200ed12802879f856925417b9f2fd0bc78daeab"
+    },
+    {
+      "id": "eex-origin-reported-2026-08",
+      "url": "https://api.eex-group.com/pub/transparency/non-availability-events/Power",
+      "params": {
+        "country": "DE",
+        "reportedDateFrom": "2026-08-01",
+        "reportedDateTo": "2026-08-31"
+      },
+      "retrieved_utc": "2026-11-29T23:28:42.736464+00:00",
+      "http_status": 200,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 8998962,
+      "sha256": "b3104d0fe3b51ca3023d6b1510799945ae250609f290663dc9afb77d8b943099"
+    }
+  ]
+}
