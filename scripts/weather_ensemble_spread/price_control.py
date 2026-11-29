@@ -82,9 +82,10 @@ def main() -> None:
 def _freeze(directory: Path, config: RunConfig) -> Report:
     path = directory / "manifest.json"
     manifest = json.loads(path.read_text())
-    if (directory / "proposal.md").read_bytes() != _git("show", f"{PROPOSAL_REVISION}:{PROPOSAL}"):
-        raise ValueError("The archived proposal differs from the proposal frozen before scoring")
-    manifest["proposal"]["git_revision"] = PROPOSAL_REVISION
+    # The proposal at HEAD may now include the result. Retain the pre-score document.
+    proposal = _git("show", f"{PROPOSAL_REVISION}:{PROPOSAL}")
+    (directory / "proposal.md").write_bytes(proposal)
+    manifest["proposal"].update(git_revision=PROPOSAL_REVISION, sha256=sha256(proposal).hexdigest())
     manifest.update(
         environment=_environment(), snapshot_id=config.snapshot_id,
         control={"prediction_start": config.evaluation_start.isoformat(), "score_start": SCORE_START.isoformat(),

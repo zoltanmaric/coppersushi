@@ -8,7 +8,7 @@ The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possi
 
 | Proposal | Status | What it teaches / expected value | Rough cost | Relationship |
 |---|---|---|---|---|
-| [Weather ensemble spread](weather-ensemble-spread.md) | Selected | Isolate the interval-score gain from disagreement about German residual load | High if historical member editions are available | Median-only ablation and independent price control |
+| [Weather ensemble spread](weather-ensemble-spread.md) | Failed input coverage | No matched issue-time MW members recovered for the 351-day window | Reopen with a qualified member archive | Independent price control reproduced |
 | [Training versus future diagnostics](training-future-diagnostics.md) | Recommended; unselected | Locate calibration and bias patterns before choosing a mechanism | Low–medium; saved-model prediction | Informs simpler models, calibration and viewer |
 | [Simpler model](simpler-model.md) | Unselected | Test whether one complexity reduction improves future performance | Medium; monthly fitting | Choose the change after diagnostics |
 | [Interval calibration](interval-calibration.md) | Unselected | Test correction using earlier out-of-sample errors | Medium; replay and leakage checks | Separate from model changes |

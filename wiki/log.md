@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] query | Weather ensemble spread for DE–LU prices
+
+The [member coverage audit and price control](price-forecasting/research/weather-ensemble-spread.md#execution-and-decision) establish the missing inputs for both weather comparisons and the seasonal reference score on their registered dates.
