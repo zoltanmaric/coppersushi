@@ -26,7 +26,7 @@ The frozen training and evaluation contract below uses SMARD. For daily issuance
 
 [SMARD's Germany–Luxembourg price feed](https://www.smard.de/app/chart_data/4169/DE/index_quarterhour.json), filter `4169`, provides the weekly quarter-hour series. The diagnostic collector records the exact requests. October 2025–September 2026 contains 35,040 quarter-hours with native market resolution. Attribute Bundesnetzagentur | SMARD.de.
 
-[EPEX SPOT’s auction timetable](https://www.epexspot.com/sites/default/files/download_center_files/sdac-fallback-manual.pdf) places gate closure at 12:00 local time and preliminary results at 12:55. [SMARD’s market data description](https://www.smard.de/home/marktdaten) allows two hours after gate closure for day-ahead price delivery, or 14:00 local time.
+[EPEX SPOT’s auction timetable](https://www.epexspot.com/sites/default/files/download_center_files/sdac-fallback-manual.pdf) places gate closure at 12:00 local time and preliminary results at 12:55. [SMARD’s market data description](https://www.smard.de/page/en/wiki-article/6076/5976) allows two hours after gate closure for day-ahead price delivery, or 14:00 local time. The collector uses that time as its alert threshold.
 
 At 12:29 UTC on Sunday, November 29, 2026, the weekly index ended at November 23. The [file for Monday, November 30](https://www.smard.de/app/chart_data/4169/DE/4169_DE_quarterhour_1795993200000.json) returned HTTP 404 with an empty body. A poll for Monday can therefore reach the feed before its new weekly file appears.
 

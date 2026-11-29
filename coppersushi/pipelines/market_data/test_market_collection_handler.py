@@ -6,12 +6,12 @@ from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request
 from urllib.response import addinfourl
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from coppersushi.pipelines.market_data.data_sources import collect_market_editions, market_collection_handler
-from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics
+from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics, read_invocation_failures
 from coppersushi.pipelines.market_data.test_editions import DAY
 from coppersushi.pipelines.market_data.test_market_collection import CollectorS3
 
@@ -112,6 +112,7 @@ def test_smard_publication_window(monkeypatch, delivery, observed, status, body,
     if body is None:
         body = (Path(__file__).parent / "fixtures" / "smard_partial_week.json").read_bytes()
     received = datetime.fromisoformat(observed)
+    store.now = received
     invocation = SimpleNamespace(aws_request_id=str(uuid4()))
     monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
     monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
@@ -125,5 +126,13 @@ def test_smard_publication_window(monkeypatch, delivery, observed, status, body,
     else:
         with pytest.raises(RuntimeError, match=expected):
             market_collection_handler.handler(event, invocation)
-    record, = [value for key, value in store.objects.items() if "/outcomes/" in key]
-    assert (b'"outcome":"pending"' if expected == "pending" else b'"outcome":"failed"') in record
+    day = date.fromisoformat(delivery)
+    record, = read_day_diagnostics(store, "test", day, received + timedelta(seconds=1))
+    failures = read_invocation_failures(store, "test", day, UUID(invocation.aws_request_id))
+    if expected == "pending":
+        assert record.outcome == "pending" and "HTTP 404" in record.diagnostic
+        assert failures == []
+        assert not any(key.startswith("market-data/outcomes/") for key in store.objects)
+    else:
+        assert record.outcome == "failed" and expected in record.diagnostic
+        assert failures == [record]

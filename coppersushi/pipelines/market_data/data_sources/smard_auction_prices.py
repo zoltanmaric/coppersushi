@@ -25,7 +25,7 @@ def request(zone: str, day: MarketDay) -> Request:
 
 
 def publication_deadline(day: MarketDay) -> datetime:
-    """SMARD delivers day-ahead prices within two hours of local noon gate closure."""
+    """Collector alert threshold based on SMARD’s two-hour price delivery window."""
     return datetime.combine(day.date - timedelta(days=1), time(14), tzinfo=day.zone)
 
 
