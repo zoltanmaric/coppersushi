@@ -1,12 +1,18 @@
 # What to try next in the DE–LU day-ahead forecast
 
-**First test whether recent errors predict the shape of the next four quarter-hours within an hour.** This Kpler-inspired change can be tested with our archived prices and forecasts. The strongest candidate requiring new data is forecast residual load, the demand left for other generators after forecast wind and solar output. Its value depends on recovering the forecasts that actually existed by 11:00 Berlin.
+**The cheapest shape diagnostic and the highest-upside WIS comparison answer different questions.** This Kpler-inspired change can be tested with our archived prices and forecasts. The strongest candidate requiring new data is forecast residual load, the demand left for other generators after forecast wind and solar output. Its value depends on recovering the forecasts that actually existed by 11:00 Berlin.
 
 ## What Kpler does
 
 Kpler turns ECMWF and NOAA weather runs into load, wind and solar forecasts in MW. Its second stage jointly predicts quarter-hour auction prices for over 40 bidding zones, using those fundamentals, renewable capacity, thermal availability, fuel and carbon prices, and cross-border constraints. Kpler describes daily fits on expanding history beginning in 2015. Its November release distinguishes the dedicated next-day 00 UTC model, with price and residual-load lags and merit-order features, from later horizons without those lags. Kpler does not disclose the feature formulas or model weights. [Short-term methodology, Hamza Aourach][8925114] · [6 November release, Maxwell Kahn][nov]
 
 Two refinements answer different questions. A short rolling correction redistributes price within each hour while preserving its mean. Morning editions also refresh market inputs after the British and Swiss auctions. Kpler reports up to 10% lower mean absolute error for the second update against its initial run. That comparison bundles several inputs and the second edition falls after our cutoff. Exact times vary between the overview and release. Use the actual publication and receipt times of each record. [Short-term methodology][8925114] · [November release][nov] · [Edition and timestamp limits](../operational-forecasting.md#price-editions)
+
+## Priority for WIS
+
+For the DE–LU 11:00 forecast, the proposed order by expected score gain is German renewable generation and residual load, earlier-error interval calibration, weather ensemble spread, German thermal availability, then the early British auction. This is a research judgment. The public Kpler articles give no matched DE–LU feature-by-feature WIS comparison. Their morning update and quarter-hour corrector report absolute-error gains. [Short-term methodology][8925114] · [Dedicated D+1 model][nov]
+
+The strongest local lead is the [retrospective weather comparison](baseline-review.md), with WIS of 16.35 against 21.06 for prices and calendar. It does not identify wind, solar or demand separately. The [accepted price baseline](../evaluation.md#result) also missed both interval coverage targets. This motivates testing point forecasts of the physical balance and rolling quantile calibration independently. An ensemble-spread comparison must hold the central weather signal fixed to isolate the value of weather uncertainty.
 
 ## Ranked experiments
 

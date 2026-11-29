@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] query | Kpler experiments for WIS
+
+[WIS priorities](price-forecasting/research/kpler-day-ahead-features.md#priority-for-wis) distinguish expected score gains from the cost-ranked diagnostics.
