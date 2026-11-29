@@ -35,6 +35,14 @@ class IssuedSnapshotTest(TestCase):
             clock.now.return_value = now
             missing = Path(directory) / "private-prior-release.json"
             result = issued.collect(start, {start: missing})
+            settings.deadline.side_effect = ValueError("Live issuance needs a publication time")
+            unknown = issued.collect(start, {start: missing})["days"]
+            self.assertEqual(unknown[-1]["date"], "2026-12-03")
+            self.assertIn("publication time", unknown[-1]["error"])
+            clock.now.return_value = now.replace(hour=11)
+            unknown = issued.collect(start, {})["days"]
+            self.assertEqual(unknown[-1]["date"], "2026-12-04")
+            self.assertIn("deadline unknown", unknown[-1]["error"])
         rows = result["days"]
         self.assertEqual([row["date"] for row in rows], ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"])
         self.assertIn("Release unavailable", rows[0]["error"])
@@ -42,4 +50,4 @@ class IssuedSnapshotTest(TestCase):
         self.assertIn("after the deadline", rows[1]["error"])
         self.assertIn("immutable fit", rows[2]["error"])
         self.assertEqual(rows[3]["edition_sha256"], "f" * 64)
-        resolve.assert_called_once()
+        self.assertEqual(resolve.call_count, 3)

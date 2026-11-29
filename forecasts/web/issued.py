@@ -9,7 +9,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
 from forecasts.inputs.input_types import Report
-from forecasts.market import BERLIN
+from forecasts.market import BERLIN, cutoff
 from forecasts.operations.artifacts import MissingArtifact, ObjectPin
 from forecasts.operations.flow_inputs import settings_from_pin
 from forecasts.operations.jobs import read
@@ -35,16 +35,23 @@ def collect(start: date, earlier_releases: dict[date, Path]) -> Report:
             active_pin = ObjectPin.model_validate_json(parameters["config_pin"])
     days = []
     tomorrow = now.astimezone(BERLIN).date() + timedelta(days=1)
+    # The SLA cannot precede the 11:00 Berlin input cutoff. Before it, even a
+    # release with unreadable settings cannot have a due edition for tomorrow.
+    latest = tomorrow if now >= cutoff(tomorrow) else tomorrow - timedelta(days=1)
     for end, path in [*sorted(earlier_releases.items()), (date.max, None)]:
-        last = min(end, tomorrow)
+        last = min(end, latest)
         if start > last:
             continue
         try:
             pin = active_pin.model_dump_json() if path is None else path.read_text()
             settings = settings_from_pin(pin, scheduled_live="yes")
+            settings.deadline(start)  # A live release must define its publication time.
         except (OSError, ValueError, BotoCoreError, ClientError) as error:
             while start <= last:
-                days.append({"date": start.isoformat(), "error": f"Release unavailable: {_diagnosis(error)}"})
+                reason = f"Release unavailable: {_diagnosis(error)}"
+                if start == tomorrow:
+                    reason = f"Publication deadline unknown. {reason}"
+                days.append({"date": start.isoformat(), "error": reason})
                 start += timedelta(days=1)
             continue
         while start <= last:
@@ -74,8 +81,11 @@ def _diagnosis(error: Exception) -> str:
     if isinstance(error, MissingArtifact):
         return f"Missing required artifact {error.key}"
     if isinstance(error, ValidationError):
-        return ", ".join(f"{'.'.join(map(str, item['loc']))}: {item['type']}"
-                         for item in error.errors(include_input=False, include_context=False))
+        reasons = []
+        for item in error.errors(include_input=False, include_context=False):
+            field = ".".join(map(str, item["loc"])) or error.title
+            reasons.append(f"{field}: {item['msg']}")
+        return re.sub(r"s3://\S+", "S3 object", ", ".join(reasons))
     if isinstance(error, ClientError):
         return f"{error.operation_name}: {error.response['Error']['Code']}"
     if isinstance(error, OSError):
