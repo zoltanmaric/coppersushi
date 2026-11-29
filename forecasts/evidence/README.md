@@ -14,3 +14,12 @@ The scripts are preserved at revision `155627ea6a8cc2bf542a48fea7aad59253f59de6`
 - [Weather compatibility check](https://github.com/zoltanmaric/coppersushi/blob/155627ea6a8cc2bf542a48fea7aad59253f59de6/forecasts/evidence/weather-compatibility-evidence-20261008/check.py).
 
 Historical reproduction: [instructions](https://github.com/zoltanmaric/coppersushi/blob/155627ea6a8cc2bf542a48fea7aad59253f59de6/forecasts/evidence/README.md) and [payload manifest](https://github.com/zoltanmaric/coppersushi/blob/155627ea6a8cc2bf542a48fea7aad59253f59de6/forecasts/evidence/payload-manifest.json). Downloaded inputs remain outside Git; a source re-download can differ from the recorded archive.
+
+## Rolling interval calibration
+
+Replay the [frozen DE–LU interval experiment](../../wiki/price-forecasting/research/interval-calibration.md) from the repository root. Point `ARCHIVE` at the accepted forecast store containing the run and reproduction named in [the baseline receipt](../reports/evaluation.json), and its verified `loaded-snapshot/`. The replay saves a new MLflow run to the [forecast data root](../execution/README.md#run-and-reproduce). Its result artifacts include daily offsets, paired quarter forecasts and monthly scores.
+
+```sh
+pixi run --locked -e runtime python -m forecasts.evidence.rolling_calibration.run --archive-root "$ARCHIVE"
+pixi run --locked -e runtime python -m unittest forecasts.evidence.rolling_calibration.test_replay
+```
