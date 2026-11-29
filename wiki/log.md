@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] decision | Rolling DE–LU price intervals
+
+The [28-day calibration comparison](price-forecasting/research/interval-calibration.md#result) passed the registered threshold for fresh-date confirmation.
