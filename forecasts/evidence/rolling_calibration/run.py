@@ -1,5 +1,6 @@
 """Replay the registered rolling interval experiment from the accepted forecast archive."""
 import argparse
+import hashlib
 from datetime import date, timedelta
 import json
 from pathlib import Path
@@ -22,6 +23,7 @@ from forecasts.model.contracts import FloatArray
 from forecasts.provenance import ROOT, digest
 
 PROPOSAL = "wiki/price-forecasting/research/interval-calibration.md"
+PROPOSAL_SHA = "3345a86bc95578f014602d4dc68c97ee2f79021da618f30471c7602ae873ad0b"
 FREEZE = "9acb8bd07a50128cc8d7e161967066e77f66d8e5"
 PREDICTIONS_SHA = "122eace7e04dda750ad8d8bdd7dbc0d853c5e8b6e452898261df973a552e2b0b"
 START = date(2026, 2, 1)
@@ -50,21 +52,23 @@ def main() -> None:
     with mlflow.start_run(run_name="28-day correction · February–September 2026") as run:
         run_id = run.info.run_id
         print(f"MLflow {run_id}", flush=True)
-        proposal = subprocess.check_output(["git", "show", f"{FREEZE}:{PROPOSAL}"], cwd=ROOT, text=True)
+        # The wiki appends the outcome after this section. A shallow clone can still verify the freeze.
+        proposal = (ROOT / PROPOSAL).read_text().partition("\n## Result\n")[0]
+        if hashlib.sha256(proposal.encode()).hexdigest() != PROPOSAL_SHA:
+            raise ValueError("Frozen proposal content differs from its registered digest")
         mlflow.log_text(proposal, "research/proposal.md")
-        mlflow.set_tags({"proposal_path": PROPOSAL, "proposal_revision": FREEZE,
-                         "code_revision": subprocess.check_output(["git", "rev-parse", "HEAD"],
-                                                                 cwd=ROOT, text=True).strip(),
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        mlflow.set_tags({"proposal_path": PROPOSAL, "proposal_revision": FREEZE, "code_revision": revision,
                          "baseline_mlflow_run": receipt["mlflow_run_id"]})
         try:
-            execute(args.archive_root, receipt, run_id)
+            execute(args.archive_root, receipt, run_id, revision)
         except Exception as error:
             mlflow.log_dict({"status": "failed", "error": str(error), "evaluation_start": START.isoformat(),
                              "end_exclusive": "2026-10-01"}, "research/failure.json")
             raise
 
 
-def execute(archive: Path, receipt: Report, run_id: str) -> None:
+def execute(archive: Path, receipt: Report, run_id: str, revision: str) -> None:
     """Check both controls, replay daily offsets, and attach the paired result to MLflow."""
     baseline = archive / "runs" / receipt["run_id"]
     replay = archive / "reproductions" / receipt["run_id"] / receipt["reproduction_attempt"] / "result"
@@ -132,7 +136,10 @@ def execute(archive: Path, receipt: Report, run_id: str) -> None:
     mlflow.log_artifact(str(output / "predictions.parquet"), artifact_path="results")
     mlflow.log_dict({"quantiles": list(QUANTILES), "days": offsets}, "results/offsets.json")
     mlflow.log_metrics({f"{name}_wis": values["overall"]["wis"] for name, values in report["methods"].items()})
-    result = {"run_id": run_id, "baseline_run": receipt["run_id"], "proposal_revision": FREEZE,
+    result = {"run_id": run_id, "code_revision": revision, "baseline_run": receipt["run_id"],
+              "snapshot_id": config.snapshot_id, "control_predictions_sha256": PREDICTIONS_SHA,
+              "scored_predictions_sha256": digest(output / "predictions.parquet"),
+              "proposal_revision": FREEZE, "proposal_sha256": PROPOSAL_SHA,
               "decision": conclusion["decision"], **report}
     (output / "report.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     mlflow.log_artifact(str(output / "report.json"), artifact_path="results")
