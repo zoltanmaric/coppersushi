@@ -1,27 +1,13 @@
-# Calibrate bands from earlier forecast errors
+# Rolling calibration of DE–LU price intervals
 
-Status: proposed; not selected or executed. Evaluation plan is not frozen.
+Selected on 2026-11-30 under the [approved five-comparison plan](https://github.com/zoltanmaric/coppersushi/blob/7d5c786e/specs/kpler-wis.html). The accepted monthly CatBoost forecast improved median error while its 95% interval covered 60.1% of quarters. Wider bounds learned from recent out-of-sample errors may lower [weighted interval score (WIS)](../evaluation.md#wis) without changing the median. [Accepted run and settings](../../../forecasts/reports/evaluation.json) · [Kpler motivation and other candidates](kpler-day-ahead-features.md).
 
-## Question
+## Frozen comparison
 
-Earlier out-of-sample errors may improve interval calibration relative to unchanged bands without excessive width or interval-score cost.
+Use the accepted prices/calendar execution `df111a196c10416aa61d2a15` (MLflow `4d647013a5414b35ad4fdc8db0175a33`), the frozen price snapshot and its [registered settings](../../../forecasts/run-config.json). Check the saved control replay against every archived quarter and quantile of CatBoost and the seasonal reference. Cost is one chronological pass through saved forecasts. The four physical-input experiments have independent decisions. The earlier [diagnostic proposal](training-future-diagnostics.md) can still inform median improvements.
 
-## Change
+For each February 1–September 30, 2026 Berlin delivery day, use the previous 28 local delivery days of unadjusted out-of-sample forecasts. January supplies warmup only. Select each historical price version as of the new forecast's preceding-day 11:00 Berlin cutoff under the [price timing contract](../data-sources.md#prices). The previous delivery day's auction has already cleared at this cutoff under the snapshot assumption. Require eligible labels and all physical quarters throughout each window, including the March clock change. A gap fails the comparison and identifies its date.
 
-Adjust bounds using only forecast errors whose outcomes were available at issue time; change no model settings.
+For each nonmedian quantile q, take the linear empirical q-quantile of eligible price minus the original ordered CatBoost q, pooling all quarters in the window. Add the offset to the target day's q. Hold q50 fixed, clamp q25 and q75 to their respective sides of q50, then extend q2.5 and q97.5 outward just enough to nest both bands. No tuning across windows or hours.
 
-## Evidence
-
-Motivated by [diagnostics](training-future-diagnostics.md) and accepted MLflow execution `8a4c692855fb42eba39d5a3bfc7d6762`. January–September 2026 results and the October 20 review were inspected; these dates are development evidence, not an untouched holdout.
-
-## Cost
-
-Medium: chronological calibration replay and leakage checks; no model-family search.
-
-## Prerequisites
-
-Specify a strictly prior out-of-sample error stream and extend late-information tests.
-
-## Open-plan
-
-Calibration method, window, warmup, exact dates and decision threshold remain undecided; no training residuals or scored-period lookahead. Before execution, record the selection decision and freeze the comparison baseline, dates, metrics and decision rule in Git. No execution outcome exists.
+Score all three methods on identical quarters. Report pooled and monthly WIS, median forecast mean absolute error, 50% and 95% coverage and mean widths. Compute paired candidate-minus-control and candidate-minus-seasonal WIS differences with 2,000 moving seven-day block replicates, seed 20261009. Advance to confirmation on fresh dates if the upper 95% bound against CatBoost is below zero. Otherwise keep the unadjusted control for that decision. Report separately whether the interval against the seasonal reference excludes zero. These previously inspected dates are development evidence. The source timing assumption limits claims about live use.
