@@ -4,6 +4,8 @@ Includes the October 2026 source investigations and the [November demand-timing 
 
 This folder contains historical experiment designs and JSON/CSV results. For maintained inputs and baseline checks, see the [forecast setup](../README.md).
 
+The [German thermal availability audit](german-thermal/README.md) records the point-in-time fleet checks and matched price replay.
+
 ## Historical reproduction
 
 The scripts are preserved at revision `155627ea6a8cc2bf542a48fea7aad59253f59de6`:

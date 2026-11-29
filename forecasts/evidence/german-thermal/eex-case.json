@@ -1,0 +1,133 @@
+{
+  "issue_utc": "2026-07-15T09:00:00+00:00",
+  "delivery_utc": "2026-07-16T05:00:00+00:00",
+  "input_sha256": {
+    "concerned": "02aef8048b040682f01418091e6298dd79d781dd815edcbe8cef167e32701851",
+    "reported": "e26c0c3acd3888811bbb94b0b200ed12802879f856925417b9f2fd0bc78daeab"
+  },
+  "eligible_active_events_by_eic": {
+    "11W0-0000-0005-8": [
+      {
+        "messageID": "GKM-260310125900-809#2851_002",
+        "modified": "2026-03-13T12:45:48.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-03-18T05:00:00.000Z",
+        "eventStop": "2026-07-24T10:00:00.000Z",
+        "facilityName": "GKM AG TNG",
+        "unitName": "GKM AG TNG",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 828.9,
+        "availableCapacity": 750.9,
+        "nonAvailableCapacity": 78,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      },
+      {
+        "messageID": "GKM-260415073200-817#2851_003",
+        "modified": "2026-06-02T10:27:01.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-04-17T14:00:00.000Z",
+        "eventStop": "2026-07-16T22:00:00.000Z",
+        "facilityName": "GKM AG TNG",
+        "unitName": "GKM AG TNG",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 828.9,
+        "availableCapacity": 672.9,
+        "nonAvailableCapacity": 78,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      },
+      {
+        "messageID": "GKM-260629072200-820#2851_003",
+        "modified": "2026-07-06T15:40:58.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-07-16T04:00:00.000Z",
+        "eventStop": "2026-07-16T16:00:00.000Z",
+        "facilityName": "GKM AG TNG",
+        "unitName": "GKM AG TNG",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 607.1,
+        "availableCapacity": 143.5,
+        "nonAvailableCapacity": 307.6,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      }
+    ],
+    "11W0-0000-0006-5": [
+      {
+        "messageID": "GKM-260310125900-809#2847_002",
+        "modified": "2026-03-13T12:45:48.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-03-18T05:00:00.000Z",
+        "eventStop": "2026-07-24T10:00:00.000Z",
+        "facilityName": "GKM AG Amprion",
+        "unitName": "GKM AG Amprion",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 552.7,
+        "availableCapacity": 500.7,
+        "nonAvailableCapacity": 52,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      },
+      {
+        "messageID": "GKM-260415073200-817#2847_003",
+        "modified": "2026-06-02T10:27:01.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-04-17T14:00:00.000Z",
+        "eventStop": "2026-07-16T22:00:00.000Z",
+        "facilityName": "GKM AG Amprion",
+        "unitName": "GKM AG Amprion",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 552.7,
+        "availableCapacity": 448.7,
+        "nonAvailableCapacity": 52,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      },
+      {
+        "messageID": "GKM-260629072200-820#2847_003",
+        "modified": "2026-07-06T15:40:58.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-07-16T04:00:00.000Z",
+        "eventStop": "2026-07-16T16:00:00.000Z",
+        "facilityName": "GKM AG Amprion",
+        "unitName": "GKM AG Amprion",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 404.8,
+        "availableCapacity": 95.7,
+        "nonAvailableCapacity": 205.1,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      }
+    ],
+    "11W0-0000-0004-B": [
+      {
+        "messageID": "GKM-260629072200-820#2849_003",
+        "modified": "2026-07-06T15:40:58.000Z",
+        "eventStatus": "Active",
+        "eventStart": "2026-07-16T04:00:00.000Z",
+        "eventStop": "2026-07-16T16:00:00.000Z",
+        "facilityName": "GKM AG DBEnergie",
+        "unitName": "GKM AG DBEnergie",
+        "biddingZone": "10Y1001A1001A82H",
+        "fuelType": "Fossil Hard coal",
+        "installedCapacity": 111.2,
+        "availableCapacity": 35.9,
+        "nonAvailableCapacity": 75.3,
+        "unitMeasure": "MW",
+        "capacityIntervals": []
+      }
+    ]
+  },
+  "sum_of_reported_unavailable_mw": {
+    "11W0-0000-0005-8": 463.6,
+    "11W0-0000-0006-5": 309.1,
+    "11W0-0000-0004-B": 75.3
+  }
+}

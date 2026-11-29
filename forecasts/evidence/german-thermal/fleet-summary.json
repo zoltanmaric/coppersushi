@@ -1,0 +1,246 @@
+{
+  "entsoe_country": {
+    "filename": "InstalledGenerationCapacityAggregated_14.1.A_r3.csv",
+    "sha256": "a91f68c8753d0beb124f83cd1e345d6f5f8d31ec520e5ca49fb1524e87058456",
+    "rows": [
+      {
+        "Year": "2025",
+        "TimeZone": "CET",
+        "ResolutionCode": "P1Y",
+        "AreaCode": "10Y1001A1001A83F",
+        "AreaDisplayName": "Germany (DE)",
+        "AreaTypeCode": "CTY",
+        "AreaMapCode": "DE",
+        "ProductionType": "Fossil Brown coal/Lignite",
+        "AggregatedInstalledCapacity[MW]": "15178.0",
+        "UpdateTime(UTC)": "2026-02-12 09:15:14"
+      },
+      {
+        "Year": "2025",
+        "TimeZone": "CET",
+        "ResolutionCode": "P1Y",
+        "AreaCode": "10Y1001A1001A83F",
+        "AreaDisplayName": "Germany (DE)",
+        "AreaTypeCode": "CTY",
+        "AreaMapCode": "DE",
+        "ProductionType": "Fossil Gas",
+        "AggregatedInstalledCapacity[MW]": "36613.560000",
+        "UpdateTime(UTC)": "2026-02-19 15:33:55"
+      },
+      {
+        "Year": "2025",
+        "TimeZone": "CET",
+        "ResolutionCode": "P1Y",
+        "AreaCode": "10Y1001A1001A83F",
+        "AreaDisplayName": "Germany (DE)",
+        "AreaTypeCode": "CTY",
+        "AreaMapCode": "DE",
+        "ProductionType": "Fossil Hard coal",
+        "AggregatedInstalledCapacity[MW]": "15951.000000",
+        "UpdateTime(UTC)": "2026-02-19 15:33:55"
+      },
+      {
+        "Year": "2026",
+        "TimeZone": "CET",
+        "ResolutionCode": "P1Y",
+        "AreaCode": "10Y1001A1001A83F",
+        "AreaDisplayName": "Germany (DE)",
+        "AreaTypeCode": "CTY",
+        "AreaMapCode": "DE",
+        "ProductionType": "Fossil Brown coal/Lignite",
+        "AggregatedInstalledCapacity[MW]": "14808.4",
+        "UpdateTime(UTC)": "2026-02-12 09:15:14"
+      },
+      {
+        "Year": "2026",
+        "TimeZone": "CET",
+        "ResolutionCode": "P1Y",
+        "AreaCode": "10Y1001A1001A83F",
+        "AreaDisplayName": "Germany (DE)",
+        "AreaTypeCode": "CTY",
+        "AreaMapCode": "DE",
+        "ProductionType": "Fossil Gas",
+        "AggregatedInstalledCapacity[MW]": "35619.02",
+        "UpdateTime(UTC)": "2025-12-19 13:53:22"
+      },
+      {
+        "Year": "2026",
+        "TimeZone": "CET",
+        "ResolutionCode": "P1Y",
+        "AreaCode": "10Y1001A1001A83F",
+        "AreaDisplayName": "Germany (DE)",
+        "AreaTypeCode": "CTY",
+        "AreaMapCode": "DE",
+        "ProductionType": "Fossil Hard coal",
+        "AggregatedInstalledCapacity[MW]": "15307.73",
+        "UpdateTime(UTC)": "2025-12-19 13:53:24"
+      }
+    ]
+  },
+  "mastr": [
+    {
+      "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20251001_25.1.zip",
+      "catalogue_last_update_as_displayed": "01.10.2025 03:16:58",
+      "download_http_last_modified": "Wed, 30 Sep 2026 15:44:40 GMT",
+      "retrieved_utc": "2026-11-29T23:25:23.349168+00:00",
+      "member": "EinheitenVerbrennung.xml",
+      "sha256": "b8e448d2bc92d75b30b0fe6dc7a99d24ad563a406b743737c549e2999c7b8c35",
+      "edition": "2025-10-01",
+      "german_in_service_units": {
+        "gas": 67224,
+        "lignite": 53,
+        "hard coal": 59
+      },
+      "net_mw": {
+        "gas": 34331.851499,
+        "lignite": 14865.879,
+        "hard coal": 15349.81
+      },
+      "mannheim_blocks": [
+        {
+          "unit": "GKM Block 6",
+          "eic": "11W0-0000-0149-W",
+          "net_mw": 255.0
+        },
+        {
+          "unit": "GKM Block 7",
+          "eic": "11W0-0000-0150-Z",
+          "net_mw": 425.0
+        },
+        {
+          "unit": "GKM Block 8",
+          "eic": "11W0-0000-0151-W",
+          "net_mw": 435.0
+        },
+        {
+          "unit": "GKM Block 9",
+          "eic": "11WD4GKM-2CM-P-R",
+          "net_mw": 868.0
+        }
+      ]
+    },
+    {
+      "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20260101_25.2.zip",
+      "catalogue_last_update_as_displayed": "01.01.2026 03:23:21",
+      "download_http_last_modified": "Wed, 30 Sep 2026 16:34:46 GMT",
+      "retrieved_utc": "2026-11-29T23:25:23.347299+00:00",
+      "member": "EinheitenVerbrennung.xml",
+      "sha256": "f0a7b5b8125489feb5de50bbd96f404ecbc68e1e38953758bbe988712961ca5e",
+      "edition": "2026-01-01",
+      "german_in_service_units": {
+        "gas": 67195,
+        "lignite": 52,
+        "hard coal": 59
+      },
+      "net_mw": {
+        "gas": 34467.900592,
+        "lignite": 14790.579,
+        "hard coal": 15313.91
+      },
+      "mannheim_blocks": [
+        {
+          "unit": "GKM Block 6",
+          "eic": "11W0-0000-0149-W",
+          "net_mw": 255.0
+        },
+        {
+          "unit": "GKM Block 7",
+          "eic": "11W0-0000-0150-Z",
+          "net_mw": 425.0
+        },
+        {
+          "unit": "GKM Block 8",
+          "eic": "11W0-0000-0151-W",
+          "net_mw": 435.0
+        },
+        {
+          "unit": "GKM Block 9",
+          "eic": "11WD4GKM-2CM-P-R",
+          "net_mw": 843.0
+        }
+      ]
+    },
+    {
+      "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20260401_25.2.zip",
+      "catalogue_last_update_as_displayed": "01.04.2026 03:28:39",
+      "download_http_last_modified": "Wed, 30 Sep 2026 17:01:46 GMT",
+      "retrieved_utc": "2026-11-29T23:25:23.384461+00:00",
+      "member": "EinheitenVerbrennung.xml",
+      "sha256": "3215d4f06306d481410d82f9f741ca62614e0033ff6936b8ff871eade333f9c6",
+      "edition": "2026-04-01",
+      "german_in_service_units": {
+        "gas": 67045,
+        "lignite": 52,
+        "hard coal": 58
+      },
+      "net_mw": {
+        "gas": 34292.874311,
+        "lignite": 14790.579,
+        "hard coal": 15308.755
+      },
+      "mannheim_blocks": [
+        {
+          "unit": "GKM Block 6",
+          "eic": "11W0-0000-0149-W",
+          "net_mw": 255.0
+        },
+        {
+          "unit": "GKM Block 7",
+          "eic": "11W0-0000-0150-Z",
+          "net_mw": 425.0
+        },
+        {
+          "unit": "GKM Block 8",
+          "eic": "11W0-0000-0151-W",
+          "net_mw": 435.0
+        },
+        {
+          "unit": "GKM Block 9",
+          "eic": "11WD4GKM-2CM-P-R",
+          "net_mw": 843.0
+        }
+      ]
+    },
+    {
+      "source": "https://download.marktstammdatenregister.de/Stichtag/Gesamtdatenexport_20260701_26.1.zip",
+      "catalogue_last_update_as_displayed": "01.07.2026 03:27:46",
+      "download_http_last_modified": "Wed, 30 Sep 2026 17:31:18 GMT",
+      "retrieved_utc": "2026-11-29T23:25:31.591301+00:00",
+      "member": "EinheitenVerbrennung.xml",
+      "sha256": "9e9d53f898668219776e7fdd62bb349e81b70735ecd47e1b6ffe3f698adb726c",
+      "edition": "2026-07-01",
+      "german_in_service_units": {
+        "gas": 66797,
+        "lignite": 52,
+        "hard coal": 53
+      },
+      "net_mw": {
+        "gas": 34289.145883,
+        "lignite": 14790.579,
+        "hard coal": 15060.005
+      },
+      "mannheim_blocks": [
+        {
+          "unit": "GKM Block 6",
+          "eic": "11W0-0000-0149-C",
+          "net_mw": 255.0
+        },
+        {
+          "unit": "GKM Block 7",
+          "eic": "11W0-0000-0150-Z",
+          "net_mw": 425.0
+        },
+        {
+          "unit": "GKM Block 8",
+          "eic": "11W0-0000-0151-W",
+          "net_mw": 435.0
+        },
+        {
+          "unit": "GKM Block 9",
+          "eic": "11WD4GKM-2CM-P-R",
+          "net_mw": 843.0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "thermal": {
+    "mlflow_run_id": "50a9bde15f6349c78d33a142c1ffa5ee",
+    "status": "FAILED",
+    "proposal_revision": "5b2b400dbe758f90ce76301b7b0ec59fe01e4d8d",
+    "analysis_code_revision": "562636ae5479579661ec2a5431799a5ff53397fb",
+    "conclusion_artifact": "research/conclusion.json",
+    "input_artifacts_sha256": {
+      "inputs/thermal-editions.zip": "097e0e6ca2123b1ec9c74e0148287c8d43dc336c73559c6d1ca3defaae660aee"
+    },
+    "durable_experiment": "germany-luxembourg-local",
+    "reviewed_analysis_revision": "5d31fbf96b47e71953e591467f6ff84f202c468a"
+  },
+  "control": {
+    "mlflow_run_id": "c8d9df75d03c42849d8c2ad77c788137",
+    "status": "FINISHED",
+    "proposal_revision": "5b2b400dbe758f90ce76301b7b0ec59fe01e4d8d",
+    "analysis_code_revision": "c9eae0573eaeb95db97f9c07a56074b98968a58e",
+    "conclusion_artifact": "research/conclusion.json",
+    "input_artifacts_sha256": {
+      "accepted-run/manifest.json": "d3394c0cb9b6ec11ffa466146b7679ef9533d7928980403366ad7b7ed029fd9e",
+      "replay/predictions.parquet": "122eace7e04dda750ad8d8bdd7dbc0d853c5e8b6e452898261df973a552e2b0b",
+      "replay/report.json": "bff3299a3b0b1f00ecca67ea544e2b4672dce322cc2ff781ab75f1734e904789"
+    },
+    "durable_experiment": "germany-luxembourg-local"
+  }
+}

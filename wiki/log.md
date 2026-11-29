@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] query | German thermal availability
+
+The [German thermal experiment](price-forecasting/research/german-thermal-availability.md#result) traced conflicting unit ratings through historical fleet and notice editions and measured the matched price-only controls.

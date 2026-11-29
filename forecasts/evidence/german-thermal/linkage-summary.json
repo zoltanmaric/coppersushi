@@ -1,0 +1,743 @@
+{
+  "candidate_thermal_event_ids": 12564,
+  "geography": "DE\u2013LU and four German control areas. Plant-level quarter counts require an EIC with German control-area evidence. REST sample counts cover DE\u2013LU.",
+  "latest_registry_edition_timestamps": {
+    "hierarchy": [
+      "2026-11-29 18:16:15+00:00",
+      "2026-11-29 18:18:22+00:00"
+    ],
+    "per_production": [
+      "2026-11-29 18:16:15+00:00"
+    ]
+  },
+  "periods": {
+    "score": {
+      "available_above_all_registry_mw": {
+        "dates": [
+          "2026-03-12..2026-03-18",
+          "2026-04-01..2026-04-28"
+        ],
+        "days": 35,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11W0-0000-0005-8",
+          "delivery": "2026-03-12",
+          "detail": [
+            607.1
+          ],
+          "event": "F3KSAtYZ5L96VNAZfV1daw",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 675.9,
+          "revision": 1
+        },
+        "quarters": 3172
+      },
+      "has_german_control_area_backed_notice": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD8BOXB1L---N8",
+          "delivery": "2026-02-01",
+          "detail": null,
+          "event": "-VyenULbYmgStApR34er0Q",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 390.0,
+          "revision": 1
+        },
+        "quarters": 23228
+      },
+      "has_zone_or_german_control_area_candidate_notice": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD8BOXB1L---N8",
+          "delivery": "2026-02-01",
+          "detail": null,
+          "event": "-VyenULbYmgStApR34er0Q",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 390.0,
+          "revision": 1
+        },
+        "quarters": 23228
+      },
+      "mixed_parent_and_child_fuels": {
+        "dates": [
+          "2026-02-01..2026-02-10",
+          "2026-02-15..2026-02-17",
+          "2026-02-27..2026-03-01",
+          "2026-03-12",
+          "2026-03-14..2026-03-15",
+          "2026-03-24..2026-03-25",
+          "2026-04-02..2026-04-04",
+          "2026-04-06..2026-09-30"
+        ],
+        "days": 202,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD7WEIS5GVGTHS",
+          "delivery": "2026-02-01",
+          "detail": [
+            "Fossil Brown coal/Lignite"
+          ],
+          "event": "Xp0TbwixcyEsULva0NLELg",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 0.0,
+          "revision": 3
+        },
+        "quarters": 18998
+      },
+      "no_commissioned_latest_registry_match": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2ZOL50001274",
+          "delivery": "2026-02-01",
+          "detail": null,
+          "event": "4jdroPSV-cMpusnkEBW7UA",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 0.0,
+          "revision": 1
+        },
+        "quarters": 23228
+      },
+      "no_eligible_per_production_row_for_parent_notice": {
+        "dates": [
+          "2026-06-03..2026-06-07",
+          "2026-06-10..2026-06-14",
+          "2026-07-17",
+          "2026-07-31..2026-08-08"
+        ],
+        "days": 20,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD2FFW-000203E",
+          "delivery": "2026-06-03",
+          "detail": null,
+          "event": "I2hO3DuDsCkM2_FnXNr-BA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 149.8,
+          "revision": 1
+        },
+        "quarters": 1920
+      },
+      "no_eligible_registry_row": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD8BOXB1L---N8",
+          "delivery": "2026-02-01",
+          "detail": null,
+          "event": "-VyenULbYmgStApR34er0Q",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 390.0,
+          "revision": 1
+        },
+        "quarters": 23228
+      },
+      "overlapping_events_same_asset": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD8BOXB1L---N8",
+          "delivery": "2026-02-01",
+          "detail": "BvVS9EzEAvxSxikBdyq1dw",
+          "event": "-VyenULbYmgStApR34er0Q",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 390.0,
+          "revision": 1
+        },
+        "quarters": 23228
+      },
+      "overlapping_hierarchy_sum_exceeds_minimum_joint_reduction": {
+        "dates": [
+          "2026-07-31..2026-08-08"
+        ],
+        "days": 9,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD2FFW-000203E",
+          "delivery": "2026-07-31",
+          "detail": {
+            "child_asset": "11WD2FFW4000020J",
+            "child_event": "NcpXv9kSDvIywqM-TMJcCA",
+            "child_reduction_mw": 110.3,
+            "minimum_joint_mw": 110.3,
+            "naive_sum_mw": 210.7,
+            "parent_reduction_mw": 100.4
+          },
+          "event": "-2-0gjWe0NaivDmc19VOAA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 172.2,
+          "revision": 1
+        },
+        "quarters": 864
+      },
+      "overlapping_parent_and_child_limits": {
+        "dates": [
+          "2026-07-31..2026-08-08"
+        ],
+        "days": 9,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD2FFW-000203E",
+          "delivery": "2026-07-31",
+          "detail": "11WD2FFW4000020J",
+          "event": "-2-0gjWe0NaivDmc19VOAA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 172.2,
+          "revision": 1
+        },
+        "quarters": 864
+      },
+      "overlapping_same_asset_different_limits": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD7VOLK5S-HKVM",
+          "delivery": "2026-02-01",
+          "detail": {
+            "minimum_available_mw": 197.0,
+            "other_available_mw": 211.0,
+            "other_event": "TJPC5sWbsPHIazZQa_lMCg"
+          },
+          "event": "-Y19HU42L-IEQdEHyIeX5w",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 197.0,
+          "revision": 3
+        },
+        "quarters": 23228
+      },
+      "registered_grid": {
+        "dates": [
+          "2026-02-01..2026-09-30"
+        ],
+        "days": 242,
+        "example": null,
+        "quarters": 23228
+      }
+    },
+    "train": {
+      "has_german_control_area_backed_notice": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": {
+          "area": "DE_Amprion",
+          "asset": "11WD7NIED1B--H-9",
+          "delivery": "2025-10-15",
+          "detail": null,
+          "event": "-Mn_Sa1IVILoACZ9ZDCYug",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 0.0,
+          "revision": 5
+        },
+        "quarters": 7492
+      },
+      "has_zone_or_german_control_area_candidate_notice": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": {
+          "area": "DE_Amprion",
+          "asset": "11WD7NIED1B--H-9",
+          "delivery": "2025-10-15",
+          "detail": null,
+          "event": "-Mn_Sa1IVILoACZ9ZDCYug",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 0.0,
+          "revision": 5
+        },
+        "quarters": 7492
+      },
+      "mixed_parent_and_child_fuels": {
+        "dates": [
+          "2025-10-15..2025-10-27",
+          "2025-10-30",
+          "2025-11-06",
+          "2025-11-13..2025-11-15",
+          "2025-12-02",
+          "2025-12-16..2025-12-18",
+          "2025-12-25"
+        ],
+        "days": 23,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD2NOR20001055",
+          "delivery": "2025-10-15",
+          "detail": [
+            "Fossil Hard coal"
+          ],
+          "event": "tFkmjZUw-4XlpSl5E8N5DA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 233.0,
+          "revision": 4
+        },
+        "quarters": 1856
+      },
+      "no_commissioned_latest_registry_match": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2MEHR2CSWHCZ",
+          "delivery": "2025-10-15",
+          "detail": null,
+          "event": "0xEEU3S_nYq47wh9Ko4Fhg",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 0.0,
+          "revision": 1
+        },
+        "quarters": 7492
+      },
+      "no_eligible_registry_row": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": {
+          "area": "DE_Amprion",
+          "asset": "11WD7NIED1B--H-9",
+          "delivery": "2025-10-15",
+          "detail": null,
+          "event": "-Mn_Sa1IVILoACZ9ZDCYug",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 0.0,
+          "revision": 5
+        },
+        "quarters": 7492
+      },
+      "overlapping_events_same_asset": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": {
+          "area": "DE_Amprion",
+          "asset": "11WD7NIED1B--H-9",
+          "delivery": "2025-10-15",
+          "detail": "ODLCPoWhWGrwL9W_8l2X6g",
+          "event": "-Mn_Sa1IVILoACZ9ZDCYug",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 0.0,
+          "revision": 5
+        },
+        "quarters": 7492
+      },
+      "overlapping_same_asset_different_limits": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD7VOLK5S-HKVM",
+          "delivery": "2025-10-15",
+          "detail": {
+            "minimum_available_mw": 14.0,
+            "other_available_mw": 14.0,
+            "other_event": "WxMt3V9UXeZvfDUZOBqA7A"
+          },
+          "event": "-Y19HU42L-IEQdEHyIeX5w",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 197.0,
+          "revision": 3
+        },
+        "quarters": 7492
+      },
+      "positive_availability_without_commissioned_latest_match": {
+        "dates": [
+          "2025-10-15",
+          "2025-10-23",
+          "2025-10-25..2025-10-26",
+          "2025-11-12..2025-11-14",
+          "2025-11-16..2025-11-19",
+          "2025-11-28..2025-12-03",
+          "2025-12-12..2025-12-13",
+          "2025-12-16",
+          "2025-12-31"
+        ],
+        "days": 21,
+        "example": {
+          "area": "DE_50HzT",
+          "asset": "11WD8JAEN1L---AD",
+          "delivery": "2025-10-15",
+          "detail": null,
+          "event": "LsxVYGJSt394Gz01zIUNoQ",
+          "fuel": "Fossil Brown coal/Lignite",
+          "reported_available_mw": 208.0,
+          "revision": 2
+        },
+        "quarters": 1139
+      },
+      "registered_grid": {
+        "dates": [
+          "2025-10-15..2025-12-31"
+        ],
+        "days": 78,
+        "example": null,
+        "quarters": 7492
+      }
+    },
+    "warmup": {
+      "available_above_all_registry_mw": {
+        "dates": [
+          "2026-01-24..2026-01-25"
+        ],
+        "days": 2,
+        "example": {
+          "area": "DE_TransnetBW",
+          "asset": "11W0-0000-0005-8",
+          "delivery": "2026-01-24",
+          "detail": [
+            607.1
+          ],
+          "event": "-ZUvBp3glmCR1zKoXS2enQ",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 675.9,
+          "revision": 1
+        },
+        "quarters": 192
+      },
+      "has_german_control_area_backed_notice": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2GEB1000055R",
+          "delivery": "2026-01-01",
+          "detail": null,
+          "event": "-3uW3OwPoEMcCKwZP0LVRA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 0.0,
+          "revision": 2
+        },
+        "quarters": 2976
+      },
+      "has_zone_or_german_control_area_candidate_notice": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2GEB1000055R",
+          "delivery": "2026-01-01",
+          "detail": null,
+          "event": "-3uW3OwPoEMcCKwZP0LVRA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 0.0,
+          "revision": 2
+        },
+        "quarters": 2976
+      },
+      "mixed_parent_and_child_fuels": {
+        "dates": [
+          "2026-01-01",
+          "2026-01-18",
+          "2026-01-31"
+        ],
+        "days": 3,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD7WEIS5GVGTHS",
+          "delivery": "2026-01-01",
+          "detail": [
+            "Fossil Brown coal/Lignite"
+          ],
+          "event": "dkCbFf8FoDU0kh7ZJn0V1g",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 0.0,
+          "revision": 2
+        },
+        "quarters": 226
+      },
+      "no_commissioned_latest_registry_match": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2ZOL50001274",
+          "delivery": "2026-01-01",
+          "detail": null,
+          "event": "4jdroPSV-cMpusnkEBW7UA",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 0.0,
+          "revision": 1
+        },
+        "quarters": 2976
+      },
+      "no_eligible_registry_row": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2GEB1000055R",
+          "delivery": "2026-01-01",
+          "detail": null,
+          "event": "-3uW3OwPoEMcCKwZP0LVRA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 0.0,
+          "revision": 2
+        },
+        "quarters": 2976
+      },
+      "overlapping_events_same_asset": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": {
+          "area": "DE_TenneT_GER",
+          "asset": "11WD2GEB1000055R",
+          "delivery": "2026-01-01",
+          "detail": "m_ftvf-y5SXRMY2vQTgm1A",
+          "event": "-3uW3OwPoEMcCKwZP0LVRA",
+          "fuel": "Fossil Gas",
+          "reported_available_mw": 0.0,
+          "revision": 2
+        },
+        "quarters": 2976
+      },
+      "overlapping_same_asset_different_limits": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": {
+          "area": "DE_LU",
+          "asset": "11WD7VOLK5S-HKVM",
+          "delivery": "2026-01-01",
+          "detail": {
+            "minimum_available_mw": 197.0,
+            "other_available_mw": 211.0,
+            "other_event": "TJPC5sWbsPHIazZQa_lMCg"
+          },
+          "event": "-Y19HU42L-IEQdEHyIeX5w",
+          "fuel": "Fossil Hard coal",
+          "reported_available_mw": 197.0,
+          "revision": 3
+        },
+        "quarters": 2976
+      },
+      "registered_grid": {
+        "dates": [
+          "2026-01-01..2026-01-31"
+        ],
+        "days": 31,
+        "example": null,
+        "quarters": 2976
+      }
+    }
+  },
+  "rest_samples": {
+    "rest-A77-202510150000": {
+      "counts": {
+        "all_zone_timeseries": 162
+      },
+      "examples": {}
+    },
+    "rest-A77-202602010000": {
+      "counts": {
+        "all_zone_timeseries": 82
+      },
+      "examples": {}
+    },
+    "rest-A77-202609290000": {
+      "counts": {
+        "all_zone_timeseries": 59
+      },
+      "examples": {}
+    },
+    "rest-A80-202510150000": {
+      "counts": {
+        "all_zone_timeseries": 133,
+        "child_id_and_nominal_mw": 76,
+        "no_latest_registry_row_at_event_start": 10,
+        "no_registry_row_by_document_creation": 76,
+        "nominal_parent_fuel_agree_latest_registry_at_event_start": 65,
+        "nominal_parent_or_fuel_disagree_latest_registry_at_event_start": 1,
+        "present_in_file_library_by_event_revision_asset": 76,
+        "thermal_zone_timeseries": 76,
+        "xml_fuel_disagrees_with_same_file_library_revision": 8
+      },
+      "examples": {
+        "file_library_fuel_disagreement": {
+          "asset": "11WD7SCHO2S--C-R",
+          "event": "8JRCOMpV0L4OnGyqMNSPzw",
+          "file_library_fuels": [
+            "Fossil Hard coal"
+          ],
+          "revision": 2,
+          "xml_fuel": "Fossil Gas"
+        },
+        "latest_registry_disagreement": {
+          "child": "11WD8TIEF5G-GUDI",
+          "created": "2022-03-29 14:29:29+00:00",
+          "event": "RJacmht19bSCIir0iFF2Kg",
+          "event_start": "2024-12-31 23:00:00+00:00",
+          "fuel": "Fossil Hard coal",
+          "parent": "11WD8TIEF5X----V",
+          "registry_fuel": [
+            "Fossil Gas"
+          ],
+          "registry_mw": [
+            127.0
+          ],
+          "registry_parent": [
+            "11WD8TIEF5X----V"
+          ],
+          "revision": "2",
+          "xml_nominal_mw": 127.0
+        }
+      }
+    },
+    "rest-A80-202602010000-updates": {
+      "counts": {
+        "all_zone_timeseries": 42,
+        "child_id_and_nominal_mw": 34,
+        "no_latest_registry_row_at_event_start": 4,
+        "no_registry_row_by_document_creation": 34,
+        "nominal_parent_fuel_agree_latest_registry_at_event_start": 29,
+        "nominal_parent_or_fuel_disagree_latest_registry_at_event_start": 1,
+        "present_in_file_library_by_event_revision_asset": 34,
+        "thermal_zone_timeseries": 34,
+        "xml_fuel_disagrees_with_same_file_library_revision": 3
+      },
+      "examples": {
+        "file_library_fuel_disagreement": {
+          "asset": "11WD2STA5000066D",
+          "event": "4gPVe9jtrcFfVICLx1aFqg",
+          "file_library_fuels": [
+            "Fossil Hard coal"
+          ],
+          "revision": 2,
+          "xml_fuel": "Fossil Gas"
+        },
+        "latest_registry_disagreement": {
+          "child": "11WD8TIEF5G-GUDI",
+          "created": "2026-01-29 12:54:21+00:00",
+          "event": "5D8eV2kPdIyTTTd2E-2Nmg",
+          "event_start": "2026-02-01 23:00:00+00:00",
+          "fuel": "Fossil Hard coal",
+          "parent": "11WD8TIEF5X----V",
+          "registry_fuel": [
+            "Fossil Gas"
+          ],
+          "registry_mw": [
+            127.0
+          ],
+          "registry_parent": [
+            "11WD8TIEF5X----V"
+          ],
+          "revision": "2",
+          "xml_nominal_mw": 127.0
+        }
+      }
+    },
+    "rest-A80-202609290000": {
+      "counts": {
+        "all_zone_timeseries": 190,
+        "child_id_and_nominal_mw": 140,
+        "no_latest_registry_row_at_event_start": 4,
+        "no_registry_row_by_document_creation": 140,
+        "nominal_parent_fuel_agree_latest_registry_at_event_start": 132,
+        "nominal_parent_or_fuel_disagree_latest_registry_at_event_start": 4,
+        "present_in_file_library_by_event_revision_asset": 140,
+        "thermal_zone_timeseries": 140,
+        "xml_fuel_disagrees_with_same_file_library_revision": 4,
+        "xml_nominal_mw_disagrees_with_latest_registry": 2
+      },
+      "examples": {
+        "file_library_fuel_disagreement": {
+          "asset": "11WD2NOR20001055",
+          "event": "9XkmSZecVN7cG0vo-j3ybQ",
+          "file_library_fuels": [
+            "Fossil Gas"
+          ],
+          "revision": 5,
+          "xml_fuel": "Fossil Hard coal"
+        },
+        "latest_registry_disagreement": {
+          "child": "11WD2NOR20001055",
+          "created": "2026-10-16 07:59:06+00:00",
+          "event": "9XkmSZecVN7cG0vo-j3ybQ",
+          "event_start": "2026-04-06 09:00:00+00:00",
+          "fuel": "Fossil Hard coal",
+          "parent": "11WD2NO2K000308Z",
+          "registry_fuel": [
+            "Fossil Gas"
+          ],
+          "registry_mw": [
+            333.0
+          ],
+          "registry_parent": [
+            "11WD2NO2K000308Z"
+          ],
+          "revision": "5",
+          "xml_nominal_mw": 333.0
+        },
+        "latest_registry_nominal_mw_disagreement": {
+          "asset": "11W0-0000-0245-J",
+          "event": "0n-inN6olePdfEgCzGOdwA",
+          "registry_mw": [
+            608.1
+          ],
+          "revision": 8,
+          "xml_nominal_mw": 608.0
+        }
+      }
+    }
+  },
+  "sha256": {
+    "InstalledGenerationCapacityPerProductionUnit_14.1.B_r3.1.csv": "771a10952cc480ac1f0931e339f02106cc27d64cb5280c284347dc3ea48dab5f",
+    "fms-2025_09": "0bed033cc11cb6298e80c044b05e64f14d2b82cee935bb8647ffff7bd9a57c28",
+    "fms-2025_10": "ecd54837ac5633ca372f3ae0786f4c35a317904b06599f9db4f8231ba06678e1",
+    "fms-2025_11": "28e3cf533f85cb3b77374efe20af2c3a413a71431a822d6df60554a8c9c8d93e",
+    "fms-2025_12": "b01c0f87cb5b68ed8be99194e199221027ced9732fbc68e401a1fec90bf5168d",
+    "fms-2026_01": "c90b710fd65e122129afacbefdd7d3052e5865f3b078b1f54e9cb0886d2e6ba3",
+    "fms-2026_02": "a265a22c846d0afe27c6816abe52723c9bc463d7d8f8483e86a4fba0f2fb7281",
+    "fms-2026_03": "2499d45bf932c26974313251bd3eb53f93cd1efc240a4d1ef32f18790cf84983",
+    "fms-2026_04": "0964769444a55b2a6f5539ff70b5f2eea7813c2e695e4e1b2cfc2c7ae02eda1e",
+    "fms-2026_05": "12eb6b56be2673cb7e6552de79c2165960a9268c80f7554777c63f805078c7fe",
+    "fms-2026_06": "f81f77ed43c5cdb212eb96c3e6744da02ed64e1669bd7bd03c6405900f2f4557",
+    "fms-2026_07": "0ae5f996eb45c05063a3e605d4d15221d7023c8e2376676b89582e5bf40649b7",
+    "fms-2026_08": "ac01fe2e466eb0384d21b771f2eea447003f433e5f48ebf6a72ff261f4dbe4c7",
+    "fms-2026_09": "a8259c2d10e0cf354692aad993bc34355c8e60e8de6594025a7ad6cfa00a61c4",
+    "fms-2026_10": "0e131be7d9bc990502ad7eb206b8b78f44761ccaf66bd96a10ffdbc5bc29c434",
+    "fms-fleet": "1a6b01a4bed9f01866334a32dc04222a0d0a75be6ada40f741897a32924a91cf",
+    "rest-A77-202510150000": "cfc7e6f17e17bc3c11c85d3d4bc7644f9e7bb102c600e622a1b9098093a85f7f",
+    "rest-A77-202602010000": "f3eee4002ac682f861c3f1fc478840b157624abfd0fbb88c3fa42316ef6ff5df",
+    "rest-A77-202609290000": "a3cd22064d7c6b23bbeb8b6332e02ea4f6da39ada2adc3ec15bfc1fa5885342f",
+    "rest-A80-202510150000": "ef31c13653443a3f357e6e23a335092713251c3f4fa2519ba82defb1162e1c08",
+    "rest-A80-202602010000-updates": "5b3edfed5b3b4683ef71e91d3eb1c1218f57ac16cb28235f01a78719922b1926",
+    "rest-A80-202609290000": "1295d4d35c59927486f4857466354e77800b40499c9633fc98a53f1b47980585"
+  }
+}
