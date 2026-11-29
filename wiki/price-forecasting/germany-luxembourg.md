@@ -11,6 +11,7 @@ Current project design:
 | Market | Germany–Luxembourg |
 | Delivery resolution | Every quarter-hour of the next German local day |
 | Information deadline | 11:00 Europe/Berlin on the preceding day |
+| Completed forecast available | 11:15 Europe/Berlin on the preceding day, verified through the forecast reader |
 | Model | One fixed CatBoost configuration, compared with the [seasonal price reference](evaluation.md#reference) |
 | Output | Five [price quantiles](evaluation.md#quantiles): 2.5%, 25%, 50%, 75%, 97.5% |
 | Main score | [Weighted interval score](evaluation.md#wis) |
@@ -19,7 +20,7 @@ Current project design:
 | Evaluation | Chronological, all dates retained; overall and monthly results |
 | Initial data budget | Free sources |
 
-The baseline serves a researcher comparing an 11:00 forecast against the seasonal reference. The target is the DE–LU day-ahead auction clearing price in €/MWh for each delivery quarter. The frozen price snapshot supplies scoring truth. A trading service needs a decision owner and a last useful delivery time. Measuring service requires recording when each expected edition first becomes retrievable, including missed issues. [Forecast design principles](../forecasting-system-design.md#principles).
+The baseline serves a researcher comparing an 11:00 forecast against the seasonal reference. The target is the DE–LU day-ahead auction clearing price in €/MWh for each delivery quarter. The frozen price snapshot supplies scoring truth. Measuring service requires recording when each expected edition first becomes retrievable, including missed issues. [Forecast design principles](../forecasting-system-design.md#principles).
 
 The median is the central price estimate. The other four outputs give 50% and 95% central prediction ranges. They describe uncertainty for each quarter-hour, not complete scenarios for a whole day's price path. CatBoost's [MultiQuantile objective](https://catboost.ai/docs/en/concepts/loss-functions-regression#MultiQuantile) supports this in one fitted model.
 
