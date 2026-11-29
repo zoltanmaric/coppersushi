@@ -19,7 +19,7 @@ flowchart TB
   powerflow -->|Page views and performance| analytics["Cloudflare Web Analytics"]
   cnec -->|Page views and performance| analytics
   click powerflow "https://github.com/zoltanmaric/coppersushi/tree/main/coppersushi/frontend/pages/powerflow/README.md"
-  click cnec "https://github.com/zoltanmaric/coppersushi/tree/main/coppersushi/frontend/pages/cnec/README.md"
+  click cnec "https://github.com/zoltanmaric/coppersushi/tree/main/coppersushi/frontend/pages/cnec"
   click shared "https://github.com/zoltanmaric/coppersushi/tree/main/coppersushi/frontend/map/README.md"
 ```
 
