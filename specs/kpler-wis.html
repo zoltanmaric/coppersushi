@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Five tests for day-ahead price uncertainty</title><link rel="stylesheet" href="../theme/article.css"><link rel="stylesheet" href="market-data-editions.css"></head>
+<body><header><a class="brand" href="#tests">COPPER SUSHI <span>/ FORECASTS</span></a></header><main>
+<div class="intro"><p class="eyebrow">DE–LU · 11:00 Berlin</p><h1>Which change earns a<br><em>lower interval score?</em></h1>
+<p class="dek">The price model improved the median forecast, yet its 95% interval captured just 60.1% of quarters. Give five independent changes the same test.</p></div>
+<h2 id="tests">Five comparisons</h2>
+<table><thead><tr><th>Change</th><th>What the experiment isolates</th></tr></thead><tbody>
+<tr><th>Rolling interval calibration</th><td>Hold the median fixed. For each other quantile q, add the empirical q-quantile of actual minus forecast q over the preceding 28 eligible delivery days. Pool across hours and enforce ordered bounds around the fixed median. This adapts Kpler’s rolling correction to the baseline’s largest measured weakness.</td></tr>
+<tr><th>Solar elevation</th><td>Add one physical feature, positive solar elevation expressed as the sine of the angle at the delivery midpoint at 51°N, 10°E. It captures Germany’s shifting daylight ramp with dates and coordinates alone. Cloud cover and installed capacity remain sources of error. This is a small test of Kpler’s solar rationale.</td></tr>
+<tr><th>Quarter-hour shape</th><td>From the same 28 eligible days, estimate median forecast bias by Berlin hour and quarter position. Subtract the mean of each hour’s four offsets and add the result to all five quantiles. Verify that the mean forecast for each physical hour is preserved.</td></tr>
+<tr><th>Recent price dispersion</th><td>Add the interquartile range of the previous seven eligible same-clock prices as one CatBoost feature. Existing lags encode price levels. This tests whether local variation helps predict interval width. Follow the baseline’s clock-change rules.</td></tr>
+<tr><th>Weekly expanding refit</th><td>Fit on the first evaluation day and every seven days thereafter. Keep the growing history, features and CatBoost settings fixed. This cheaper test of Kpler’s daily retraining needs about four times the baseline’s fits.</td></tr>
+</tbody></table>
+<h2>One decision per PR</h2>
+<p>Start each Astra chat and worktree from the same main revision. Each chat freezes one proposal in Git before scoring, implements its candidate, runs the backtest and records the execution in MLflow. A fresh Astra goldfish reviews each PR against the proposal and the pull-request skill’s review criteria. Address findings and verify the revised head.</p>
+<p>Use January 2026 as a common warmup for rolling corrections. Score every delivery quarter from February 1 through September 30, 2026 against the accepted monthly CatBoost forecasts and seasonal reference. Use the frozen snapshot and settings, as-of labels and 11:00 Berlin cutoff. Verify the control against archived predictions. Record any missing required inputs and affected dates as a failed comparison.</p>
+<p>Report mean paired WIS differences in €/MWh, seven-day paired block intervals, monthly scores, median absolute error, coverage and widths. Advance a candidate to fresh-date confirmation if the upper 95% bound on candidate minus CatBoost WIS is below zero. Report separately whether it beats the reference. These previously inspected dates support development decisions only.</p>
+<p>Full residual load, fuel, outage and early British auction curves need verified historical editions. The archived weather audit also records missing wind and radiation observations. Solar elevation gives this batch an independently runnable test of the daylight component.</p>
+<p><a href="../wiki/price-forecasting/research/kpler-day-ahead-features.md" target="_blank" rel="noopener">Kpler methods and source articles</a> · <a href="../wiki/price-forecasting/evaluation.md" target="_blank" rel="noopener">Evaluation contract and baseline</a></p>
+</main></body></html>
