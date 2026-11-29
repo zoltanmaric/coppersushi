@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from dateutil.easter import easter
 import requests
 
 from forecasts.market import cutoff
@@ -19,7 +18,7 @@ END = date(2026, 10, 1)
 
 def fx_editions(directory: Path) -> dict[date, tuple[date, Decimal]]:
     """Select the previous TARGET working day's rate; screen its first required issue."""
-    directory.mkdir()
+    directory.mkdir(exist_ok=True)
     raw = fetch(directory, "rates", {"startPeriod": "2025-10-01", "endPeriod": "2026-09-29", "includeHistory": "true"})
     rates = _rates(raw)
     required: dict[date, datetime] = {}
@@ -55,6 +54,14 @@ def fx_editions(directory: Path) -> dict[date, tuple[date, Decimal]]:
 
 def fetch(directory: Path, name: str, query: dict[str, str]) -> bytes:
     """Retain exact API responses and their query, retrieval time and HTTP status."""
+    receipt = directory / f"{name}.json"
+    body = directory / f"{name}.xml"
+    if receipt.exists():
+        saved = json.loads(receipt.read_bytes())
+        expected_url = requests.Request("GET", ECB, params=query).prepare().url
+        if saved["url"] != expected_url or saved["status"] != 200:
+            raise ValueError(f"Invalid cached ECB receipt for {name}")
+        return body.read_bytes()
     response = requests.get(ECB, params=query, timeout=20)
     (directory / f"{name}.xml").write_bytes(response.content)
     (directory / f"{name}.json").write_text(json.dumps({
@@ -89,6 +96,6 @@ def _previous_fixing(issue_day: date) -> date:
     day = issue_day - DAY
     while True:
         holiday = (day.month, day.day) in {(1, 1), (5, 1), (12, 25), (12, 26)}
-        if day.weekday() < 5 and not holiday and day not in {easter(day.year) - 2 * DAY, easter(day.year) + DAY}:
+        if day.weekday() < 5 and not holiday and day not in {date(2026, 4, 3), date(2026, 4, 6)}:
             return day
         day -= DAY
