@@ -14,3 +14,14 @@ The scripts are preserved at revision `155627ea6a8cc2bf542a48fea7aad59253f59de6`
 - [Weather compatibility check](https://github.com/zoltanmaric/coppersushi/blob/155627ea6a8cc2bf542a48fea7aad59253f59de6/forecasts/evidence/weather-compatibility-evidence-20261008/check.py).
 
 Historical reproduction: [instructions](https://github.com/zoltanmaric/coppersushi/blob/155627ea6a8cc2bf542a48fea7aad59253f59de6/forecasts/evidence/README.md) and [payload manifest](https://github.com/zoltanmaric/coppersushi/blob/155627ea6a8cc2bf542a48fea7aad59253f59de6/forecasts/evidence/payload-manifest.json). Downloaded inputs remain outside Git; a source re-download can differ from the recorded archive.
+
+## German generation editions
+
+The [WIS experiment](../../wiki/price-forecasting/research/german-renewable-generation.md#outcome) records the decision. Its MLflow parent holds the twelve File Library monthly ZIPs under `sources/fms`, acquisition receipts, the retained German rows and per-quarter coverage. Run from the repository root with the accepted price runtime. Each ZIP under `$EDITION_ARCHIVE` is named as in [sources.csv](german-renewables/sources.csv) with an additional `.zip` suffix.
+
+```sh
+PYTHONPATH=. python forecasts/evidence/german-renewables/audit.py "$EDITION_ARCHIVE" "$COVERAGE_OUTPUT"
+PYTHONPATH=. python forecasts/evidence/german-renewables/control.py "$BASELINE_SNAPSHOT" "$ACCEPTED_RUN" "$CONTROL_OUTPUT"
+```
+
+The audit verifies the uncompressed payloads, then checks the German country and control-area routes. The control verifies the saved models, rebuilds the price features and reference, and requires exact agreement with the archived predictions and truth before scoring.

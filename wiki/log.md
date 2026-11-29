@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] decision | German generation forecast editions
+
+The [wind, solar and residual-load experiment](price-forecasting/research/german-renewable-generation.md#outcome) reproduced the price control and established a generation edition gap across the registered window.

@@ -2,7 +2,7 @@
 import argparse
 from datetime import date
 from hashlib import sha256
-import json
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -32,18 +32,16 @@ def main() -> None:
     dates = index.tz_convert(BERLIN).date
     screen = pd.DataFrame({"delivery_date": dates, "deadline": [cutoff(d) for d in dates]}, index=index)
     frames = []
-    receipts = []
+    published_hashes = pd.read_csv(Path(__file__).with_name("sources.csv")).set_index("csv").csv_sha256
     for month in pd.period_range("2025-10", "2026-09", freq="M"):
         name = f"{month.strftime('%Y_%m')}_{PRODUCT}.csv"
         raw = args.archive / (name + ".zip")
-        receipt = json.loads((args.archive / (name + ".json")).read_text())
-        if (receipt["sha256"] != sha256(raw.read_bytes()).hexdigest()
-                or receipt["request"]["filename"] != name):
-            raise ValueError(f"Receipt mismatch for {name}")
-        with ZipFile(raw) as archive, archive.open(name) as file:
-            frame = pd.read_csv(file, sep="\t", low_memory=False)
+        with ZipFile(raw) as archive:
+            content = archive.read(name)
+        if sha256(content).hexdigest() != published_hashes.at[name]:
+            raise ValueError(f"Extract content differs from the frozen edition: {name}")
+        frame = pd.read_csv(BytesIO(content), sep="\t", low_memory=False)
         frames.append(frame[frame.AreaCode.isin((COUNTRY, *AREAS))].assign(source_file=name))
-        receipts.append(receipt)
     rows = pd.concat(frames, ignore_index=True)
     rows["delivery_utc"] = pd.to_datetime(rows["DateTime(UTC)"], utc=True)
     rows = rows[rows.delivery_utc.isin(index)].copy()
@@ -53,7 +51,6 @@ def main() -> None:
     rows = rows.merge(screen["deadline"], left_on="delivery_utc", right_index=True, validate="many_to_one")
     rows["eligible"] = np.isfinite(rows[VALUE]) & (rows.update_utc <= rows.deadline)
     rows.to_parquet(args.output / "retained.parquet", index=False)
-    (args.output / "sources.json").write_text(json.dumps(receipts, indent=2) + "\n")
     wide = rows.pivot(index="delivery_utc", columns=["AreaCode", "ProductionType"], values="eligible")
     for short, fuel in SOURCES.items():
         areas = OFFSHORE if short == "offshore" else AREAS

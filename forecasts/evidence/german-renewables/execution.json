@@ -1,0 +1,115 @@
+{
+  "proposal_git_revision": "f9df54d0f786057175b3d28d0947f0532ffd93f5",
+  "snapshot_id": "8bf5b5de2dc94d9d5db62fe9178dee50ac7e08005c2c6790e351e95081910a6d",
+  "accepted_price_run": "4d647013a5414b35ad4fdc8db0175a33",
+  "mlflow_parent_run": "ca4909426c1548e09eb39a58d23ce1dd",
+  "control_run": "e07f6dd684f248a19522120ba66b9fb6",
+  "control_quarters": 23228,
+  "price_control_minus_reference": {
+    "wis_difference": 1.5848475643651,
+    "ci_95": [
+      0.02449916960843279,
+      3.4412439979082716
+    ]
+  },
+  "fms_audit": {
+    "first_delivery": "2025-10-14",
+    "last_delivery": "2026-09-30",
+    "quarters": 33792,
+    "eligible_wind_quarters": 0,
+    "eligible_solar_quarters": 0,
+    "window": "Includes one lag seed day, 109 days before February and 242 scored control days."
+  },
+  "arms": {
+    "wind": {
+      "mlflow_run_id": "68f596ade8e345b7b1c04f2e766eedaa",
+      "status": "FAILED",
+      "failure_stage": "pre-fit coverage",
+      "required_sources": [
+        "wind"
+      ],
+      "first_affected_delivery": "2025-10-15",
+      "last_affected_delivery": "2026-09-30",
+      "affected_dates": 351,
+      "matched_candidate_quarters": 0,
+      "paired_wis_difference": null
+    },
+    "solar": {
+      "mlflow_run_id": "1767fa33f9ce4c2b87f94d62fedece2d",
+      "status": "FAILED",
+      "failure_stage": "pre-fit coverage",
+      "required_sources": [
+        "solar"
+      ],
+      "first_affected_delivery": "2025-10-15",
+      "last_affected_delivery": "2026-09-30",
+      "affected_dates": 351,
+      "matched_candidate_quarters": 0,
+      "paired_wis_difference": null
+    },
+    "wind and solar": {
+      "mlflow_run_id": "92da05e6691345249faa8214d7e7168e",
+      "status": "FAILED",
+      "failure_stage": "pre-fit coverage",
+      "required_sources": [
+        "wind",
+        "solar"
+      ],
+      "first_affected_delivery": "2025-10-15",
+      "last_affected_delivery": "2026-09-30",
+      "affected_dates": 351,
+      "matched_candidate_quarters": 0,
+      "paired_wis_difference": null
+    },
+    "components": {
+      "mlflow_run_id": "167236e0ce65452fa7d609b83a044428",
+      "status": "FAILED",
+      "failure_stage": "pre-fit coverage",
+      "required_sources": [
+        "wind",
+        "solar",
+        "demand"
+      ],
+      "first_affected_delivery": "2025-10-15",
+      "last_affected_delivery": "2026-09-30",
+      "affected_dates": 351,
+      "matched_candidate_quarters": 0,
+      "paired_wis_difference": null,
+      "independently_unresolved_demand_days": 50
+    },
+    "residual load": {
+      "mlflow_run_id": "636d55a47a1a4730ab80e74aeea6f0c0",
+      "status": "FAILED",
+      "failure_stage": "pre-fit coverage",
+      "required_sources": [
+        "wind",
+        "solar",
+        "demand"
+      ],
+      "first_affected_delivery": "2025-10-15",
+      "last_affected_delivery": "2026-09-30",
+      "affected_dates": 351,
+      "matched_candidate_quarters": 0,
+      "paired_wis_difference": null,
+      "independently_unresolved_demand_days": 50
+    },
+    "lagged residual load": {
+      "mlflow_run_id": "e46700446c5c4d2d98e3c34dd8904098",
+      "status": "FAILED",
+      "failure_stage": "pre-fit coverage",
+      "required_sources": [
+        "wind",
+        "solar",
+        "demand",
+        "prior_day_residual_load"
+      ],
+      "first_affected_delivery": "2025-10-15",
+      "last_affected_delivery": "2026-09-30",
+      "affected_dates": 351,
+      "matched_candidate_quarters": 0,
+      "paired_wis_difference": null,
+      "independently_unresolved_demand_days": 50,
+      "first_required_prior_edition": "2025-10-14"
+    }
+  }
+}
