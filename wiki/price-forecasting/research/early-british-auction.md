@@ -1,0 +1,12 @@
+# Early British auction price
+
+## Selection
+
+Test whether the EPEX SPOT GB hourly day-ahead auction adds information about tomorrow’s DE–LU price at 11:00 Berlin. It clears before the German auction and reflects conditions on the other side of the interconnectors. The approved [five-comparison design](https://github.com/zoltanmaric/coppersushi/blob/7d5c786e/specs/kpler-wis.html) assigns this branch the GB price alone. The other four changes have separate comparisons. Cost is one year of edition recovery and up to nine monthly fits per arm. [Kpler evidence](kpler-day-ahead-features.md) · [Accepted prices/calendar run](../../../forecasts/reports/evaluation.json)
+
+## Frozen comparison
+
+- Use the price snapshot, as-of labels, features, expanding monthly folds, seed and CatBoost settings in the [registered configuration](../../../forecasts/run-config.json) at `ae35f098`. The candidate appends one feature. Preserve the accepted control and seasonal reference, and verify predictions against the accepted archive (MLflow `4d647013a5414b35ad4fdc8db0175a33`).
+- For every delivery day from 2025-10-15 through 2026-09-30, require the dated GB DAA 1 (60-minute) result. Retain the actual source publication/update time of the same price edition, or a timestamped receipt of its contents, strictly before 11:00 Berlin on D−1. Keep retrieval time separately. Join physical delivery intervals in UTC to the Berlin quarters, including both autumn hours and the short spring day. Use GBP/MWh divided by the latest eligible European Central Bank reference rate in GBP per EUR. Require a published rate from a preceding business day, including over holidays. Audit FX and auction inputs separately from the price snapshot. Never infer release from gate closure.
+- Training begins October 15. January is warmup. Score every quarter of February 1 through September 30, 2026. Report pooled and monthly WIS, error of the median (MAE), 50%/95% coverage and widths. Estimate the mean paired WIS difference against each comparator with the registered seven-day moving-block bootstrap, 2,000 draws, seed 20261009. These are previously inspected development dates.
+- Expect lower candidate WIS. Advance to fresh dates only if the upper 95% bound versus CatBoost is below zero. Report the seasonal comparison separately. Otherwise retain the baseline. Missing required inputs fail the candidate and leave its skill unresolved. Preserve the independently runnable control versus reference comparison with its own status.
