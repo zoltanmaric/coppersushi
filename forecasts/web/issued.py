@@ -2,15 +2,18 @@
 from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
-import sys
+import re
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+from pydantic import ValidationError
 
 from forecasts.inputs.input_types import Report
 from forecasts.market import BERLIN
 from forecasts.operations.artifacts import MissingArtifact, ObjectPin
 from forecasts.operations.flow_inputs import settings_from_pin
 from forecasts.operations.jobs import read
+from forecasts.operations.settings import Settings
 
 GROUP = "coppersushi-forecast-operations"
 
@@ -30,29 +33,53 @@ def collect(start: date, earlier_releases: dict[date, Path]) -> Report:
         if name == "daily-issue":
             parameters = json.loads(json.loads(item["Target"]["Input"])["Parameters"])
             active_pin = ObjectPin.model_validate_json(parameters["config_pin"])
-    # Earlier pins are keyed by their final delivery date, inclusive.
-    releases = [(end, settings_from_pin(path.read_text(), scheduled_live="yes"))
-                for end, path in sorted(earlier_releases.items())]
-    active = settings_from_pin(active_pin.model_dump_json(), scheduled_live="yes")
-    releases.append((date.max, active))
     days = []
-    day = start
-    while day <= now.astimezone(BERLIN).date() + timedelta(days=1):
-        settings = next(settings for end, settings in releases if day <= end)
-        deadline = settings.deadline(day)
-        if deadline > now:
-            break
-        row: Report = {"date": day.isoformat(), "deadline": deadline.isoformat()}
+    tomorrow = now.astimezone(BERLIN).date() + timedelta(days=1)
+    for end, path in [*sorted(earlier_releases.items()), (date.max, None)]:
+        last = min(end, tomorrow)
+        if start > last:
+            continue
         try:
-            edition = read(settings, day)
-        except MissingArtifact as error:
-            row["error"] = f"Missing required artifact: {error.key}"
-        except ValueError as error:
-            print(f"Validation failed for {day}: {error}", file=sys.stderr)
-            row["error"] = "Edition, fit or first-read receipt failed validation. See the export log."
-        else:
-            row.update(issued=edition["issued_at"], observed=edition["availability"]["observed_at"],
-                       fit=edition["run_id"], quantiles=edition["quantiles"], quarters=edition["quarters"])
-        days.append(row)
-        day += timedelta(days=1)
+            pin = active_pin.model_dump_json() if path is None else path.read_text()
+            settings = settings_from_pin(pin, scheduled_live="yes")
+        except (OSError, ValueError, BotoCoreError, ClientError) as error:
+            while start <= last:
+                days.append({"date": start.isoformat(), "error": f"Release unavailable: {_diagnosis(error)}"})
+                start += timedelta(days=1)
+            continue
+        while start <= last:
+            if settings.deadline(start) <= now:
+                days.append(_edition(settings, start))
+            start += timedelta(days=1)
     return dict(checked_at=now.isoformat(), region=scheduler.meta.region_name, schedules=schedules, days=days)
+
+
+def _edition(settings: Settings, day: date) -> Report:
+    row: Report = {"date": day.isoformat(), "deadline": settings.deadline(day).isoformat()}
+    try:
+        edition = read(settings, day)
+    except (ValueError, OSError, BotoCoreError, ClientError) as error:
+        row["error"] = f"Verification failed: {_diagnosis(error)}"
+    else:
+        receipt = edition["availability"]
+        row.update(issued=edition["issued_at"], observed=receipt["observed_at"],
+                   edition_sha256=receipt["edition_sha256"], fit=edition["run_id"],
+                   quantiles=edition["quantiles"], quarters=edition["quarters"])
+    return row
+
+
+def _diagnosis(error: Exception) -> str:
+    # The offline file can be shared. Omit AWS account information, local paths,
+    # credential-provider messages and raw validation input from its diagnostics.
+    if isinstance(error, MissingArtifact):
+        return f"Missing required artifact {error.key}"
+    if isinstance(error, ValidationError):
+        return ", ".join(f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+                         for item in error.errors(include_input=False, include_context=False))
+    if isinstance(error, ClientError):
+        return f"{error.operation_name}: {error.response['Error']['Code']}"
+    if isinstance(error, OSError):
+        return error.strerror or type(error).__name__
+    if isinstance(error, ValueError):
+        return re.sub(r"s3://\S+", "S3 object", str(error))
+    return type(error).__name__

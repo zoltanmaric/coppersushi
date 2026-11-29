@@ -52,6 +52,7 @@
             <svg id="issued-chart" viewBox="0 0 760 225" role="img" aria-label="Median issued price with central 50% and 95% forecast ranges"></svg>
             <figcaption>Median price in €/MWh. Shading shows the central 50% and 95% forecast ranges.</figcaption>
           </figure>
+          <details><summary>Edition fingerprint</summary><p>SHA-256 from the verified first-read receipt</p><code id="issue-digest"></code></details>
           <details><summary>All issued quarter-hour prices</summary>
           <div class="table-wrap"><table><caption>Prices in €/MWh</caption>
             <thead id="issue-head"></thead><tbody id="issue-rows"></tbody></table></div></details>
@@ -320,7 +321,7 @@
             Step Functions coordinates AWS Batch jobs on Fargate. Training writes the model and seasonal reference to versioned S3.</p>
           <p>At 11:00 Berlin each day, the issuer loads tomorrow’s monthly fit and the eligible prices from the shared market archive.
             It writes a dated edition to S3. A separate reader verifies the edition and records its first successful read.
-            At 11:15 Berlin an independent execution checks the edition, fit and receipt.</p>
+            At the release’s publication deadline an independent execution checks the edition, fit and receipt.</p>
           <a data-source="inputs" data-anchor="prices">Price source policy ↗</a> ·
           <a href="https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md">AWS operator runbook ↗</a>
         </details>

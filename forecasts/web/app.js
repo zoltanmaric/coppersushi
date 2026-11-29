@@ -91,7 +91,8 @@
         : "No delivery dates were due in this export.");
       $("issue-times").textContent = day?.quarters
         ? `Issued ${berlinTime(day.issued)} · First verified read ${berlinTime(day.observed)} · Deadline ${berlinTime(day.deadline)}`
-        : day ? `Deadline ${berlinTime(day.deadline)}` : "";
+        : day?.deadline ? `Deadline ${berlinTime(day.deadline)}` : "";
+      $("issue-digest").textContent = day?.edition_sha256 ?? "";
       $("issue-head").replaceChildren();
       $("issue-rows").replaceChildren();
       if (!day?.quarters) return;
@@ -110,8 +111,9 @@
       const chart = $("issued-chart");
       chart.replaceChildren();
       const values = quarters.map((quarter) => quarter[method]);
-      const low = Math.floor(Math.min(...values.map((q) => q[0])));
-      const high = Math.max(low + 1, Math.ceil(Math.max(...values.map((q) => q[4]))));
+      const ranges = quarters.flatMap((q) => [q.prices, q.reference]);
+      const low = Math.floor(Math.min(...ranges.map((q) => q[0])));
+      const high = Math.max(low + 1, Math.ceil(Math.max(...ranges.map((q) => q[4]))));
       const x = (i) => 64 + 665 * i / (values.length - 1);
       const y = (price) => 190 - 169 * (price - low) / (high - low);
       for (const price of [low, (high + low) / 2, high]) {

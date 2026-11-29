@@ -41,8 +41,10 @@ flowchart TB
     editions --> reader
     receipts --> reader
     models --> reader
-    reader -->|Verified quarters and first-read time| viewer["Offline Forecast Observatory"]
-    scheduler["EventBridge Scheduler"] -->|Schedule state and workflow version at export| viewer
+    reader -->|Verified quarters and first-read time| exporter["Observatory exporter"]
+    scheduler["EventBridge Scheduler"] -->|Schedule state and workflow version at export| exporter
+    exporter -->|Write offline page and data| files["Export directory"]
+    files -->|Open in browser| viewer["Forecast Observatory"]
     click fit "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click reader "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/README.md"
