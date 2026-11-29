@@ -367,9 +367,7 @@ export function dayFigure(
         labelY.push(ys[12]);
         labels.push(signed(value));
       }
-    // Plotly cannot dispose an unrendered symbol layer when selection expires.
-    // Do not introduce a temporary empty label trace between those two states.
-    if (labels.length) traces.push(
+    traces.push(
       scatter("ray contributions", labelX, labelY, {
         mode: "text",
         text: labels,
@@ -380,12 +378,13 @@ export function dayFigure(
       }),
     );
   }
-  traces.push(...symbols);
+  // Plotly 3.7 removes layers when a trace becomes empty, then removes them again on disposal.
+  const data = [...traces, ...symbols].filter(trace => !Array.isArray(trace.lon) || trace.lon.length > 0);
   const anchored = Array.isArray(layers) && layers.some(layer =>
     (layer as {id?: unknown}).id === layerAnchor('published day-ahead price'));
-  for (const trace of traces) {
+  for (const trace of data) {
     trace.uid = Array.from(String(trace.name), c => c.codePointAt(0)!.toString(16)).join('-');
     if (anchored) trace.below = layerAnchor(String(trace.name), trace.mode);
   }
-  return { data: traces, layout };
+  return { data, layout };
 }
