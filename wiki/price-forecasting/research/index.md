@@ -8,6 +8,7 @@ The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possi
 
 | Proposal | Status | What it teaches / expected value | Rough cost | Relationship |
 |---|---|---|---|---|
+| [German thermal availability](german-thermal-availability.md) | Selected | Test pre-cutoff gas, lignite and hard coal availability against the price model | Edition recovery and monthly fitting | Independent Kpler comparison |
 | [Training versus future diagnostics](training-future-diagnostics.md) | Recommended; unselected | Locate calibration and bias patterns before choosing a mechanism | Low–medium; saved-model prediction | Informs simpler models, calibration and viewer |
 | [Simpler model](simpler-model.md) | Unselected | Test whether one complexity reduction improves future performance | Medium; monthly fitting | Choose the change after diagnostics |
 | [Interval calibration](interval-calibration.md) | Unselected | Test correction using earlier out-of-sample errors | Medium; replay and leakage checks | Separate from model changes |
