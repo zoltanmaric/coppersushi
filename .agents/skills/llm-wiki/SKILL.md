@@ -1,45 +1,69 @@
 ---
 name: llm-wiki
-description: Recalls and records project knowledge from research, literature, online posts and technical investigations, including when the user does not mention the wiki. Also handles explicit ingest, query and wiki maintenance requests.
+description: Recall project knowledge and automatically record durable, evidence-backed findings and settled decisions during ordinary project work. Use for wiki questions, ingestion and maintenance.
 ---
 
-# LLM Wiki
+# LLM wiki
+
+## Obsidian vault
+
+Keep the primary project wiki in a top-level folder named `<repo-name>-wiki`. Use
+the repository name across clones and worktrees. Open that folder as an
+Obsidian vault so the vault switcher identifies the project. A repository can also have component wikis. Follow the owning component’s
+routing instructions and use its index and log for its findings. Preserve
+each wiki’s location and history when adopting the shared workflow.
+
+In chat, give one link to the note in the checkout you are citing. For the
+primary checkout’s vault, use an [Obsidian open URI](https://help.obsidian.md/uri)
+with the percent-encoded absolute note path as its `path` parameter. For a
+linked worktree, use a local file link to its absolute note path. If the user
+already opened that worktree’s vault in Obsidian, its exact path works in an
+Obsidian URI too. The checkout location determines the link even on a PR branch.
+Within the repository, use relative Markdown links between files.
 
 ## Recall
 
-Read `coppersushi-wiki/index.md`, then relevant pages before investigating the topic.
-Use their source links and unresolved questions to continue from existing knowledge.
-Verify time-sensitive claims against current evidence; stored knowledge can be stale.
+Read the repository's wiki instructions when present. Start at the vault’s `index.md`,
+then read the owning pages, including their evidence and limits. Verify claims
+against the original sources when the answer depends on their accuracy or date.
 
 ## Record
 
-Before answering with new project findings, read `coppersushi-wiki/AGENTS.md` and reconcile
-those findings into the existing page that owns them. Save substantive corrections,
-source-backed conclusions and settled decisions without asking whether to file them.
-If nothing new was learned, leave the wiki unchanged.
+For a question about a project result, finish with the wiki citation. If
+the raw source is the only place that records the result, ingest it first.
+Apply the checkout ownership rule before writing.
 
-Cite the original public source with its date or edition and relevant section.
-For online posts, retain the author, date and direct link; attribute opinions and
-claims rather than presenting them as established facts. Preserve uncertainty and
-contradictions. Apply the wiki content policy to proposals and research records.
+Before finishing work that establishes or corrects a durable fact, lesson or
+settled decision, update its owning page without waiting for a request.
+Keep ideas discussed as possible follow-ups in chat, including the discussion
+of why they were deferred. If the user
+adopts a suggestion, record the decision. If they explicitly ask to save an
+idea for investigation, label it as a proposal or untested hypothesis.
 
-Prefer updating an existing page over creating one. For a new literature digest,
-follow `coppersushi-wiki/literature/AGENTS.md`; link it from the concept page that uses it.
-Keep facts in their owning page and link rather than repeat them. Follow the root
-`information-home` rule for README responsibilities and task specs.
+If the wiki is new, create a topic page, link it from
+the vault’s `index.md`, and start `log.md` with the dated change in understanding.
+Leave the wiki alone when the work adds no knowledge.
 
-Update `coppersushi-wiki/index.md` when its catalog changes. Append changes in understanding
-to `coppersushi-wiki/log.md` using `## [YYYY-MM-DD] ingest | Topic` (or `query`, `lint`,
-`decision`). Link the owning page rather than duplicating its findings in the log.
-Briefly link the updated page in the answer. If writing is blocked, report the
-unsaved finding and the blocker rather than implying it was recorded.
+When reading a source produces durable knowledge, create or update its digest.
+In the digest, describe only the inspected source, its evidence and the
+limits of the observation. In the owning topic, link the digest where you
+use the finding. Before reporting a source-based update, follow that link
+and check that the digest identifies the original source. A passing citation or a relevance check that yields no reusable project
+knowledge belongs in chat. Leave the vault unchanged in that case. When a
+source does earn a digest and the owning topic is missing, create the topic.
+
+Cite the source near the claim with its revision, date or relevant section.
+State what you inspected and any access limits. Distinguish the source's
+observations from project decisions and inferences. Explain unresolved
+disagreements. Keep original evidence intact.
+
+Follow the consumer's rules for disclosure, transfers between projects and
+the scope of its wiki. Keep each finding in one place. Add each new topic or digest to the owning wiki’s catalog in the same edit. Append a dated log entry linking the finding, using the
+existing log format. Check links and report where the result was saved or
+what prevented recording it.
 
 ## Maintain
 
-When asked to lint or maintain the wiki, check stale claims, contradictions,
-missing source links, duplicate facts and orphan pages. Reconcile against evidence;
-keep suggested future investigations in the conversation.
-
-Read [the LLM Wiki pattern](references/karpathy-llm-wiki.md) when making schema
-changes. Keep any existing `coppersushi-wiki/raw/` sources immutable; literature digests link
-to originals rather than copying them.
+When asked to maintain the wiki, check the index against the pages, trace
+claims to evidence, and reconcile stale or conflicting material. Preserve
+uncertainty when the available evidence cannot settle a question.

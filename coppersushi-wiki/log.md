@@ -774,3 +774,7 @@ Traced the transient alert to [map layer removal](copper-sushi-app.md) during a 
 ## [2026-11-30] query | Shared agent instructions
 
 Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.md#project-instructions).
+
+## [2026-11-30] decision | Wiki skill ownership
+
+Recorded [which wiki instructions come from Zaprega and which Copper Sushi maintains](agent-harness-engineering.md#project-instructions).
