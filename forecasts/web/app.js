@@ -568,28 +568,30 @@
       $("worked-example").hidden = false;
       $("example-intro").textContent = `Follow the 00:00 and 00:15 Berlin quarters for delivery on ${example.day}. See yesterday’s auction prices become model inputs, inspect the ${example.training_day} rows used for monthly training, then compare the predictions with the realised price in the official backtest.`;
       $("example-id").textContent = `Registered backtest ${example.run} · snapshot ${example.snapshot} · monthly fit ${example.fit}. Daily features match the saved feature table. Raw model, ordered model and reference quantiles match every saved quarter within the registered numerical tolerance.`;
-      // Each entry places one transformation above its output. Predecessors
-      // name the data products consumed by that operation.
+      // Lanes separate branches. Only dependencies determine depth.
       const topology = [
-        ["source", 1, 1, []], ["series", 2, 1, ["source"]],
-        ["versions", 3, 1, ["series"]], ["eligible", 4, 1, ["versions"]],
-        ["history", 5, 1, ["eligible"]], ["lags", 6, 1, ["history"]],
-        ["features", 7, 1, ["lags"]], ["labels", 4, 3, ["versions"]],
-        ["pairs", 6, 3, ["training", "labels"]], ["train-x", 7, 3, ["pairs"]],
-        ["errors", 7, 2, ["pairs"]], ["daily-x", 8, 1, ["features"]],
-        ["raw", 9, 3, ["daily-x", "model"]], ["ordered", 10, 3, ["raw"]],
-        ["reference-q", 9, 2, ["features", "reference"]],
-        ["predictions", 11, 2, ["reference-q", "ordered", "raw", "features"]],
-        ["scored", 12, 2, ["predictions", "truth"]],
-        ["training", 5, 2, ["versions"]], ["model", 8, 3, ["train-x", "pairs"]],
-        ["reference", 8, 2, ["errors", "labels"]], ["truth", 10, 1, ["versions"]],
+        ["source", 2, []], ["series", 2, ["source"]], ["versions", 2, ["series"]],
+        ["eligible", 1, ["versions"]], ["labels", 2, ["versions"]],
+        ["training", 3, ["versions"]], ["truth", 4, ["versions"]],
+        ["history", 1, ["eligible"]], ["pairs", 3, ["training", "labels"]],
+        ["lags", 1, ["history"]], ["errors", 2, ["pairs"]], ["train-x", 3, ["pairs"]],
+        ["features", 1, ["lags"]], ["reference", 2, ["errors", "labels"]],
+        ["model", 3, ["train-x", "pairs"]], ["daily-x", 1, ["features"]],
+        ["reference-q", 2, ["features", "reference"]],
+        ["raw", 1, ["daily-x", "model"]], ["ordered", 1, ["raw"]],
+        ["predictions", 1, ["reference-q", "ordered", "raw", "features"]],
+        ["scored", 1, ["predictions", "truth"]],
       ];
       const layout = $("graph-layout"), port = $("graph-port"), world = $("graph-world");
       const edges = $("graph-edges"), cards = new Map();
       const products = new Map(example.stages.map(stage => [stage.key, stage]));
-      for (const [id, rank, lane] of topology) {
+      const ranks = new Map();
+      for (const [id, lane, parents] of topology) {
+        const rank = 1 + Math.max(0, ...parents.map(parent => ranks.get(parent)));
+        ranks.set(id, rank);
         const stage = products.get(id);
         const group = el("div", null, "graph-group");
+        group.dataset.product = id;
         group.style.gridArea = `${rank} / ${lane}`;
         const operation = el("details", null, "graph-operation");
         const source = el("a", stage.owner);
@@ -628,35 +630,55 @@
         cards.set(id, {group, operation, data});
       }
 
+      function highlightConnections() {
+        const active = layout.querySelector(".graph-group:hover") || layout.querySelector(".graph-group:focus-within");
+        const key = active?.dataset.product;
+        for (const path of edges.querySelectorAll(".flow-edge")) {
+          const touches = key && (path.dataset.from === key || path.dataset.to === key);
+          path.classList.toggle("edge-muted", Boolean(key && !touches));
+          path.classList.toggle("edge-active", Boolean(touches));
+          if (touches) edges.append(path);
+        }
+      }
+      for (const event of ["pointerover", "pointerleave", "focusin", "focusout"])
+        layout.addEventListener(event, highlightConnections);
+
       let scale = 1;
       function sizeWorld() {
         world.style.width = (layout.offsetWidth * scale) + "px";
         world.style.height = (layout.offsetHeight * scale) + "px";
         layout.style.transform = `scale(${scale})`;
       }
+      let centered = false;
       function drawEdges() {
         if (!layout.offsetWidth) return;
         edges.querySelectorAll("path.flow-edge").forEach(path => path.remove());
-        function connect(x, y, tx, ty, detour) {
-          const mid = (y + ty) / 2;
+        function connect(from, to, x, y, tx, ty, detour) {
+          const mid = ty - Math.min(20, (ty - y) / 2);
           const d = detour == null
             ? `M${x} ${y} V${mid} H${tx} V${ty}`
             : `M${x} ${y} v12 H${detour} V${ty - 14} H${tx} V${ty}`;
-          svg("path", {d, class: "flow-edge", "marker-end": "url(#edge-tip)"}, edges);
+          svg("path", {d, "data-from": from, "data-to": to, class: "flow-edge", "marker-end": "url(#edge-tip)"}, edges);
         }
-        for (const [id, , , parents] of topology) {
+        for (const [id, , parents] of topology) {
           const {group, operation, data} = cards.get(id);
           const x = group.offsetLeft + group.offsetWidth / 2;
-          connect(x, group.offsetTop + operation.offsetHeight, x, group.offsetTop + data.offsetTop);
-          for (const parent of parents) {
+          connect(id, id, x, group.offsetTop + operation.offsetHeight, x, group.offsetTop + data.offsetTop);
+          for (const [index, parent] of parents.entries()) {
             const from = cards.get(parent);
             const y = from.group.offsetTop + from.data.offsetTop + from.data.offsetHeight;
             const start = from.group.offsetLeft + from.group.offsetWidth / 2;
-            connect(start, y, x, group.offsetTop, group.offsetTop - y > 64
+            const inlet = x + (index - (parents.length - 1) / 2) * 28;
+            connect(parent, id, start, y, inlet, group.offsetTop, ranks.get(id) - ranks.get(parent) > 1
               ? from.group.offsetLeft + from.group.offsetWidth + 16 : null);
           }
         }
         sizeWorld();
+        if (!centered && port.clientWidth) {
+          const root = cards.get("source").group;
+          port.scrollLeft = root.offsetLeft + (root.offsetWidth - port.clientWidth) / 2;
+          centered = true;
+        }
       }
       function zoom(next, x = port.clientWidth / 2, y = port.clientHeight / 2) {
         if (!(next > 0) || !Number.isFinite(next)) return;

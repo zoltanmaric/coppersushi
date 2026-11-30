@@ -32,6 +32,10 @@ if (data.worked_example) {
   assert.deepEqual(JSON.parse(nodes[0].querySelector("pre").textContent).series,
     Array.from(data.worked_example.stages[0].json.series, pair => Array.from(pair)));
   assert($("graph-layout").querySelector("tbody"));
+  const gridRow = key => $("graph-layout").querySelector(`[data-product="${key}"]`).style.gridArea.split("/")[0].trim();
+  assert.equal(new Set(["eligible", "training", "labels", "truth"].map(gridRow)).size, 1);
+  assert.equal(gridRow("errors"), gridRow("train-x"));
+  assert(Number(gridRow("reference")) > Number(gridRow("errors")));
   $("graph-plus").click();
   assert.equal($("graph-reset").textContent, "125%");
   $("graph-reset").click();

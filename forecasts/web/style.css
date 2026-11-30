@@ -696,9 +696,11 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .graph-tools small { color: var(--muted); margin-left: .5rem; }
 #graph-port { overflow: auto; height: 72vh; border: 1px solid var(--line); background: var(--soft); }
 #graph-world { position: relative; overflow: clip; }
-#graph-layout { position: relative; display: grid; width: max-content; grid-template-columns: repeat(3, max-content); align-items: start; gap: 48px 80px; padding: 24px 44px; transform-origin: top left; }
+#graph-layout { position: relative; display: grid; width: max-content; grid-template-columns: repeat(4, max-content); align-items: start; gap: 48px 80px; padding: 24px 44px; transform-origin: top left; }
 #graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .flow-edge { fill: none; stroke: var(--teal); stroke-width: 1.7; }
+.flow-edge.edge-muted { opacity: .25; }
+.flow-edge.edge-active { stroke-width: 3; }
 #edge-tip { fill: var(--teal); }
 .graph-group { position: relative; width: clamp(540px, 76vw, 780px); }
 .graph-operation, .graph-data { box-sizing: border-box; background: var(--surface); }
