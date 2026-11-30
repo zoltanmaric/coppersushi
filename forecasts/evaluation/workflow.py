@@ -8,6 +8,7 @@ from pandera.typing.polars import DataFrame
 from forecasts.config import RunConfig
 from forecasts.evaluation.backtest import forecast_months
 from forecasts.evaluation.contracts import BacktestPredictions
+from forecasts.evaluation.selections import record_selections
 from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
@@ -30,8 +31,9 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path,
 
 def prepare_features(reader: InputReader, config: RunConfig, output: Path) -> DataFrame[Features]:
     """Build point-in-time feature rows and save their audit fields."""
-    features = build_features(reader, config.history_start, config.end_exclusive,
-                              complete_from=config.train_start)
+    with record_selections(reader, output, "features", config.history_start) as inputs:
+        features = build_features(inputs, config.history_start, config.end_exclusive,
+                                  complete_from=config.train_start)
     output.mkdir(parents=True, exist_ok=True)
     features.write_parquet(output / "features.parquet", compression="zstd")
     return features

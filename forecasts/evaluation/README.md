@@ -9,3 +9,7 @@ pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loade
 ```
 
 Use a new output directory. `--config` defaults to the [registered run settings](../run-config.json), which specify the required snapshot ID and evaluation period. The command writes `features.parquet`, fitted models, `predictions.parquet`, and `report.json`. Missing eligible price history, fit labels, or scoring truth stops the run before it publishes a score. Use [tracked execution](../execution/README.md) to retain the run’s environment and register its outputs with MLflow.
+
+## Trace a model input
+
+The run's `selections/` Parquet dataset has two files. `features.parquet` records price-history reads at each example's cutoff. `fit.parquet` records reads for monthly labels and reference calibration. Filter by `request_day` and `valid_utc` to trace a price to its snapshot version and raw key. Missing quarters carry a reason. These rows describe inputs to the model transforms, including their lookback windows. The resulting feature values are in the run's top-level `features.parquet`. Scoring reads the latest realized prices separately.

@@ -56,6 +56,8 @@ The [Pandera models](../../forecasts/inputs/schemas.py) define field types, null
 
 One file per dataset per snapshot is the starting layout. At the initial data volume, prefer this to daily partitions and compaction jobs. Measure bytes and cold-load time before changing it. Snapshot and archive readers apply their own evidence rules, then supply eligible prices to the same feature functions. The training migration permits a pinned snapshot under its recorded timing assumptions when no eligible archive edition exists. Conflicting editions and failed archive reads stop selection. Feature prices use each historical issue cutoff. Labels and reference calibration use the monthly fit cutoff, with earlier fallback medians selected at their historical issue cutoffs. [Reference calibration](../../forecasts/model/reference.py) · [Archive selection](../../coppersushi/pipelines/market_data/README.md#price-selection)
 
+Backtest runs retain the price revisions presented to feature construction and monthly fitting, along with each lookup’s cutoff and policy. The [selection artifact](../../forecasts/evaluation/README.md#trace-a-model-input) links the model inputs to the pinned snapshot.
+
 The three dataset names, checked schemas and snapshot manifests provide the initial inventory. Metaflow and MLflow record the snapshot identifier. A separate catalog, input database, feature store and cache service are deferred until a concrete access or discovery need appears.
 
 ### Edition replay

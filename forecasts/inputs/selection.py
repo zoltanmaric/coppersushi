@@ -34,12 +34,17 @@ class InputReader:
     def price_history(self, day: date, deadline: datetime, *, live: bool = False,
                       earliest_day: date | None = None) -> DataFrame[PriceHistory]:
         """Select prices for earlier delivery days available by the given cutoff."""
+        selected = self.price_revisions(day, deadline, live=live, earliest_day=earliest_day)
+        return PriceHistory.validate(selected.select("valid_utc", "price_eur_mwh"))
+
+    def price_revisions(self, day: date, deadline: datetime, *, live: bool,
+                        earliest_day: date | None) -> DataFrame[PriceVersions]:
+        """Return the snapshot revisions behind the model's price history."""
         candidates = self._prices
         if earliest_day is not None:
             candidates = cast(DataFrame[PriceVersions], candidates.filter(
                 pl.col("valid_utc").dt.convert_time_zone(str(BERLIN)).dt.date() >= earliest_day))
-        selected = select_history(candidates, day, deadline, live)
-        return PriceHistory.validate(selected.select("valid_utc", "price_eur_mwh"))
+        return select_history(candidates, day, deadline, live)
 
     def realized_prices(self) -> PriceSeries:
         """Read the latest retained prices for retrospective scoring or diagnostics."""

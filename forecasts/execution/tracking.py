@@ -9,6 +9,9 @@ from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING
 
+from forecasts.operations.artifacts import Artifacts, RunId, sha256
+from pydantic import TypeAdapter
+
 from forecasts.config import RunConfig
 from forecasts.execution import data_root
 from forecasts.inputs.input_types import Report
@@ -73,16 +76,35 @@ def record_comparisons(directory: Path, config: RunConfig, report: Report, metaf
     client.log_artifacts(mlflow_run, str(directory), artifact_path="run")
 
 
-def finish(directory: Path, mlflow_run: str, metaflow_run: str) -> Report:
+def finish(directory: Path, mlflow_run: str, metaflow_run: str, *, selection_bucket: str | None = None) -> Report:
     """Hash saved artifacts and record the completed provenance manifest."""
     path = directory / "manifest.json"
     manifest = json.loads(path.read_text())
     manifest.update(mlflow_run_id=mlflow_run, metaflow_run_id=metaflow_run, input_policy=STATIC_INPUT_POLICY,
                     artifacts={str(p.relative_to(directory)): digest(p) for p in sorted(directory.rglob('*')) if p.is_file() and p != path})
+    if selection_bucket:
+        import boto3
+        store = Artifacts(boto3.client("s3"), selection_bucket, replay=None)
+        manifest["selection_evidence"] = publish_selections(directory, store, manifest)
     path.write_bytes(canonical(manifest))
     # The final provenance record also belongs in tracking, after identifiers are known.
     tracking_client().log_artifact(mlflow_run, str(path), artifact_path="run")
     return manifest
+
+
+def publish_selections(directory: Path, store: Artifacts, manifest: Report) -> Report:
+    """Pin the model inputs and publish their evidence manifest after verified writes."""
+    run_id = TypeAdapter(RunId).validate_python(manifest["run_id"])
+    prefix = f"research/runs/{run_id}"
+    pins = {}
+    for name in ("selections/features.parquet", "selections/fit.parquet", "features.parquet",
+                 "snapshot-manifest.json"):
+        data = (directory / name).read_bytes()
+        if sha256(data) != manifest["artifacts"][name]:
+            raise ValueError(f"Run artifact changed before publication: {name}")
+        pins[name] = store.retain(f"{prefix}/{name}", data).model_dump()
+    evidence = {"run_id": run_id, "snapshot_id": manifest["config"]["snapshot_id"], "objects": pins}
+    return store.retain(f"{prefix}/selection-manifest.json", canonical(evidence)).model_dump()
 
 
 def tracking_client() -> MlflowClient:

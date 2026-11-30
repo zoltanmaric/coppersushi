@@ -9,6 +9,7 @@ import polars as pl
 
 from forecasts.config import RunConfig
 from forecasts.evaluation.contracts import BacktestPredictions, Predictions
+from forecasts.evaluation.selections import record_selections
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
 from forecasts.market import cutoff
@@ -38,22 +39,23 @@ def forecast_months(reader: InputReader, features: DataFrame[Features], config: 
     crossings: Counter[str] = Counter()
     fold = config.evaluation_start
     end = config.end_exclusive
-    while fold < end:
-        stop = min(_next_month(fold), end)
-        print(f"Fitting fold {fold} -> {stop}", flush=True)
-        fitted = fit_month(reader, features, fold, config, output / "models" / fold.isoformat(),
-                           restore_models / fold.isoformat() if restore_models else None)
-        folds.append({"first_delivery_day": fold.isoformat(), "end_exclusive": stop.isoformat(),
-                      "fit_cutoff": cutoff(fold).isoformat(), "training_rows": fitted.training_rows,
-                      "reference": fitted.reference, "fit_failures": fitted.failures})
-        day = fold
-        while day < stop:
-            rows = by_day[day]
-            forecast = predict_day(rows, fitted.models, fitted.reference, config)
-            predictions.append(_prediction_table(rows, forecast, fold, config))
-            crossings.update(forecast.crossings)
-            day += timedelta(days=1)
-        fold = stop
+    with record_selections(reader, output, "fit", config.history_start) as inputs:
+        while fold < end:
+            stop = min(_next_month(fold), end)
+            print(f"Fitting fold {fold} -> {stop}", flush=True)
+            fitted = fit_month(inputs, features, fold, config, output / "models" / fold.isoformat(),
+                               restore_models / fold.isoformat() if restore_models else None)
+            folds.append({"first_delivery_day": fold.isoformat(), "end_exclusive": stop.isoformat(),
+                          "fit_cutoff": cutoff(fold).isoformat(), "training_rows": fitted.training_rows,
+                          "reference": fitted.reference, "fit_failures": fitted.failures})
+            day = fold
+            while day < stop:
+                rows = by_day[day]
+                forecast = predict_day(rows, fitted.models, fitted.reference, config)
+                predictions.append(_prediction_table(rows, forecast, fold, config))
+                crossings.update(forecast.crossings)
+                day += timedelta(days=1)
+            fold = stop
     return BacktestPredictions(Predictions.validate(pl.concat(predictions)), folds, [], dict(crossings))
 
 

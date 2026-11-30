@@ -22,6 +22,8 @@ class ForecastEvaluation(FlowSpec):
     output = cast(str, Parameter("output", required=True))
     mlflow_run = cast(str, Parameter("mlflow-run", required=True))
 
+    selection_bucket = cast(str | None, Parameter("selection-bucket", default=None, type=str))
+
     @step
     def start(self) -> None:
         """Load and validate the exact snapshot frozen in the run configuration."""
@@ -59,7 +61,7 @@ class ForecastEvaluation(FlowSpec):
         pathspec = current.pathspec.rsplit('/', 2)[0]
         record_comparisons(Path(self.output), self.settings, self.report, pathspec, self.mlflow_run)
         self.mlflow_run_id = self.mlflow_run
-        self.run_manifest = finish(Path(self.output), self.mlflow_run_id, pathspec)
+        self.run_manifest = finish(Path(self.output), self.mlflow_run_id, pathspec, selection_bucket=self.selection_bucket)
         self.next(self.end)
 
     @step

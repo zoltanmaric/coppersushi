@@ -34,3 +34,16 @@ pixi run --locked python -m forecasts.review --run MLFLOW_RUN_ID --conclusion "$
 ```
 
 The conclusion provides `result`, `limitations`, `decision` and optional `evidence_artifacts` or `evidence_status`. The command saves it under `research/conclusion.json` by default and updates the run’s Notes. Use the [viewer](../web/README.md) to explore a saved run.
+
+## Retain input selections in S3
+
+Pass `--selection-bucket BUCKET` to the tracked `run` command to retain input evidence in the project's private versioned bucket using the worker's AWS credentials. Successful completion writes the [selection records](../evaluation/README.md#trace-a-model-input), feature table and snapshot manifest under `research/runs/RUN_ID/`. It publishes `selection-manifest.json` last, after reading back each exact object version and verifying its SHA-256. The local run manifest pins that evidence manifest. Failed evaluations retain completed selection reads in the run directory.
+
+```mermaid
+flowchart LR
+    snapshot["Pinned input snapshot"] -->|price revisions| reader["Backtest price reader"]
+    reader -->|selected values| model["Feature and fit stages"]
+    reader -->|revision IDs, cutoff and evidence| run["Run directory"]
+    model -->|feature table| run
+    run -->|optional versioned evidence bundle| bucket["Private S3"]
+```

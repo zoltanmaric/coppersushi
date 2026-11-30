@@ -35,6 +35,7 @@ def main() -> None:
     p = sub.add_parser("run")
     p.add_argument("--config", type=Path, default=ROOT / "forecasts/run-config.json")
     p.add_argument("--snapshot", type=Path, required=True)
+    p.add_argument("--selection-bucket", help="Private versioned S3 bucket for this run’s input evidence")
     p.add_argument("--proposal", type=Path, help="Committed evaluation proposal under coppersushi-wiki/price-forecasting/research")
     p.add_argument("--exploratory", action="store_true")
     p = sub.add_parser("reproduce")
@@ -52,7 +53,7 @@ def main() -> None:
     if args.command == "run":
         directory, _ = prepare(args.config, args.exploratory, proposal=args.proposal)
         print(f"Frozen run {directory.name}", flush=True)
-        run_flow(directory, args.snapshot)
+        run_flow(directory, args.snapshot, selection_bucket=args.selection_bucket)
     else:
         if bool(args.profile) != bool(args.bucket):
             parser.error("Provide --snapshot or both --profile and --bucket")
@@ -111,7 +112,7 @@ def prepare(config_path: Path, exploratory: bool = False, *,
     return directory, config
 
 
-def run_flow(directory: Path, snapshot: Path) -> None:
+def run_flow(directory: Path, snapshot: Path, *, selection_bucket: str | None = None) -> None:
     """Execute accepted runs from their archive; keep exploratory runs in checkout.
 
     Output, Metaflow metadata and tracking live outside the extracted code.
@@ -135,7 +136,8 @@ def run_flow(directory: Path, snapshot: Path) -> None:
             flow_module = _archived_module(code, "flow")
             subprocess.run([*command, "-m", flow_module, "run", "--config", str(directory / "config.json"),
                             "--snapshot", str(snapshot.resolve()), "--output", str(directory),
-                            "--mlflow-run", mlflow_run], cwd=code, env=env, check=True)
+                            "--mlflow-run", mlflow_run,
+                            *(["--selection-bucket", selection_bucket] if selection_bucket else [])], cwd=code, env=env, check=True)
 
 
 def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None,
@@ -214,6 +216,10 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
     else:
         raise ValueError("Provide a local snapshot or an S3 profile and bucket")
     report = evaluate(InputReader(tables), config, destination, restore_models=source / "models")
+    for stage in ("features", "fit"):
+        artifact = f"selections/{stage}.parquet"
+        if artifact in manifest["artifacts"] and digest(destination / artifact) != manifest["artifacts"][artifact]:
+            raise ValueError(f"Reproduced input selections differ: {artifact}")
     expected = pq.read_table(source / "predictions.parquet").to_pydict()
     actual = pq.read_table(destination / "predictions.parquet").to_pydict()
     if actual.keys() != expected.keys():
