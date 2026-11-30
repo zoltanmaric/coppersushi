@@ -12,36 +12,38 @@
 <main>
   <div class="intro" id="overview">
     <p class="eyebrow">SHARED AGENT HARNESS · PROPOSED DESIGN</p>
-    <h1>What does a new repo<br><em>get on install?</em></h1>
-    <p class="dek">One Microsoft Agent Package Manager (APM) dependency gives Codex and Claude Code the same engineering rules, wiki workflow and pull-request workflow. Each repo still decides who can publish a change.</p>
+    <h1>How does a repo<br><em>learn from its work?</em></h1>
+    <p class="dek">Zaprega gives a repository a way to remember what it learns, use that evidence to improve its rules and skills, and test whether those improvements work. A lesson that transfers can improve Zaprega itself. Microsoft’s Agent Package Manager (APM) delivers those changes to each consumer.</p>
   </div>
   <section aria-labelledby="ownership">
     <h2 id="ownership">Follow one rule into a checkout</h2>
     <figure>
       <div class="flow">
-        <div><h3>Public package</h3><p>“Validate external values at entry points.” The harness owns this rule and the skills that work across projects.</p></div>
+        <div><h3>Zaprega</h3><p>“Validate external values at entry points.” The harness owns this rule and the skills that work across projects.</p></div>
         <div><h3>Consuming repo</h3><p>“Who can mark a PR ready?” The repo owns that answer, its wiki content and its lockfile.</p></div>
         <div><h3>Agent session</h3><p>Install deploys the skills. Compile assembles the standing instructions. Codex and Claude read them through their project entry points.</p></div>
       </div>
       <figcaption>The consumer chooses a harness revision. Updating that revision changes the shared input while preserving the local source.</figcaption>
     </figure>
   </section>
-  <section><h2>What each layer has to prove</h2>
+  <section><h2>The first four pull requests in Zaprega</h2>
     <ol>
-      <li><strong>Wiki ingestion.</strong> Record the distribution choices, update loop and eval ownership with public evidence. <a href="../wiki/agent-harness-engineering.md#sharing-a-harness-across-repositories" target="_blank" rel="noopener">Read the findings</a>.</li>
-      <li><strong>This design.</strong> Agree on the ownership boundary and the first consumer before moving rules.</li>
-      <li><strong>Root rules.</strong> Seed a public APM package in this stack. Classify each root rule as shared, local or mixed. Split the mixed rules at the project-specific clause. Compile in a scratch checkout, compare every rule with the original, and verify both agents load a shared rule and a local one. An existing handwritten root can survive a successful compile untouched.</li>
-      <li><strong>Wiki skill.</strong> Package the workflow and its referenced files. Keep project facts and evidence in the consumer. In a fresh repo, ask an ordinary research question and verify the agent finds the wiki instructions, writes the supported finding and links its source. Specify how an empty wiki gets its index and log.</li>
-      <li><strong>Pull-request skill.</strong> Trace each required skill, script and template from the installed entry point. The current review workflow reaches architecture diagrams, Reaper discovery and the spec handoff. The handoff reaches Goldfish and model selection. Include the transitive dependencies each path actually uses. Ask for a review in the test consumer and verify the resulting evidence and local readiness policy.</li>
+      <li><strong>Give Zaprega a working wiki skill.</strong> Seed the APM package with the shared workflow for recall, recording and maintenance. Bootstrap an index and log so Zaprega can use its own skill. Verify that a fresh consumer can discover the installed skill, create its first sourced finding, and retrieve it in a later session.</li>
+      <li><strong>Use the skill on this design conversation.</strong> Ingest the purpose of Zaprega, the packaging decision, the contribution loop and eval ownership. Check the cited public sources. A reader should be able to trace an installed skill edit back to the package and forward into another consumer.</li>
+      <li><strong>Bring over the harness-engineering lessons.</strong> Read the <a href="../wiki/agent-harness-engineering.md" target="_blank" rel="noopener">Copper Sushi evidence</a> and its underlying sources. Extract transferable findings, including negative results and limits. Keep the original project replays with their owner.</li>
+      <li><strong>Extract shared standing rules.</strong> Compare behavior clause by clause across the two existing harnesses. Put portable rules in Zaprega’s APM instruction sources. Pair this layer with a Copper Sushi adoption PR against the exact Zaprega revision.</li>
     </ol>
+    <details><summary>What belongs in the first skill?</summary><p>Both workflows start at the index, give each finding one home, cite the evidence and log changes in understanding. The shared skill can also distinguish source findings from project decisions and report what was actually read. The consumer supplies its disclosure rules, transfer permissions, topic structure and log format. Starting a new wiki requires only the files that recall and recording need.</p></details>
   </section>
   <section><h2>Try an improvement from either end</h2>
     <details open><summary>A deployed skill misses a real failure</summary><p>Improve the installed skill in the consumer and replay the failure. Run <code>apm export-patch</code> before reinstalling. Apply the patch at its recorded upstream revision and review it in the package. Each consumer adopts the fix with <code>apm update</code>. Keep private fixtures and traces in their owning repo.</p></details>
     <details><summary>A standing rule needs to change</summary><p>Edit the owning instruction source. For a shared rule, update the package dependency in the test consumer and compile again. For a local rule, recompile in that repo. Compare generated instructions and confirm the other owner's rule still reaches both agents.</p></details>
     <details><summary>Where the eval runs</summary><p>The package tests a clean install and exercises the assembled workflows through a normal user request. Pair each triggering case with a task where the skill should stay idle. Consumers own replays that depend on local permissions or tools. A consumer can run a shared grader from a second checkout at the locked revision.</p></details>
   </section>
-  <section><h2>The first design decision</h2><p>Seed the package in a dedicated directory in Copper Sushi and install it into a fresh test repository. That lets this stack prove a third repo can use it before choosing a permanent upstream repository. A moving sibling symlink would also share edits immediately, but would leave a clean clone without a recorded harness revision.</p>
-    <p>Before migrating Copper Sushi itself, inspect its root instruction convention at the then-current main commit. Test skill discovery with the existing Claude skills link, repeat the installation, and compare the generated tree. The target is a repeatable install with one editable home per rule.</p>
+  <section><h2>Rebuild Copper Sushi’s root rules</h2>
+    <p>The companion PR moves Copper Sushi’s local clauses into <code>.apm/instructions/coppersushi.instructions.md</code> and declares Zaprega as a dependency. A mixed rule can have two owners. For example, Zaprega can say where durable facts belong while Copper Sushi supplies its deployment runbook links.</p>
+    <p>Compare the old root with the compiled result clause by clause. Account for the intended behavior of every rule, including local permissions. Preview compilation in a scratch destination before handing the handwritten root to APM. Exercise Codex and Claude Code with a shared rule and a local rule, then repeat the install and compile to check reproducibility.</p>
+    <p>The shared pull-request skill and its dependent skills follow this migration. The first four Zaprega layers can be reviewed without moving that workflow.</p>
   </section>
 </main>
 </body>
