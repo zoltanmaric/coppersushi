@@ -6,8 +6,8 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 7b8ff2ef6d5cf769605068f95737848d71d0f7c5
-  resolved_ref: 7b8ff2ef6d5cf769605068f95737848d71d0f7c5
+  resolved_commit: 41fd445e41a3df7026e6305c330d3ae6f00ce977
+  resolved_ref: main
   version: 0.1.0
   package_type: apm_package
   deployed_files:
