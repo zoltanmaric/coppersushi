@@ -6,26 +6,189 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 9bb2a67c6f39e816deb8e5ab15e317681185f9f9
+  resolved_commit: 41fd445e41a3df7026e6305c330d3ae6f00ce977
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
   deployed_files:
+  - .agents/skills/gh
+  - .agents/skills/gh/LICENSE
+  - .agents/skills/gh/SKILL.md
+  - .agents/skills/goldfish
+  - .agents/skills/goldfish/LICENSE
+  - .agents/skills/goldfish/SKILL.md
+  - .agents/skills/html-explainer
+  - .agents/skills/html-explainer/LICENSE
+  - .agents/skills/html-explainer/SKILL.md
   - .agents/skills/llm-wiki
   - .agents/skills/llm-wiki/LICENSE
   - .agents/skills/llm-wiki/SKILL.md
+  - .agents/skills/mermaid
+  - .agents/skills/mermaid/LICENSE
+  - .agents/skills/mermaid/SKILL.md
+  - .agents/skills/model-selection
+  - .agents/skills/model-selection/LICENSE
+  - .agents/skills/model-selection/SKILL.md
+  - .agents/skills/model-selection/scripts/quota.py
+  - .agents/skills/model-selection/tests/test_quota.py
+  - .agents/skills/pull-request
+  - .agents/skills/pull-request/LICENSE
+  - .agents/skills/pull-request/SKILL.md
+  - .agents/skills/pull-request/references/pull_request_template.md
+  - .agents/skills/pull-request/scripts/coverage.py
+  - .agents/skills/reaper
+  - .agents/skills/reaper/LICENSE
+  - .agents/skills/reaper/SKILL.md
+  - .agents/skills/spec
+  - .agents/skills/spec/LICENSE
+  - .agents/skills/spec/SKILL.md
+  - .agents/skills/system-design-diagram
+  - .agents/skills/system-design-diagram/LICENSE
+  - .agents/skills/system-design-diagram/SKILL.md
+  - .agents/skills/system-design-diagram/scripts/architecture_delta.py
   deployed_file_hashes:
-    .agents/skills/llm-wiki/LICENSE: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
+    .agents/skills/gh/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/gh/SKILL.md: sha256:fcc7c9be396497691b6d489f8a7f4a06a580995399d9bfd3c88d15a3c1a58293
+    .agents/skills/goldfish/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/goldfish/SKILL.md: sha256:fa289af21b64fc97c5031e0f326fb8a584f3eb07deaac8702e94b0b5aab5cbf8
+    .agents/skills/html-explainer/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/html-explainer/SKILL.md: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
+    .agents/skills/llm-wiki/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/llm-wiki/SKILL.md: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
-  content_hash: sha256:47f7b5a872132f1e21717544982311a5ad79d1f2e4b84e82b1fcb436f164d9a5
+    .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/mermaid/SKILL.md: sha256:ea2cd15671405c0b0acf13fd8d16a16db774a40d41bd4a9280dbb9f49f208080
+    .agents/skills/model-selection/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/model-selection/SKILL.md: sha256:12e35432bcd46d9b2af0f9393b2b79d076e2eafd506c1c2e725100312c56adbe
+    .agents/skills/model-selection/scripts/quota.py: sha256:b90d029136c6c1812ff40544ab82e43c5d453e928b451113cdf3092e471b6573
+    .agents/skills/model-selection/tests/test_quota.py: sha256:6210d08c23dbc2cba3d9ad46b63f899ede626ca5d513a27d5fab7d314f7d0385
+    .agents/skills/pull-request/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/pull-request/SKILL.md: sha256:83987adc7f9223700bcdcb2e63ef1fe56a4e7f3b9669e2a9b731b026562e7305
+    .agents/skills/pull-request/references/pull_request_template.md: sha256:9a4a9b1da4c0d63dcd3f16b20444dfb435a645f9dc73b1dc2f52960773ba7ce8
+    .agents/skills/pull-request/scripts/coverage.py: sha256:feabd6fe983bb24be796ef4af532ac042436cf11dcdbf89972c4264b072961ca
+    .agents/skills/reaper/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/reaper/SKILL.md: sha256:48b0c74e3d3abf755394278dfc08ff24618b37008068f82310a4d828ecad73ef
+    .agents/skills/spec/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/spec/SKILL.md: sha256:9acdb4d7d3bb1545a4636e809ad5b7dba8f8f2b44895635c69781b5c2af579aa
+    .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/system-design-diagram/SKILL.md: sha256:aa4b0bdaf91179bf35ecbb11acb09c75a00b15bae16b94691b4e809d2e3e235b
+    .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
+  content_hash: sha256:e2a6a71946dffe50f5f4965c075d355e772c350f8ef8a8960100b0cfa9d85e93
   package_targets:
   - claude
   - codex
   carried_licenses:
+  - path: .apm/skills/gh/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/goldfish/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/html-explainer/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
   - path: .apm/skills/llm-wiki/LICENSE
     source: LICENSE
-    hash: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/mermaid/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/model-selection/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/pull-request/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/reaper/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/spec/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/system-design-diagram/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
 deployments:
+- kind: project-relative
+  target: codex
+  value: .agents/skills/gh
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/gh/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/gh/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:fcc7c9be396497691b6d489f8a7f4a06a580995399d9bfd3c88d15a3c1a58293
+- kind: project-relative
+  target: codex
+  value: .agents/skills/goldfish
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/goldfish/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/goldfish/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:fa289af21b64fc97c5031e0f326fb8a584f3eb07deaac8702e94b0b5aab5cbf8
+- kind: project-relative
+  target: codex
+  value: .agents/skills/html-explainer
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/html-explainer/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/html-explainer/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
 - kind: project-relative
   target: codex
   value: .agents/skills/llm-wiki
@@ -43,7 +206,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
 - kind: project-relative
   target: codex
   value: .agents/skills/llm-wiki/SKILL.md
@@ -53,3 +216,210 @@ deployments:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
   content_hash: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
+- kind: project-relative
+  target: codex
+  value: .agents/skills/mermaid
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/mermaid/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/mermaid/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:ea2cd15671405c0b0acf13fd8d16a16db774a40d41bd4a9280dbb9f49f208080
+- kind: project-relative
+  target: codex
+  value: .agents/skills/model-selection
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/model-selection/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/model-selection/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:12e35432bcd46d9b2af0f9393b2b79d076e2eafd506c1c2e725100312c56adbe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/model-selection/scripts/quota.py
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:b90d029136c6c1812ff40544ab82e43c5d453e928b451113cdf3092e471b6573
+- kind: project-relative
+  target: codex
+  value: .agents/skills/model-selection/tests/test_quota.py
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:6210d08c23dbc2cba3d9ad46b63f899ede626ca5d513a27d5fab7d314f7d0385
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pull-request
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pull-request/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pull-request/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:83987adc7f9223700bcdcb2e63ef1fe56a4e7f3b9669e2a9b731b026562e7305
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pull-request/references/pull_request_template.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:9a4a9b1da4c0d63dcd3f16b20444dfb435a645f9dc73b1dc2f52960773ba7ce8
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pull-request/scripts/coverage.py
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:feabd6fe983bb24be796ef4af532ac042436cf11dcdbf89972c4264b072961ca
+- kind: project-relative
+  target: codex
+  value: .agents/skills/reaper
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/reaper/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/reaper/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:48b0c74e3d3abf755394278dfc08ff24618b37008068f82310a4d828ecad73ef
+- kind: project-relative
+  target: codex
+  value: .agents/skills/spec
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/spec/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/spec/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:9acdb4d7d3bb1545a4636e809ad5b7dba8f8f2b44895635c69781b5c2af579aa
+- kind: project-relative
+  target: codex
+  value: .agents/skills/system-design-diagram
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/system-design-diagram/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/system-design-diagram/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:aa4b0bdaf91179bf35ecbb11acb09c75a00b15bae16b94691b4e809d2e3e235b
+- kind: project-relative
+  target: codex
+  value: .agents/skills/system-design-diagram/scripts/architecture_delta.py
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92

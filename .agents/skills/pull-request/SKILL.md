@@ -1,15 +1,21 @@
 ---
 name: pull-request
-description: Guides pull request creation, review, stacking, and local cleanup when a PR merges or closes.
+description: Prepares, reviews, publishes and restacks pull requests; assesses merge readiness and handles an authorized merge.
 ---
 
 # Pull requests
+
+Use this workflow for standalone PRs and native GitHub stacks, including read-only reviews.
+Resolve the base and repository from the checkout. For access failures, use the
+GitHub CLI troubleshooting skill (`.agents/skills/gh/SKILL.md`). Before delegating an independent
+review, follow the model-selection skill (`.agents/skills/model-selection/SKILL.md`) and the
+available host permissions.
 
 ## The principle
 
 **A PR is a unit of review attention, not a unit of work.** The reviewer's attention is the scarcest resource on this project. Scope blowup while working is healthy — it's how exploration happens; the discipline belongs at the review boundary, where the blown-up working set gets refactored into digestible layers. Write big, ship small.
 
-`commit-cadence` is the enabler: atomic, cohesive commits are pre-cut fault lines, so chopping a PR is mostly distributing existing commits across stacked branches.
+Keep commits cohesive: atomic, cohesive commits are pre-cut fault lines, so chopping a PR is mostly distributing existing commits across stacked branches.
 
 ## Lifecycle protocol
 
@@ -18,13 +24,13 @@ description: Guides pull request creation, review, stacking, and local cleanup w
   - *The piggyback test*: any change that entered as "while we're at it" is a candidate layer.
 - **When scope grows inside an open PR** (a piggyback lands), record it immediately in a "Piggybacks" ledger in the PR body, one line per item **stating the verdict**: "rides — must be understood with the feature: <reason>" or "separable — chop offered". The fission decision at ready-time then reads off the ledger instead of anyone's memory.
 - When a test fires, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
-- Every PR body carries the template’s "Architecture delta" and "Unusually complex changes requiring reviewer attention" sections. Use the template’s guiding questions to challenge both the implementation and the requirement: seek a simpler approach, assess whether the requirement justifies the complexity, and consider relaxing or dropping it. Simplify or explain retained complexity and its tradeoff; propose requirement changes explicitly rather than silently dropping agreed behavior. Reviewers challenge the same choices. Write "None" when nothing needs special attention.
+- Use the consumer’s PR template when present, otherwise use the [shared template](references/pull_request_template.md). Every PR body carries the template’s "Architecture delta" and "Unusually complex changes requiring reviewer attention" sections. Use the template’s guiding questions to challenge both the implementation and the requirement: seek a simpler approach, assess whether the requirement justifies the complexity, and consider relaxing or dropping it. Simplify or explain retained complexity and its tradeoff; propose requirement changes explicitly rather than silently dropping agreed behavior. Reviewers challenge the same choices. Write "None" when nothing needs special attention.
 - Authors update the owning wiki page in the first layer that changes a documented requirement or delivers planned behavior. Record measured results in the layer that supplies the evidence. Reviewers flag stale claims on the owning pages at each layer’s head, including pages outside the diff.
 - At creation, ready-time and review, use `system-design-diagram` when a README architecture diagram or a boundary, store, or data path it depicts changes. In read-only review, independently assess the resulting system even when the diagram is untouched. Use the skill for the Architecture delta section.
-- Push when ready. Before reporting verification, check which CI jobs ran on the current PR head and their outcomes. Run any relevant omitted check separately and report pending or unavailable checks.
+- Agents may mark completed work ready for review when checks available in draft pass, subject to repository protections and explicit user direction. Readiness and merge authorization are separate. Push when authorized. Before reporting verification, check which CI jobs ran on the current PR head and their outcomes. Run any relevant omitted check separately and report pending or unavailable checks.
 - Once a PR is ready for review, watch its review threads and checks while other work continues; stop watching when it becomes draft, merges or closes.
-- As soon as you learn a PR merged or closed, remove its local branch and unused worktree. Preserve uncommitted or local-only work and branches still needed by open PRs; report any cleanup blocked by those conditions. Use the worktree manager's archive operation for managed worktrees.
-- When a goldfish reviews a PR touching `.agents/` or any `AGENTS.md`, the critic reads `.agents/skills/AGENTS.md` and the vendor guidelines it links before the diff.
+- After a PR merges or closes, clean up its local branch and unused worktree when authorized. Check ownership and recovery first. Preserve uncommitted or local-only work and branches still needed by open PRs; report any cleanup blocked by those conditions. Use the worktree manager's archive operation for managed worktrees.
+- When a goldfish reviews a PR touching canonical APM skills (`.apm/skills/`), standing instructions (`.apm/instructions/`), deployed files under `.agents/`, or any `AGENTS.md`, the critic reads applicable skill-authoring instructions and their vendor references before the diff.
 
 ## Merge readiness for large changes
 
@@ -34,7 +40,7 @@ immediate base. Use the checkout-specific record it creates. It lists the skill 
 hierarchy. Assess the PR packet against those questions. Map each material decision to the
 artifacts the applicable rules govern before considering earlier verdicts.
 
-Assign unsupported questions to fresh [implementation reviewers](../spec/SKILL.md#engineering-handoff)
+Assign unsupported questions to fresh implementation reviewers (`.agents/skills/spec/SKILL.md`, engineering handoff)
 by review obligation. Give each a distinct scope and the relevant artifacts.
 For each question, inspect the least convincing instance, then follow it through
 the next consumer. Quote or locate the actual evidence at both ends. A rule
@@ -54,6 +60,10 @@ supported answers while they cover the proposed revision.
 
 ## Review findings
 
+For each test, identify the user-visible failure or invariant it protects.
+Question fixtures that duplicate production logic and assertions that only freeze implementation details.
+For harness changes, check skill discovery, dependencies and whether instructions expand permissions.
+
 Review primarily as a Google senior principal engineer: judge whether the PR addresses the right problem, then whether it uses the right architecture. Read the surrounding system and its owning design documents before accepting the proposed framing. Challenge a symptom fix when the cause belongs at a different boundary or level.
 
 Start with the resulting tree at the reviewed tip (the cumulative tip for a stack). Start at the affected component’s README. Use its diagram, links and filenames to trace one successful operation and one relevant failure to the public entry points. Check each arrow against the code. Identify who calls whom, what moves, what is stored or read back, and where the failure stops. Flag any step the diagram invents or any owner the reader has to guess. At each ownership boundary, inspect both its children and the files left at their parent. Follow callers into a child when ownership overlaps, a module mixes jobs, or the README leaves the workflow unclear. Stop when the path and owners are clear. Recommend a move or split only when it clarifies a real responsibility. Where a comparable component exists, use its README hierarchy to judge how easily a reader can find the owners. Check consumers, tests, fixtures, generators and stale references before recommending moves or deletions. Distinguish tracked files from ignored local residue.
@@ -61,7 +71,7 @@ Start with the resulting tree at the reviewed tip (the cumulative tip for a stac
 Then assess interfaces, data flow, domain models, duplicated rules and dependencies. Compare the proposed design with the simplest credible alternative. For library or framework integrations, verify relevant supported APIs in the pinned version before endorsing custom machinery; state the native option or support gap and any behavior tradeoff. Do not favor a small diff when it shoehorns behavior into an awkward architecture; recommend restructuring when it removes the cause or makes responsibilities clearer. Challenge overengineering and excessive defensive programming for this use case:
 
 - What is more complicated or conservative than the actual requirement needs?
-- When the change relies on a required input or step, trace one failure to the reported result. Check that the affected result visibly fails or identifies a substitute covered by the `required-inputs` exception.
+- When the change relies on a required input or step, trace one failure to the reported result. Check that the result shows the failure. If the project permits a substitute, verify that its use falls within the agreed exception and is identified in the output.
 - Which guards or abstractions exist only for unlikely failures? What supports that likelihood estimate?
 - If the failure occurs, how bad is it, and how hard is recovery? Does handling it justify the added complexity, or would a clear failure suffice?
 
@@ -71,37 +81,47 @@ Give the user the architectural verdict and remaining compromises alongside the 
 
 Check whether raw external representations escape their boundary, or internal callers unnecessarily serialize and reconstruct domain objects.
 
-Run [Reaper discovery](../reaper/SKILL.md#discover) for what the PR makes unnecessary,
+Run Reaper discovery (`.agents/skills/reaper/SKILL.md`, discover) for what the PR makes unnecessary,
 including affected material outside its diff. Choose how to handle candidates within
 the review's authorization: report findings, implement cleanup in the current PR, or
 offer a separate stacked PR using the fission tests. Apply Reaper's execution and
 independent-review requirements when implementing cleanup; discovery alone does not
 start its standalone workflow.
 
-- When addressing a review comment, reply in its thread explaining the change and referencing the commit.
+- For authorized external replies, continue the existing thread with the change and commit.
 - Keep review findings in chat by default. Post them to a pull request only if the user explicitly asks; first show the proposed comment text and anchors and get approval.
 - Post each approved finding as a separate inline review thread on the narrowest relevant changed line, so it can be replied to and resolved independently. If no exact line exists, use the closest relevant changed line. Post a top-level summary only if the user asks.
+- Verify published threads attach to valid diff lines at the reviewed head.
 - Attribute each posted thread with the agent, model version and reasoning effort. If the runtime does not expose a field, say so instead of guessing.
 
 ## Stacks
 
 GitHub-native stacked PRs (public preview since 2026-07): an ordered chain of branches where each PR targets the branch below it and shows reviewers only its own layer's diff.
 
-### Facts
+### Publication and merge
 
-- The bottom branch targets the trunk (`main`); every other branch targets the one below.
-- Merging the **top** PR merges the whole stack in one click. Merging a **mid-stack** PR merges it and everything below; PRs above stay open and auto-retarget the trunk, with remaining branches auto-rebased by GitHub.
-- Squash, rebase, and merge-commit methods all work; stacks are merge-queue aware, and branch protections still apply.
-- Limitations: all branches must live in the same repository (no cross-fork); not supported in GitHub Desktop.
-- `gh stack` metadata lives in `.git/gh-stack` (local JSON, never committed); interrupted rebase state in `.git/gh-stack-rebase-state`.
+A single PR needs no stack registration. For stacked work, keep every cumulative tip
+runnable, fold corrections into their owning layers, and register the chain with
+GitHub. Verify the PR stack metadata against the intended trunk, size, and order
+before declaring it published. A registration failure leaves a stack unpublished.
+When restacking published branches, fetch their tips, preserve recovery refs and
+collaborator changes, use expected-SHA leases for manual updates, inspect each
+new slice, and rerun its affected checks. Keep the shared trunk intact.
+
+For a requested full-stack merge, prefer one squash commit per layer when the repository accepts squash and the user has no other preference. Use rebase when individual commits must survive. Before an authorized merge, verify the intended PRs and the tested heads. A native
+merge includes the selected layer and every open layer below it. Check the installed
+`gh stack merge --help` for target selection; a bare number can identify a stack
+before it identifies a PR. Use a repository-allowed merge method and respect protections.
+Verify the final merge result on GitHub, including queue completion and every
+affected PR. Report the blocker if native merging fails.
 
 ### Command map (`gh stack`, official extension `github/gh-stack`)
 
 Prerequisite: `gh extension install github/gh-stack` — official, but not bundled with `gh`.
-`submit`, `push`, `sync`, and `link` may create or update pull requests without confirmation. `merge` changes the trunk and requires an explicit request.
+`submit`, `push`, `sync`, and `link` can push branches and create or update remote PRs without an interactive prompt. Verify publication is authorized for the affected branches before running any of them. `merge` changes the trunk and requires an explicit request.
 
 - `init [branches...] [--base <trunk>]` — start a stack, or adopt existing branches listed bottom→top.
-- `add <branch>` / `add -Am "<msg>"` — new layer on top; `-Am` stages, commits, and creates the branch in one step.
+- `add <branch>` — new layer on top. Stage named paths before committing.
 - `submit` — push all branches and create/update PRs with correct bases (opens an editor; `--auto` skips it but creates new PRs as drafts; `--open` marks them ready).
 - `sync` — fetch, cascade-rebase, push, and prune merged layers; offers resolutions when local and remote stacks diverge.
 - `rebase` — cascade-rebase after editing a lower layer; pauses on conflicts (`--continue` / `--abort`).

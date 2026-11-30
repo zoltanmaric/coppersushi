@@ -1,3 +1,7 @@
+## What changed
+
+<!-- Describe the problem and resulting behavior. -->
+
 ## Architecture delta
 
 <!-- Explain changed component boundaries or data paths and update their owning diagrams. Use the system-design-diagram skill's generator to include before/after README diagrams against this PR's immediate base. Write "None" if architecture is unchanged. -->
@@ -14,3 +18,7 @@ Simplify first where appropriate. For retained complexity, identify the code, ex
 -->
 
 None
+
+## Validation
+
+<!-- Record the checks on the reviewed revision and remaining limits. -->

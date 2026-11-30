@@ -27,6 +27,7 @@ jobs:
         run: |
           apm install --frozen
           apm update --yes
+          diff -u .agents/skills/pull-request/references/pull_request_template.md .github/pull_request_template.md
           changes=$(git status --porcelain --untracked-files=all)
           if [[ -n "$changes" ]]; then
             echo "$changes"
@@ -37,6 +38,10 @@ jobs:
           apm compile --target codex,claude --root "$compiled"
           diff -u <(sed '1,/^## Shared instructions from Zaprega$/d' AGENTS.md) \
                   <(sed '1,/^## Files matching `\*\*`$/d' "$compiled/AGENTS.md")
+          ruby -ryaml -e '
+            deps = YAML.load_file("apm.yml").fetch("dependencies").fetch("apm")
+            abort "Adoption previews must switch to zoltanmaric/zaprega#main before merge." unless deps.include?("zoltanmaric/zaprega#main")
+          '
 
   checks:
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
