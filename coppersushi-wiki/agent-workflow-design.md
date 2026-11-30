@@ -35,3 +35,5 @@ For the shared design and review method, see [Zaprega’s handoff guidance](http
 - **Wiki symbiosis:** spec = working memory (dies at task end), wiki = durable
   decision layer (Zaprega supplies the wiki skill and Copper Sushi owns its local wiki policy; its `log.md` serves as
   the append-only decision log — no separate ADR system). Spec completion ends with filing lasting facts in the owning README or wiki, then deleting the completed spec.
+
+The [original design record](https://github.com/zoltanmaric/coppersushi/blob/9c0f90fbf0176965a8589242a4e083dcc1ccac31/coppersushi-wiki/agent-workflow-design.md#sources) lists the sources that informed these choices.
