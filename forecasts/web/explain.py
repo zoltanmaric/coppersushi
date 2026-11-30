@@ -12,6 +12,7 @@ import pyarrow.parquet as pq
 
 from forecasts.config import MODEL_METHOD, QUANTILES
 from forecasts.evaluation.scoring import metrics
+from forecasts.execution import data_root
 from forecasts.execution.review import read_review
 from forecasts.inputs.input_types import Report, Row
 from forecasts.provenance import ROOT, digest
@@ -155,7 +156,7 @@ def export(run: Path, output: Path, *, operations: Report | None = None) -> Path
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', type=Path, required=True)
+    parser.add_argument('--run', type=Path, help='Saved run directory. Defaults to the registered benchmark.')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--aws-from', type=date.fromisoformat, help='First AWS delivery date to include')
     parser.add_argument('--prior-release', nargs=2, metavar=('LAST_DELIVERY_DATE', 'PIN_FILE'),
@@ -168,7 +169,11 @@ def main() -> None:
         operations = collect(args.aws_from, releases)
     elif args.prior_release:
         parser.error('--prior-release requires --aws-from')
-    print(export(args.run, args.output, operations=operations).resolve())
+    run = args.run
+    if run is None:
+        receipt = json.loads((ROOT / 'forecasts/reports/evaluation.json').read_text())
+        run = data_root() / 'runs' / receipt['run_id']
+    print(export(run, args.output, operations=operations).resolve())
 
 
 def _sources() -> dict[str, dict[str, str]]:
