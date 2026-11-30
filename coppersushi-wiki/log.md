@@ -774,3 +774,7 @@ Traced the transient alert to [map layer removal](copper-sushi-app.md) during a 
 ## [2026-11-30] query | Shared agent instructions
 
 Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.md#project-instructions).
+
+## [2026-11-30] query | November prices-only benchmark
+
+The [monthly expanding benchmark](price-forecasting/evaluation.md#result) now includes October and November. The [forecast overview](price-forecasting.md) identifies the live fit separately.

@@ -1,79 +1,451 @@
 {
-  "run_id": "df111a196c10416aa61d2a15",
+  "run_id": "e6f1a8d775ac4e9b8292b214",
   "model_method": "prices",
-  "mlflow_run_id": "4d647013a5414b35ad4fdc8db0175a33",
-  "metaflow_run_id": "ForecastEvaluation/1795459129025503",
-  "code_revision": "e829a3f8ea3afcd967a182cd859af0132b97fa45",
+  "mlflow_run_id": "942ce6f6f7db4ea990e7ccfd1addd2d6",
+  "metaflow_run_id": "ForecastEvaluation/1796047043801041",
+  "code_revision": "940b49bbd08fb751dae50140d1a6b7635d6d6a2b",
   "proposal": {
-    "git_revision": "e829a3f8ea3afcd967a182cd859af0132b97fa45",
-    "sha256": "e3d29401c0db73e56d3cdd6b71c0a07726661cd4581d5b603ef12ba6b71c3fc9",
-    "wiki_path": "wiki/price-forecasting/research/prices-only-baseline.md"
+    "git_revision": "940b49bbd08fb751dae50140d1a6b7635d6d6a2b",
+    "sha256": "ea3f9e5b927086e674e93d2ec883903daeb9d4f0426210530f31d95158b57a96",
+    "wiki_path": "coppersushi-wiki/price-forecasting/research/november-price-benchmark.md"
   },
-  "snapshot_id": "8bf5b5de2dc94d9d5db62fe9178dee50ac7e08005c2c6790e351e95081910a6d",
+  "snapshot_id": "524d13b534bfb20a678410f9692b1ed65a0217a5528d2f97fbde05442416126c",
   "evidence_status": "accepted_baseline",
-  "interpretation": "Retrospective development evidence. CatBoost lost to the seasonal reference on registered WIS. Live delivery unverified.",
-  "report_sha256": "bff3299a3b0b1f00ecca67ea544e2b4672dce322cc2ff781ab75f1734e904789",
-  "scored_quarters": 26204,
+  "interpretation": "Retrospective January\u2013November benchmark. CatBoost improved median absolute error and lost to the seasonal reference on weighted interval score.",
+  "report_sha256": "10305c0820cbc923b92b36a8ee06914597382cfbc70a003828eadbd3f78330ac",
+  "scored_quarters": 32064,
   "fallback_rows": {},
   "metrics": {
     "prices": {
-      "rows": 26204,
-      "days": 273,
-      "wis": 21.06167409243769,
-      "median_mae": 28.82860651962234,
-      "median_rmse": 44.61980148576269,
-      "coverage_50": 0.233475805220577,
-      "coverage_95": 0.6010914364219203,
-      "width_50": 20.018458292386438,
-      "width_95": 71.0860584633687,
-      "daily_coverage_50": 0.23344514784732173,
-      "daily_coverage_95": 0.6010262382544991
+      "rows": 32064,
+      "days": 334,
+      "wis": 23.317060361983142,
+      "median_mae": 31.809899412044974,
+      "median_rmse": 47.45619091776314,
+      "coverage_50": 0.21959206586826346,
+      "coverage_95": 0.5755988023952096,
+      "width_50": 21.255689522596906,
+      "width_95": 73.69635757613746,
+      "daily_coverage_50": 0.2195774212444676,
+      "daily_coverage_95": 0.575590558014406
     },
     "reference": {
-      "rows": 26204,
-      "days": 273,
-      "wis": 19.426162005800645,
-      "median_mae": 30.20082563730728,
-      "median_rmse": 47.04615385879767,
-      "coverage_50": 0.4606548618531522,
-      "coverage_95": 0.9221111280720501,
-      "width_50": 33.26708823080446,
-      "width_95": 156.62770722027165,
-      "daily_coverage_50": 0.460631005467962,
-      "daily_coverage_95": 0.9220798826777088
+      "rows": 32064,
+      "days": 334,
+      "wis": 21.66324050960579,
+      "median_mae": 33.94022954091817,
+      "median_rmse": 50.92877199019098,
+      "coverage_50": 0.4263972055888224,
+      "coverage_95": 0.905938123752495,
+      "width_50": 34.053901727794425,
+      "width_95": 161.31052551147698,
+      "daily_coverage_50": 0.4264351731319968,
+      "daily_coverage_95": 0.9059465308513409
     }
   },
   "comparison": {
     "prices": {
-      "wis_difference": 1.6355120866370492,
+      "wis_difference": 1.6538198523773533,
       "ci_95": [
-        0.25293193127310626,
-        3.25980719655282
+        0.10117537363131891,
+        3.1732051051786927
       ]
     }
   },
-  "reproduction_attempt": "f6fc4678708d4d56b74efca6",
-  "daily_parity": {
-    "2026-01-01": {
-      "quarters": 96,
-      "max_absolute_differences": {
-        "prices": 0.0,
-        "reference": 0.0
+  "monthly": {
+    "2026-01": {
+      "delivery_rows": 2976,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 16.884170004423616,
+          "median_mae": 23.017193131110997,
+          "median_rmse": 32.43103122883505,
+          "coverage_50": 0.17473118279569894,
+          "coverage_95": 0.511760752688172,
+          "width_50": 14.441343817136302,
+          "width_95": 44.12339188156137,
+          "daily_coverage_50": 0.17473118279569888,
+          "daily_coverage_95": 0.5117607526881721
+        },
+        "reference": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 14.853215873655914,
+          "median_mae": 22.324346438172043,
+          "median_rmse": 36.64537405148595,
+          "coverage_50": 0.6071908602150538,
+          "coverage_95": 0.9408602150537635,
+          "width_50": 33.96750000000002,
+          "width_95": 142.90149999999994,
+          "daily_coverage_50": 0.6071908602150538,
+          "daily_coverage_95": 0.9408602150537634
+        }
       }
     },
-    "2026-03-29": {
-      "quarters": 92,
-      "max_absolute_differences": {
-        "prices": 0.0,
-        "reference": 0.0
+    "2026-02": {
+      "delivery_rows": 2688,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2688,
+          "days": 28,
+          "wis": 13.064404157894263,
+          "median_mae": 19.596643126325535,
+          "median_rmse": 25.59852278647381,
+          "coverage_50": 0.16592261904761904,
+          "coverage_95": 0.5587797619047619,
+          "width_50": 15.097314587240689,
+          "width_95": 47.93521175801233,
+          "daily_coverage_50": 0.16592261904761904,
+          "daily_coverage_95": 0.558779761904762
+        },
+        "reference": {
+          "rows": 2688,
+          "days": 28,
+          "wis": 10.399498017113094,
+          "median_mae": 16.476229538690475,
+          "median_rmse": 22.738392991770862,
+          "coverage_50": 0.5930059523809523,
+          "coverage_95": 0.9955357142857143,
+          "width_50": 30.724999999999994,
+          "width_95": 145.91337499999972,
+          "daily_coverage_50": 0.5930059523809523,
+          "daily_coverage_95": 0.9955357142857143
+        }
       }
     },
-    "2026-09-30": {
-      "quarters": 96,
-      "max_absolute_differences": {
-        "prices": 0.0,
-        "reference": 0.0
+    "2026-03": {
+      "delivery_rows": 2972,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2972,
+          "days": 31,
+          "wis": 27.08655191630084,
+          "median_mae": 33.670073777028456,
+          "median_rmse": 42.899491905495694,
+          "coverage_50": 0.16117092866756394,
+          "coverage_95": 0.37886944818304175,
+          "width_50": 15.87669293914392,
+          "width_95": 39.0306969202034,
+          "daily_coverage_50": 0.16099812996727442,
+          "daily_coverage_95": 0.37859396914446003
+        },
+        "reference": {
+          "rows": 2972,
+          "days": 31,
+          "wis": 23.327027725437414,
+          "median_mae": 37.53527422611036,
+          "median_rmse": 48.27024312424325,
+          "coverage_50": 0.24629878869448182,
+          "coverage_95": 0.8398384925975774,
+          "width_50": 29.185000000000002,
+          "width_95": 135.61999999999998,
+          "daily_coverage_50": 0.2463768115942029,
+          "daily_coverage_95": 0.8396739130434782
+        }
       }
+    },
+    "2026-04": {
+      "delivery_rows": 2880,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 31.673659678671058,
+          "median_mae": 38.83263389263527,
+          "median_rmse": 57.99783499450965,
+          "coverage_50": 0.20034722222222223,
+          "coverage_95": 0.446875,
+          "width_50": 17.716004651397917,
+          "width_95": 57.471266209667796,
+          "daily_coverage_50": 0.2003472222222222,
+          "daily_coverage_95": 0.4468750000000001
+        },
+        "reference": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 23.231463090277778,
+          "median_mae": 36.18071875,
+          "median_rmse": 52.85015802595159,
+          "coverage_50": 0.40381944444444445,
+          "coverage_95": 0.8708333333333333,
+          "width_50": 33.27125000000001,
+          "width_95": 154.0127499999999,
+          "daily_coverage_50": 0.40381944444444445,
+          "daily_coverage_95": 0.8708333333333332
+        }
+      }
+    },
+    "2026-05": {
+      "delivery_rows": 2976,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 17.7116408104426,
+          "median_mae": 25.68507888072585,
+          "median_rmse": 42.454291606144224,
+          "coverage_50": 0.2698252688172043,
+          "coverage_95": 0.6854838709677419,
+          "width_50": 21.308827676443002,
+          "width_95": 70.83080125865591,
+          "daily_coverage_50": 0.2698252688172043,
+          "daily_coverage_95": 0.6854838709677419
+        },
+        "reference": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 18.42407296370968,
+          "median_mae": 27.203143481182792,
+          "median_rmse": 50.70113104016201,
+          "coverage_50": 0.5631720430107527,
+          "coverage_95": 0.9610215053763441,
+          "width_50": 34.89375000000002,
+          "width_95": 166.44962500000008,
+          "daily_coverage_50": 0.5631720430107526,
+          "daily_coverage_95": 0.961021505376344
+        }
+      }
+    },
+    "2026-06": {
+      "delivery_rows": 2880,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 22.199810132275786,
+          "median_mae": 31.327535220407835,
+          "median_rmse": 59.75468857037531,
+          "coverage_50": 0.26875,
+          "coverage_95": 0.7197916666666667,
+          "width_50": 23.364291905341826,
+          "width_95": 79.2205540348806,
+          "daily_coverage_50": 0.26874999999999993,
+          "daily_coverage_95": 0.7197916666666667
+        },
+        "reference": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 21.51123581597222,
+          "median_mae": 32.63699131944445,
+          "median_rmse": 54.52616806684493,
+          "coverage_50": 0.4427083333333333,
+          "coverage_95": 0.9267361111111111,
+          "width_50": 33.83125,
+          "width_95": 164.79749999999993,
+          "daily_coverage_50": 0.44270833333333326,
+          "daily_coverage_95": 0.9267361111111112
+        }
+      }
+    },
+    "2026-07": {
+      "delivery_rows": 2976,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 14.80465981194868,
+          "median_mae": 22.508222760064097,
+          "median_rmse": 31.19797475468662,
+          "coverage_50": 0.3474462365591398,
+          "coverage_95": 0.7906586021505376,
+          "width_50": 25.045639820884073,
+          "width_95": 102.85564264137548,
+          "daily_coverage_50": 0.34744623655913975,
+          "daily_coverage_95": 0.7906586021505377
+        },
+        "reference": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 17.192045409946235,
+          "median_mae": 27.221328965053765,
+          "median_rmse": 42.24920139946801,
+          "coverage_50": 0.478494623655914,
+          "coverage_95": 0.9633736559139785,
+          "width_50": 34.46625,
+          "width_95": 168.92524999999992,
+          "daily_coverage_50": 0.47849462365591405,
+          "daily_coverage_95": 0.9633736559139786
+        }
+      }
+    },
+    "2026-08": {
+      "delivery_rows": 2976,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 15.188369710589624,
+          "median_mae": 23.03769877118107,
+          "median_rmse": 31.73181844839854,
+          "coverage_50": 0.28293010752688175,
+          "coverage_95": 0.7520161290322581,
+          "width_50": 22.69633262845811,
+          "width_95": 100.12902557087307,
+          "daily_coverage_50": 0.28293010752688175,
+          "daily_coverage_95": 0.7520161290322581
+        },
+        "reference": {
+          "rows": 2976,
+          "days": 31,
+          "wis": 15.167029842069894,
+          "median_mae": 23.985194892473118,
+          "median_rmse": 35.08815038795647,
+          "coverage_50": 0.5534274193548387,
+          "coverage_95": 0.9640456989247311,
+          "width_50": 34.68250000000002,
+          "width_95": 166.08912499999994,
+          "daily_coverage_50": 0.553427419354839,
+          "daily_coverage_95": 0.9640456989247311
+        }
+      }
+    },
+    "2026-09": {
+      "delivery_rows": 2880,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 30.871449773239107,
+          "median_mae": 41.71446466024861,
+          "median_rmse": 60.61382189959872,
+          "coverage_50": 0.2232638888888889,
+          "coverage_95": 0.5586805555555555,
+          "width_50": 24.309963059205074,
+          "width_95": 96.53871591406056,
+          "daily_coverage_50": 0.2232638888888889,
+          "daily_coverage_95": 0.5586805555555555
+        },
+        "reference": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 30.40575685763889,
+          "median_mae": 47.76391145833333,
+          "median_rmse": 65.76032197647494,
+          "coverage_50": 0.26145833333333335,
+          "coverage_95": 0.8395833333333333,
+          "width_50": 34.1775,
+          "width_95": 164.30187500000002,
+          "daily_coverage_50": 0.26145833333333335,
+          "daily_coverage_95": 0.8395833333333335
+        }
+      }
+    },
+    "2026-10": {
+      "delivery_rows": 2980,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2980,
+          "days": 31,
+          "wis": 32.34391593498428,
+          "median_mae": 46.271504070839896,
+          "median_rmse": 59.1429595991614,
+          "coverage_50": 0.17684563758389263,
+          "coverage_95": 0.552013422818792,
+          "width_50": 30.51915647597162,
+          "width_95": 104.34638715842837,
+          "daily_coverage_50": 0.17688172043010755,
+          "daily_coverage_95": 0.5524327956989246
+        },
+        "reference": {
+          "rows": 2980,
+          "days": 31,
+          "wis": 31.98407214765101,
+          "median_mae": 51.320860738255035,
+          "median_rmse": 64.87576061088305,
+          "coverage_50": 0.2446308724832215,
+          "coverage_95": 0.8204697986577181,
+          "width_50": 36.37125000000001,
+          "width_95": 175.80250000000004,
+          "daily_coverage_50": 0.2449596774193549,
+          "daily_coverage_95": 0.8206989247311828
+        }
+      }
+    },
+    "2026-11": {
+      "delivery_rows": 2880,
+      "missing_truth": 0,
+      "forecast_coverage": 1.0,
+      "metrics": {
+        "prices": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 34.497654875742036,
+          "median_mae": 43.97178033907063,
+          "median_rmse": 57.786308656023394,
+          "coverage_50": 0.1375,
+          "coverage_95": 0.3680555555555556,
+          "width_50": 22.927660229325568,
+          "width_95": 65.7321873663338,
+          "daily_coverage_50": 0.1375,
+          "daily_coverage_95": 0.3680555555555556
+        },
+        "reference": {
+          "rows": 2880,
+          "days": 30,
+          "wis": 31.338353993055556,
+          "median_mae": 49.97948611111111,
+          "median_rmse": 66.20905684325156,
+          "coverage_50": 0.30277777777777776,
+          "coverage_95": 0.8472222222222222,
+          "width_50": 38.81500000000001,
+          "width_95": 188.9225,
+          "daily_coverage_50": 0.30277777777777776,
+          "daily_coverage_95": 0.8472222222222222
+        }
+      }
+    }
+  },
+  "price_exception": {
+    "delivery_date": "2026-11-21",
+    "quarters": 96,
+    "sources": {
+      "energycharts": {
+        "retrieved_at_utc": "2026-11-23T13:24:41.663092+00:00",
+        "sha256": "499539a69c2f346813a04dbba3e51ab34f739f0143235321fc33d7aab1cb5c61",
+        "url": "https://api.energy-charts.info/v2/price?bzn=DE-LU&start=2026-11-19&end=2026-11-22"
+      },
+      "nordpool-ger-21": {
+        "retrieved_at_utc": "2026-11-23T13:26:00.513940+00:00",
+        "sha256": "78d2d08bdbc5e1473af5cc824117b0ba93062e30845d57d4749dfdb1c47a2ff0",
+        "url": "https://dataportal-api.nordpoolgroup.com/api/DayAheadPrices?date=2026-11-21&market=DayAhead&deliveryArea=GER&currency=EUR"
+      }
+    }
+  },
+  "prior_benchmark_overlap": {
+    "run_id": "df111a196c10416aa61d2a15",
+    "quarters": 26204,
+    "all_prediction_fields_and_targets_identical": true
+  },
+  "reproduction_attempt": "fe01b2daae9f43f2a0dc4cb9",
+  "verification": {
+    "run_id": "e6f1a8d775ac4e9b8292b214",
+    "predictions_match": true,
+    "scores_match": true,
+    "tolerance": {
+      "absolute": 1e-06,
+      "relative": 1e-09
     }
   }
 }
