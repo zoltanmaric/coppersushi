@@ -10,6 +10,26 @@ def git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+def template_prompts(template: str) -> list[str]:
+    """Keep section instructions as well as separately actionable bullet questions."""
+    prompts = []
+    for section in re.split(r"(?m)(?=^## )", template):
+        lines = [line.strip() for line in section.replace("<!--", "").replace("-->", "").splitlines()
+                 if line.strip() and line.strip() != "None"]
+        if not lines:
+            continue
+        title = lines.pop(0)[3:].strip() if lines[0].startswith("## ") else ""
+        instructions = []
+        for line in lines:
+            if line.startswith("- ") and line.endswith("?"):
+                prompts.append(line[2:])
+            else:
+                instructions.append(line)
+        if title or instructions:
+            prompts.append(" — ".join(part for part in (title, " ".join(instructions)) if part))
+    return prompts
+
+
 def questions(head: str) -> dict[str, str]:
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
     text = skill.read_text()
@@ -23,8 +43,12 @@ def questions(head: str) -> dict[str, str]:
         for row in rows:
             if row.strip():
                 result[f"{prefix}-{len(result) + 1}"] = " ".join(row.strip().split())
-    template = git("show", f"{head}:.github/pull_request_template.md")
-    for number, prompt in enumerate(re.findall(r"(?m)^- (.+\?)$", template), start=1):
+    template_path = ".github/pull_request_template.md"
+    if template_path in git("ls-tree", "-r", "--name-only", head, template_path).splitlines():
+        template = git("show", f"{head}:{template_path}")
+    else:
+        template = (skill.parent / "references" / "pull_request_template.md").read_text()
+    for number, prompt in enumerate(template_prompts(template), start=1):
         result[f"template-{number}"] = prompt
     return result
 

@@ -10,9 +10,9 @@
 
 - **commit-cadence** — Commit deliberately, not per turn. Don't commit after every instruction — the user often adjusts what they just asked for, and those adjustments belong in the same commit as the original change, not in a follow-up. Let work accumulate across a few turns, then group it into atomic, cohesive commits when a piece of work has settled.
 
-- **pull-requests-via-skill** — Use the `pull-request` skill when preparing or reviewing a PR, branch or stack, including read-only local reviews. In delegated review briefs, point the reviewer to its “Review findings” section. Its stack mechanics are `gh stack`; a hand-made chain of `gh pr create --base` is not a stack.
+- **delegated-pr-reviews** — In delegated review briefs, point the reviewer to the pull-request skill’s “Review findings” section.
 
-- **early-stack-prs** — Push and open each PR in a stack as soon as it has a coherent commit. Keep an unfinished layer draft; mark it ready only when that layer is complete and verified.
+- **early-stack-prs** — Push and open each PR in a stack as soon as it has a coherent commit. Keep unfinished layers in draft.
 
 - **voice-mode** — The user dictates via voice mode. Messages are often transcribed speech and may contain garbled words, homophones, or mis-transcriptions (e.g. a wrong-but-similar-sounding word). Read for intent rather than literally; when a word seems out of place, infer the likely intended word from context, and ask only if the meaning is genuinely ambiguous.
 
@@ -81,6 +81,11 @@ task's specified base. Leave the occupied checkout and its changes in place.
 If a separate checkout cannot be created, report the blocked write. When
 you create one, tell the user its path and branch and link the changed file
 in that checkout.
+
+Use the pull-request skill when preparing, reviewing, publishing, or restacking a
+PR. An agent may mark completed work ready after the checks available in draft
+pass. Respect explicit user direction and branch protections. Obtain a separate
+instruction to merge, including which layers of a stack to merge.
 
 When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
 

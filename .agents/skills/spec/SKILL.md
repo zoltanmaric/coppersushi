@@ -7,7 +7,7 @@ description: Design and carry large changes through implementation and independe
 
 Maintain one authoritative HTML explainer in top-level `specs/` for the task’s
 remaining intent. Commit it for review. Do not create Markdown specs, parallel
-copies, or specs in the wiki. Use the repository’s [html-explainer skill](../html-explainer/SKILL.md) for visual
+copies, or specs in the wiki. Use the repository’s html-explainer skill (`.agents/skills/html-explainer/SKILL.md`) for visual
 teaching, project styling and rendered verification.
 
 Lead with a short overview; put necessary implementation contracts in linked or
@@ -36,8 +36,8 @@ The lead owns the outcome through handoff. Before declaring it ready, verify
 what the next person will actually receive and can do with it. When the work
 changes, establish which earlier evidence still supports that claim.
 
-For the final implementation handoff, run a fresh [goldfish](../goldfish/SKILL.md)
-on the resulting PR or cumulative stack tip using the [PR review and coverage criteria](../pull-request/SKILL.md#merge-readiness-for-large-changes). Give the reviewer the original brief and a plausible follow-up
+For the final implementation handoff, run a fresh goldfish (`.agents/skills/goldfish/SKILL.md`)
+on the resulting PR or cumulative stack tip using the PR review and coverage criteria (`.agents/skills/pull-request/SKILL.md`, merge readiness for large changes). Give the reviewer the original brief and a plausible follow-up
 change. Have them explain the system from the README, diagram and tree, predict
 where the change belongs, then check their account against the implementation.
 For changed architecture claims, have them compare the before/after diagrams

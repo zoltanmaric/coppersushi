@@ -2,6 +2,8 @@
 
 For the shared design and review method, see [Zaprega’s handoff guidance](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/design-and-review-handoffs.md). For the local trials, see [Copper Sushi harness evidence](agent-harness-engineering.md).
 
+Zaprega maintains the deployed pull-request skill and its supporting skills. Copper Sushi maintains its [PR template](../.github/pull_request_template.md) and its repository-specific [workflow instructions](../AGENTS.md).
+
 ## Key decisions
 
 - **Separate entry points, with a required implementation handoff for large changes.**

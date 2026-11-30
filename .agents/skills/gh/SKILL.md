@@ -3,4 +3,4 @@ name: gh
 description: Diagnose GitHub CLI hiccups caused by Codex sandbox constraints; not a general GitHub workflow.
 ---
 
-Use this skill only for GitHub hiccups. This is the second time Codex has hiccupped on `gh auth status`: an apparent invalid login is really a sandbox constraint. Retry the command with escalated sandbox permissions before diagnosing an authentication problem.
+Check `gh auth status` and a read-only request to the intended repository or PR. If an access failure could be due to sandbox networking, retry through the permitted network-access path. Report the remaining failure before asking the user to change credentials.
