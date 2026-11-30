@@ -30,7 +30,7 @@
 
 - **ablation** — Keep agent rules and skills minimal — ablate, don't accumulate. Every line here and in `.agents/skills/` is read on every run and must earn its place through an observed, repeated stumble — never a predicted one — recorded in `coppersushi-wiki/rule-provenance.md`. The user may override the repetition bar after the agent names the missing evidence and gets the user's explicit confirmation. As models improve, old corrective lines go stale: re-ablate occasionally by deleting lines and seeing what actually breaks. If nothing ever needs adding back, the deleting wasn't aggressive enough.
 
-- **fix-the-generator** — Fix the generator, not the instance. Before patching a flagged problem, ask what produced it; prefer the fix that ends the class — restructure the code, restate the rule's principle — over the one that closes the single case. A second occurrence of anything is conclusive: the local level was the wrong level. When the user asks to change how agents work, directly or through a recurring complaint, consult the [harness engineering principles](coppersushi-wiki/agent-harness-engineering.md#principles) and identify the outcome they want. For a reported failure, inspect an available case before proposing a fix. If evidence is missing, say what would distinguish the possible causes.
+- **fix-the-generator** — Fix the generator, not the instance. Before patching a flagged problem, ask what produced it; prefer the fix that ends the class — restructure the code, restate the rule's principle — over the one that closes the single case. A second occurrence of anything is conclusive: the local level was the wrong level. When the user asks to change how agents work, directly or through a recurring complaint, consult the [harness engineering principles](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md#from-a-failure-to-a-change) and identify the outcome they want. For a reported failure, inspect an available case before proposing a fix. If evidence is missing, say what would distinguish the possible causes.
 
 - **absolute-paths** — Never `cd` inside a command chain: the working directory persists across `&&` and `;`, so every later step silently runs elsewhere. Use absolute paths, `git -C`, and put any `cd` inside the subshell that needs it.
 
@@ -84,9 +84,9 @@ in that checkout.
 
 When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
 
-At the start of each conversation, read the index of the wiki that owns the
-task and the pages relevant to it before investigating or proposing work.
-Use repository and component instructions to locate that wiki.
+At the start of each conversation, use the llm-wiki skill to recall relevant project
+and shared knowledge before investigating or proposing work. Follow the
+repository and component instructions to locate the wiki that owns the task.
 
 Answer questions about project findings from the owning wiki. When a source
 reports a project result missing there, use the llm-wiki skill before replying:

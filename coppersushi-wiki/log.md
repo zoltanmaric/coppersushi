@@ -725,7 +725,7 @@ Distinguished reproducing a saved forecast from [reconstructing at its deadline]
 
 ## [2026-11-27] ingest | Agent harness engineering
 
-Linked five primary-source digests through [Agent harness engineering](agent-harness-engineering.md), covering tool design, multi-session work and evaluation.
+Linked five primary-source digests through [Agent harness engineering](https://github.com/zoltanmaric/coppersushi/blob/9c0f90fbf0176965a8589242a4e083dcc1ccac31/coppersushi-wiki/agent-harness-engineering.md), covering tool design, multi-session work and evaluation.
 
 ## [2026-11-27] decision | Consulting harness principles
 
@@ -737,7 +737,7 @@ Recorded [historical fallback and cutoff rules](price-forecasting/forecast-infra
 
 ## [2026-11-28] ingest | Production feedback for coding agents
 
-Added three November engineering reports to [agent harness engineering](agent-harness-engineering.md#production-feedback).
+Added three November engineering reports to [agent harness engineering](https://github.com/zoltanmaric/coppersushi/blob/9c0f90fbf0176965a8589242a4e083dcc1ccac31/coppersushi-wiki/agent-harness-engineering.md#production-feedback).
 
 ## [2026-11-28] query | Review delegation
 
@@ -778,3 +778,7 @@ Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.m
 ## [2026-11-30] decision | Wiki skill ownership
 
 Recorded [which wiki instructions come from Zaprega and which Copper Sushi maintains](agent-harness-engineering.md#project-instructions).
+
+## [2026-11-30] decision | Shared harness knowledge
+
+Use [Zaprega’s harness engineering](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md) for the shared method. The [local evidence](agent-harness-engineering.md) preserves the browser incident, delegation trials and forecast handoff results.

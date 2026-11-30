@@ -13,7 +13,7 @@
 - [copper-plate-problem.md](copper-plate-problem.md) — the EU market-design argument motivating this project (copper plate, redispatch, co-optimisation, locational pricing)
 - [flow-based-market-coupling.md](flow-based-market-coupling.md) — how cross-zonal capacity reaches the day-ahead market: NTC pipes versus Core's flow-based CNEC constraints, PTDF, RAM, shadow prices, price attribution, and what a nodal OPF does and does not reproduce
 - [core-day-ahead-capacity-calculation.md](core-day-ahead-capacity-calculation.md) — how the August 2024 Core process turned grid models into auction constraints: actor map, vocabulary, one binding row carried through to its shadow price and zonal spread, the eleven-step chain and decision rights
-- [agent-workflow-design.md](agent-workflow-design.md) — rationale and sources behind the `design-first` and `ablation` rules and the grill/spec/goldfish skills
+- [agent-workflow-design.md](agent-workflow-design.md) — Copper Sushi decisions behind the `design-first` and `ablation` rules and the grill/spec/goldfish skills
 - [rule-provenance.md](rule-provenance.md) — the observed stumble behind each `AGENTS.md` rule and skill line; the `ablation` rule's lookup table
 - [nodal-disaggregation.md](nodal-disaggregation.md) — survey: splitting measured national load and generation into per-node injections; what superseded PyPSA-Eur's approach
 - [upstream-contributions.md](upstream-contributions.md) — how we contribute upstream (fork rehearsal, PyPSA-Eur's rules) and the ledger of dependency bugs we need fixed
@@ -21,7 +21,7 @@
 
 ## Agent engineering
 
-**Start here:** [Agent harness engineering](agent-harness-engineering.md) for tool design, session handoffs and evaluation.
+**Start here:** [Shared harness engineering](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md) for tool design and evaluation, and [Copper Sushi harness evidence](agent-harness-engineering.md) for local trials and their limits.
 
 ## Price forecasting
 
@@ -50,11 +50,6 @@
 - [codebase-v1.md](codebase-v1.md) — v1 architecture, known weaknesses (v2 targets), lineage 2022→2026
 
 ## Literature (one digest per authoritative document, link only)
-- [OpenAI, Harness engineering](literature/openai-harness-engineering.md) — repository knowledge, executable constraints and agent-visible feedback
-- [Anthropic, Effective harnesses for long-running agents](literature/effective-harnesses-for-long-running-agents.md) — resuming and verifying work across sessions
-- [Anthropic, Demystifying evals for AI agents](literature/demystifying-evals-for-ai-agents.md) — tasks, graders and regression suites
-- [SWE-agent](literature/swe-agent.md) — measured effects of tool-interface choices on issue resolution
-- [τ-bench](literature/tau-bench.md) — final-state grading and repeated-trial reliability
 - [literature/pse-stepien-commercial-balancing-podcast.md](literature/pse-stepien-commercial-balancing-podcast.md) — full March interview transcript: organisational adaptation, cost pass-through, predictable alpha incentive and upward PICASSO scarcity claim
 - [literature/pse-commercial-balancing-july-2026.md](literature/pse-commercial-balancing-july-2026.md) — full-report review: portfolio imbalances, surplus versus shortage, assumed financial savings and limits for export-cap justification
 - [literature/acer-electricity-market-integration-monitoring-report.md](literature/acer-electricity-market-integration-monitoring-report.md) — 2026 monitoring: binding-cap frequency, regulatory scrutiny and an apparent outdated pre-auction procurement premise
