@@ -1,0 +1,14 @@
+main { max-width: 1080px; padding-bottom: 4rem; }
+section { padding: 1.6rem 0; border-bottom: 1px solid var(--line); }
+section h2 { margin-top: 0; }
+figure { margin: 0; }
+.flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.flow div { border-top: 3px solid var(--accent); background: var(--soft); padding: 1.1rem; }
+.flow div:last-child { border-color: var(--teal); }
+.flow h3 { margin: 0; }
+.flow p { margin-bottom: 0; }
+figcaption { margin-top: 1rem; }
+li { margin: 0.75rem 0; }
+details { padding: 0.65rem 0; }
+summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 720px) { .flow { grid-template-columns: 1fr; } main { padding-inline: 1.2rem; } }
