@@ -8,10 +8,10 @@ A direct Metaflow resume at scoring reuses saved predictions and the original ML
 
 ## Run and reproduce
 
-Run from a clean checkout at the repository root with a committed research proposal. Set `BASELINE_SNAPSHOT` using the [benchmark snapshot location](../README.md#local-model-evaluation).
+Run from a clean checkout at the repository root with a committed research proposal.
 
 ```sh
-pixi run --locked python -m forecasts.run run --snapshot "$BASELINE_SNAPSHOT" --proposal coppersushi-wiki/price-forecasting/research/november-price-benchmark.md
+pixi run --locked python -m forecasts.run run --snapshot "$BASELINE_SNAPSHOT" --proposal coppersushi-wiki/price-forecasting/research/prices-only-baseline.md
 pixi run --locked python -m forecasts.run reproduce RUN_ID --snapshot "$BASELINE_SNAPSHOT"
 ```
 

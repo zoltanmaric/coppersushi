@@ -1,13 +1,13 @@
 {
   "prices": {
-    "title": "Load auction prices",
-    "input": "Weekly quarter-hour JSON series from Bundesnetzagentur | SMARD.de, for the Germany–Luxembourg bidding zone. The November benchmark fills the 96 missing November 21 prices with final Nord Pool results corroborated by Energy-Charts. Values are in €/MWh.",
+    "title": "Load SMARD auction prices",
+    "input": "Weekly quarter-hour JSON series from Bundesnetzagentur | SMARD.de, for the Germany–Luxembourg bidding zone. Values are in €/MWh.",
     "operation": "Parse delivery timestamps into UTC, check duplicates and retain negative prices. A price below zero is a market outcome, not a missing value.",
     "output": "Earlier eligible prices supply lag features and training labels. Delivery-day outcomes are joined separately for evaluation."
   },
   "snapshot": {
     "title": "Check and save auction prices",
-    "input": "Auction prices and their source timing evidence, including any documented source exception.",
+    "input": "SMARD auction prices and the timing evidence that came with them.",
     "operation": "Validate units, quarter-hour timestamps and coverage. Save a fixed copy so later runs use exactly the same prices.",
     "output": "A frozen price snapshot and its recorded timing evidence.",
     "technical": "The price snapshot uses a typed Parquet table. A manifest identifies the source and records the file checksum so the saved inputs can be verified."
@@ -45,7 +45,7 @@
   },
   "truth": {
     "title": "Join realised prices after prediction",
-    "input": "Realised auction prices from the registered snapshot.",
+    "input": "Realised SMARD auction prices for evaluated delivery quarters.",
     "operation": "Match both forecasts to the actual price for the same delivery time, using UTC to distinguish repeated clock times in autumn. Scoring requires an actual price for every registered delivery quarter.",
     "output": "Matched forecast/outcome rows for evaluation, without feeding outcomes back into historical prediction."
   },

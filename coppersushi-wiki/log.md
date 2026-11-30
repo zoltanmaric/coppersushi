@@ -775,10 +775,6 @@ Traced the transient alert to [map layer removal](copper-sushi-app.md) during a 
 
 Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.md#project-instructions).
 
-## [2026-11-30] query | November prices-only benchmark
+## [2026-11-30] decision | Forecast input eligibility
 
-The [monthly expanding benchmark](price-forecasting/evaluation.md#result) now includes October and November. The [forecast overview](price-forecasting.md) identifies the live fit separately.
-
-## [2026-11-30] query | November 21 archive coverage
-
-The [November benchmark source check](price-forecasting/research/november-price-benchmark.md) distinguishes reconstructed DE–LU prices from those available to the forecast at cutoff.
+Withdrew the November benchmark because it used a later source exception as forecast input. The [backtest evaluation policy](../forecasts/evaluation/README.md#evaluation-policy) describes the November 22 missed issue under the archive cutoff.
