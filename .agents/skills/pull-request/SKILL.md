@@ -30,7 +30,7 @@ Keep commits cohesive: atomic, cohesive commits are pre-cut fault lines, so chop
 - Agents may mark completed work ready for review when checks available in draft pass, subject to repository protections and explicit user direction. Readiness and merge authorization are separate. Push when authorized. Before reporting verification, check which CI jobs ran on the current PR head and their outcomes. Run any relevant omitted check separately and report pending or unavailable checks.
 - Once a PR is ready for review, watch its review threads and checks while other work continues; stop watching when it becomes draft, merges or closes.
 - After a PR merges or closes, clean up its local branch and unused worktree when authorized. Check ownership and recovery first. Preserve uncommitted or local-only work and branches still needed by open PRs; report any cleanup blocked by those conditions. Use the worktree manager's archive operation for managed worktrees.
-- When a goldfish reviews a PR touching `.agents/` or any `AGENTS.md`, the critic reads applicable skill-authoring instructions and their vendor references before the diff.
+- When a goldfish reviews a PR touching canonical APM skills (`.apm/skills/`), standing instructions (`.apm/instructions/`), deployed files under `.agents/`, or any `AGENTS.md`, the critic reads applicable skill-authoring instructions and their vendor references before the diff.
 
 ## Merge readiness for large changes
 
