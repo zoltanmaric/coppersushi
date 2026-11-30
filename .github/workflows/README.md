@@ -1,6 +1,8 @@
 # Continuous integration
 
-[`tests.yml`](tests.yml) runs on non-draft pull requests and manual requests.
+[`tests.yml`](tests.yml) checks Zaprega on every pull request, including drafts. Application checks run on non-draft pull requests and manual requests.
+The Zaprega job verifies the locked files, updates from upstream `main`, and fails on checkout changes or a mismatch between the compiled rules and their section in `AGENTS.md`.
+
 The selection job rejects tracked `CLAUDE.md` files at any depth, ignoring case, then chooses the check groups; the container check starts independently.
 
 | Group | Responsibility | Reason for the boundary |

@@ -13,6 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  zaprega:
+    name: Zaprega main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad
+        with:
+          setup-only: 'true'
+          apm-version: '0.39.2'
+      - name: Check shared skills and instructions against Zaprega main
+        run: |
+          apm install --frozen
+          apm update --yes
+          changes=$(git status --porcelain --untracked-files=all)
+          if [[ -n "$changes" ]]; then
+            echo "$changes"
+            echo "Run apm update --yes and commit the updated files."
+            exit 1
+          fi
+          compiled=$(mktemp -d)
+          apm compile --target codex,claude --root "$compiled"
+          diff -u <(sed '1,/^## Shared instructions from Zaprega$/d' AGENTS.md) \
+                  <(sed '1,/^## Files matching `\*\*`$/d' "$compiled/AGENTS.md")
+
   checks:
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest

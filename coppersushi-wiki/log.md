@@ -775,6 +775,10 @@ Traced the transient alert to [map layer removal](copper-sushi-app.md) during a 
 
 Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.md#project-instructions).
 
+## [2026-11-30] decision | Wiki skill ownership
+
+Recorded [which wiki instructions come from Zaprega and which Copper Sushi maintains](agent-harness-engineering.md#project-instructions).
+
 ## [2026-11-30] decision | Forecast input eligibility
 
 Withdrew the November benchmark because it used a later source exception as forecast input. The [backtest evaluation policy](../forecasts/evaluation/README.md#evaluation-policy) describes the November 22 missed issue under the archive cutoff.
