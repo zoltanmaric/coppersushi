@@ -20,7 +20,7 @@ For a standalone sweep, discover, execute, deliver and review, then improve from
 - Work within the requested scope and budget. If unspecified, choose one bounded
   area for the first pass. Inspect existing work and ownership; do not propose
   reaping another agent's unfinished work.
-- Read relevant prior outcomes in `wiki/rule-provenance.md`. Search cheaply for
+- Read relevant prior outcomes in `coppersushi-wiki/rule-provenance.md`. Search cheaply for
   abandoned code, superseded explainers, completed or obsolete specs and repeated knowledge.
   Investigate the strongest candidates first; age and absent references are clues,
   not sufficient reasons to delete.
@@ -94,7 +94,7 @@ For a standalone sweep, discover, execute, deliver and review, then improve from
   agent toward individual targets. Keep correctness fixes from review distinct from
   evidence that Reaper discovered something independently.
 
-- Record consequential outcomes in `wiki/rule-provenance.md`: the search method,
+- Record consequential outcomes in `coppersushi-wiki/rule-provenance.md`: the search method,
   evidence of useful yield or wasted effort, false positives, and later restorations
   when known. Link the cleanup PR; do not create a second deletion ledger.
 - Use these outcomes to change search order and remove ineffective instructions,

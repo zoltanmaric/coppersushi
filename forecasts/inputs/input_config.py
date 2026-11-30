@@ -13,8 +13,8 @@ class WeatherLocation(NamedTuple):
 
 
 # The baseline adopts the October 7 diagnostic's twelve manually spread points.
-# Coordinate provenance: wiki/price-forecasting/data-sources.md#locations
-# Comparison with three points and its limits: wiki/price-forecasting/data-sources.md#diagnostics
+# Coordinate provenance: coppersushi-wiki/price-forecasting/data-sources.md#locations
+# Comparison with three points and its limits: coppersushi-wiki/price-forecasting/data-sources.md#diagnostics
 WEATHER_LOCATIONS: tuple[WeatherLocation, ...] = (
     WeatherLocation('Hamburg', 53.55, 9.99),
     WeatherLocation('Essen', 51.45, 7.01),

@@ -35,7 +35,7 @@ def main() -> None:
     p = sub.add_parser("run")
     p.add_argument("--config", type=Path, default=ROOT / "forecasts/run-config.json")
     p.add_argument("--snapshot", type=Path, required=True)
-    p.add_argument("--proposal", type=Path, help="Committed evaluation proposal under wiki/price-forecasting/research")
+    p.add_argument("--proposal", type=Path, help="Committed evaluation proposal under coppersushi-wiki/price-forecasting/research")
     p.add_argument("--exploratory", action="store_true")
     p = sub.add_parser("reproduce")
     p.add_argument("run_id")
@@ -87,10 +87,10 @@ def prepare(config_path: Path, exploratory: bool = False, *,
                 "project_sha256": hashlib.sha256(definitions["pyproject.toml"]).hexdigest(),
                 "lock_sha256": hashlib.sha256(definitions["pixi.lock"]).hexdigest()}
     if proposal is not None:
-        research = ROOT / "wiki/price-forecasting/research"
+        research = ROOT / "coppersushi-wiki/price-forecasting/research"
         proposal = proposal.resolve()
         if proposal.parent != research or proposal.suffix != ".md" or proposal.name == "index.md":
-            raise ValueError("Expected a proposal in wiki/price-forecasting/research")
+            raise ValueError("Expected a proposal in coppersushi-wiki/price-forecasting/research")
         relative = proposal.relative_to(ROOT).as_posix()
         proposal_bytes = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{code}:{relative}"])
         manifest["proposal"] = {"wiki_path": relative, "git_revision": code,

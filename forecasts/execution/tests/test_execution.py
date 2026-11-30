@@ -52,7 +52,7 @@ class ExecutionTests(unittest.TestCase):
         (self.execution / 'flow.py').write_text(FLOW)
         (self.execution / 'marker.txt').write_text('frozen version')
         (sources / 'run-config.json').write_bytes(CONFIG.read_bytes())
-        self.proposal = self.repo / 'wiki/price-forecasting/research/proposal.md'
+        self.proposal = self.repo / 'coppersushi-wiki/price-forecasting/research/proposal.md'
         self.proposal.parent.mkdir(parents=True)
         self.proposal.write_text('Frozen evaluation proposal')
         self.environment = run._environment()
@@ -60,7 +60,7 @@ class ExecutionTests(unittest.TestCase):
             f'def _environment():\n    return {self.environment!r}\n\n{REPLAY}')
         (self.repo / 'pyproject.toml').write_text('[project]\nname = "fixture"\n')
         (self.repo / 'pixi.lock').write_text('frozen runtime dependencies\n')
-        for args in [('init', '-q'), ('add', 'forecasts', 'pyproject.toml', 'pixi.lock', 'wiki'),
+        for args in [('init', '-q'), ('add', 'forecasts', 'pyproject.toml', 'pixi.lock', 'coppersushi-wiki'),
                      ('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Fixture')]:
             subprocess.run(['git', '-C', str(self.repo), *args], check=True)
         for patcher in (patch.object(run, 'ROOT', self.repo),

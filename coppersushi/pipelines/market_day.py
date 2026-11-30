@@ -6,7 +6,7 @@ is only its default.
 Calendar arithmetic runs on the naive local date, never on the aware start: adding
 ``timedelta(days=1)`` to an aware datetime adds exactly 24 hours and steps over a clock change.
 
-Domain: wiki/flow-based-market-coupling.md. Timezones: coppersushi/AGENTS.md.
+Domain: coppersushi-wiki/flow-based-market-coupling.md. Timezones: coppersushi/AGENTS.md.
 """
 
 from dataclasses import dataclass

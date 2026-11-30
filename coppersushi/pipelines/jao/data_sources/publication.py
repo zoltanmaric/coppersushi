@@ -9,7 +9,7 @@ request — a day of raw rows would be half a gigabyte. And the response is a pa
 whose `totalRows` can exceed the rows it carries, which is why every response is checked:
 a silently truncated hour is indistinguishable from a quiet one.
 
-Field meanings: `wiki/literature/jao-core-publication-handbook.md`.
+Field meanings: `coppersushi-wiki/literature/jao-core-publication-handbook.md`.
 """
 
 from datetime import datetime, UTC

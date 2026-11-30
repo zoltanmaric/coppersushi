@@ -1,6 +1,6 @@
 # Day-ahead price forecasts
 
-Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin delivery day. Each issue contains five price quantiles from the fitted model and five from the seasonal reference. Inputs close at 11:00 Berlin on the preceding day. The live edition must be retrievable by 11:15 Berlin. [Scientific contract](../wiki/price-forecasting/germany-luxembourg.md) · [Recorded result](../wiki/price-forecasting/evaluation.md#result)
+Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin delivery day. Each issue contains five price quantiles from the fitted model and five from the seasonal reference. Inputs close at 11:00 Berlin on the preceding day. The live edition must be retrievable by 11:15 Berlin. [Scientific contract](../coppersushi-wiki/price-forecasting/germany-luxembourg.md) · [Recorded result](../coppersushi-wiki/price-forecasting/evaluation.md#result)
 
 ## Follow one forecast
 
@@ -98,7 +98,7 @@ Use the immutable snapshot named in [run-config.json](run-config.json) for the r
 
 ## Forecasts
 
-[Open a saved run in the viewer](web/README.md). Its **How it works** view explains the computation. [Source evidence](evidence/README.md) and [research decisions](../wiki/price-forecasting/research/index.md) document the basis for comparisons.
+[Open a saved run in the viewer](web/README.md). Its **How it works** view explains the computation. [Source evidence](evidence/README.md) and [research decisions](../coppersushi-wiki/price-forecasting/research/index.md) document the basis for comparisons.
 
 ## Development
 

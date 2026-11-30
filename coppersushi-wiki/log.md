@@ -124,8 +124,8 @@ Grill settled: in-place rewrite on main (v1 tagged + GitHub-released), pipeline 
 ## [2026-08-19] ingest | Agent workflow design (grill/spec/goldfish)
 Distilled the design conversation behind AGENTS.md rules 7–8 and the three new skills into agent-workflow-design. Sources (linked, not copied — copyrighted): Rensin's Elephant-Goldfish, Hirschfeld's lifetime layering, Cherny's YC talk (Jul 2026), Musk's five-step algorithm. Includes rejected alternatives per the design's own doctrine.
 
-## [2026-08-19] decision | Specs may live in wiki/specs/
-Large specs may burn down in committed wiki/specs/ (indexed as working memory, never as settled knowledge); gitignored specs/ stays the default. Skill + agent-workflow-design amended.
+## [2026-08-19] decision | Specs may live in coppersushi-wiki/specs/
+Large specs may burn down in committed coppersushi-wiki/specs/ (indexed as working memory, never as settled knowledge); gitignored specs/ stays the default. Skill + agent-workflow-design amended.
 
 ## [2026-08-19] decision | Lightweight architecture-review pilot begins
 Added an implemented-only Mermaid dataflow to the Sushi 2 architecture page, an Architecture delta PR convention, and a finite direct-I/O boundary for source/sink adapters. Planned topology stays prose until it lands; automatic extraction and graph CI await evidence from three real PRs.

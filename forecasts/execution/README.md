@@ -1,6 +1,6 @@
 # Tracked forecast execution
 
-[Forecast overview](../README.md) · [Reproducibility contract](../../wiki/price-forecasting/forecast-infrastructure.md#promise)
+[Forecast overview](../README.md) · [Reproducibility contract](../../coppersushi-wiki/price-forecasting/forecast-infrastructure.md#promise)
 
 [Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) checkpoints the [shared evaluation stages](../evaluation/workflow.py) after feature construction and monthly forecasting. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
 
@@ -11,7 +11,7 @@ A direct Metaflow resume at scoring reuses saved predictions and the original ML
 Run from a clean checkout at the repository root with a committed research proposal.
 
 ```sh
-pixi run --locked python -m forecasts.run run --snapshot "$BASELINE_SNAPSHOT" --proposal wiki/price-forecasting/research/prices-only-baseline.md
+pixi run --locked python -m forecasts.run run --snapshot "$BASELINE_SNAPSHOT" --proposal coppersushi-wiki/price-forecasting/research/prices-only-baseline.md
 pixi run --locked python -m forecasts.run reproduce RUN_ID --snapshot "$BASELINE_SNAPSHOT"
 ```
 

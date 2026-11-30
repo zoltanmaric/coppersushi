@@ -1,6 +1,6 @@
 """Pandera schemas for the tidy tables `cnecs.py` builds out of JAO's Core publication feeds.
 
-Units and meanings are the handbook's (`wiki/literature/jao-core-publication-handbook.md`).
+Units and meanings are the handbook's (`coppersushi-wiki/literature/jao-core-publication-handbook.md`).
 `strict = False` throughout, so raw JAO columns a caller chooses to keep pass through.
 """
 

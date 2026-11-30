@@ -5,7 +5,7 @@ description: Records hypotheses, evidence and decisions when proposing, selectin
 
 # Forecast experiments
 
-Read the [evaluation contract](../../../wiki/price-forecasting/evaluation.md) and [point-in-time contract](../../../wiki/price-forecasting/data-sources.md#point-in-time) before designing a comparison.
+Read the [evaluation contract](../../../coppersushi-wiki/price-forecasting/evaluation.md) and [point-in-time contract](../../../coppersushi-wiki/price-forecasting/data-sources.md#point-in-time) before designing a comparison.
 
 ## Record scope
 
@@ -13,7 +13,7 @@ Keep durable experiment records for what lands on `main` and for scientific lear
 
 ## Propose
 
-Save each candidate as a brief page under `wiki/price-forecasting/research/`. Maintain `index.md` there with linked proposals, their status, relationships and the recommended next choice with its reason. Record in each proposal:
+Save each candidate as a brief page under `coppersushi-wiki/price-forecasting/research/`. Maintain `index.md` there with linked proposals, their status, relationships and the recommended next choice with its reason. Record in each proposal:
 
 - The hypothesis and intended change.
 - Motivating proposal links, MLflow run IDs and prior results inspected; use none for the first baseline.

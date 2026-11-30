@@ -3,7 +3,7 @@
 Price attribution calculates each binding constraint's contribution to an observed
 price difference, in EUR/MWh. These models hold supplementary inputs: flow-based
 scaling and Polish import/export limits, net positions and alternative prices.
-See wiki/flow-based-market-coupling.md#attribution for an example and interpretation.
+See coppersushi-wiki/flow-based-market-coupling.md#attribution for an example and interpretation.
 """
 
 

@@ -26,7 +26,7 @@ real elements with real EICs, real limits and no location metadata at all, and c
 by a missing field would file those as constraints.
 
 Field meanings:
-`wiki/literature/jao-core-publication-handbook.md`.
+`coppersushi-wiki/literature/jao-core-publication-handbook.md`.
 """
 
 import logging
