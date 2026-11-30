@@ -94,7 +94,7 @@ pixi run --locked python -m forecasts.monthly_fit --fit-day 2026-12-01 --config 
 pixi run --locked python -m forecasts.evaluation --snapshot "$BASELINE_SNAPSHOT" --output "$NEW_EVALUATION_DIRECTORY"
 ```
 
-Use the immutable snapshot named in [run-config.json](run-config.json) for the registered evaluation. Read the [evaluation workflow](evaluation/README.md) to follow the registered nine monthly folds. Use [tracked execution](execution/README.md) to retain a reproducible run.
+Use the immutable snapshot named in [run-config.json](run-config.json) for the registered evaluation. Read the [evaluation workflow](evaluation/README.md) to follow the eleven monthly folds from January through November 2026. Use [tracked execution](execution/README.md) to retain a reproducible run.
 
 ## Forecasts
 

@@ -2,7 +2,9 @@
 
 Start with the [forecasting system design principles](forecasting-system-design.md#principles). For a worked introduction, open [Reading Google’s MLOps guide for power forecasting](../lessons/forecasting-systems/index.html). The [operational cases](price-forecasting/operational-forecasting.md) work through the evidence for the 11:00 DE–LU forecast.
 
-The Germany–Luxembourg day-ahead forecast has its own [product package](../forecasts/README.md).
+For a live Germany–Luxembourg forecast, the delivery date determines the training run. Read the issued edition’s fit receipt to identify the monthly model and its training inputs. For December 1, 2026, the applicable fit is December’s, with a November 30 cutoff at 11:00 Berlin. [Monthly fit schedule](../forecasts/README.md#aws-operations) · [Edition and fit lookup](../forecasts/operations/README.md#trace-or-retry)
+
+The [registered backtest](price-forecasting/evaluation.md#result) scores each delivery month with a model fitted on earlier months. Its final date is the last day scored.
 
 ## Design
 

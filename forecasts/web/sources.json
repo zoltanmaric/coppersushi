@@ -5,11 +5,11 @@
   },
   "evaluation": {
     "path": "coppersushi-wiki/price-forecasting/evaluation.md",
-    "sha256": "55a221ef25d497c2a30b3a31997255fc602d672e862525faf22868ca71ac654c"
+    "sha256": "c77fc7f6b70e323c0e3fc8db21f6fb9c05cb5cda2f86f6b5a515f1d34ee5c45b"
   },
   "inputs": {
     "path": "coppersushi-wiki/price-forecasting/data-sources.md",
-    "sha256": "6987dde6d46352918959ed47af48f8bdcf597b9887b092b9fdaf9dd0d1bf11a3"
+    "sha256": "95677c959606b58bcea84b305cd6340cfda10ed48ba2177e2c3f7a863b05818a"
   },
   "infrastructure": {
     "path": "coppersushi-wiki/price-forecasting/forecast-infrastructure.md",

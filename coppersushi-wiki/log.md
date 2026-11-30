@@ -786,3 +786,19 @@ Recorded the [per-run input evidence contract](price-forecasting/forecast-infras
 ## [2026-11-30] decision | Shared harness knowledge
 
 Use [Zaprega’s harness engineering](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md) for the shared method. The [local evidence](agent-harness-engineering.md) preserves the browser incident, delegation trials and forecast handoff results.
+
+## [2026-11-30] decision | Forecast input eligibility
+
+Withdrew the November benchmark because it used a later source exception as forecast input. The [backtest evaluation policy](../forecasts/evaluation/README.md#evaluation-policy) describes the November 22 missed issue under the archive cutoff.
+
+## [2026-11-30] query | Price archive replay coverage
+
+Recorded the [settled quarter counts and delivery dates with witnessed price inputs](price-forecasting/data-sources.md#prices).
+
+## [2026-11-30] query | Source publication before forecast cutoff
+
+Recorded [which price-only forecasts have dated source versions and which depend on scheduled publication](price-forecasting/data-sources.md#prices).
+
+## [2026-11-30] decision | Registered price benchmark
+
+Promoted the [verified January–November comparison](price-forecasting/evaluation.md#result) at the user’s request.

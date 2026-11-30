@@ -145,9 +145,10 @@ class EvaluationTests(unittest.TestCase):
         r = reader({"prices": records["prices"]})
         with tempfile.TemporaryDirectory() as temporary:
             original, restored = Path(temporary) / 'original', Path(temporary) / 'restored'
-            report = evaluate(r, c, original)
-            replay = evaluate(r, c, restored, restore_models=original / 'models')
+            report = evaluate(r, c, original, "synthetic fixture")
+            replay = evaluate(r, c, restored, "synthetic fixture", restore_models=original / 'models')
             self.assertEqual(report, replay)
+            self.assertEqual(report["timing_limits"], {"prices": "synthetic fixture"})
             self.assertEqual(set(report["metrics"]), {"prices", "reference"})
             self.assertEqual(set(report["comparison"]), {"prices"})
             self.assertEqual(report["fallback_rows"], {})
@@ -169,16 +170,16 @@ class EvaluationTests(unittest.TestCase):
             incomplete_truth = dict(r.realized_prices())
             incomplete_truth.pop(rows["delivery_utc"][-1])
             with self.assertRaisesRegex(ValueError, "Realised SMARD prices.*1 missing quarter"):
-                score_forecasts(backtest, incomplete_truth, c)
+                score_forecasts(backtest, incomplete_truth, c, "synthetic fixture")
             fallback = Predictions.validate(rows.with_columns(pl.lit("reference").alias("selected_model")))
             with self.assertRaisesRegex(ValueError, "rejects a fallback on 2026-03-01"):
-                score_forecasts(replace(backtest, rows=fallback), r.realized_prices(), c)
+                score_forecasts(replace(backtest, rows=fallback), r.realized_prices(), c, "synthetic fixture")
             missing_input = Predictions.validate(rows.with_columns(
                 pl.when(pl.int_range(0, pl.len()) == 0).then(1).otherwise(pl.col("price_lag_1_missing"))
                 .alias("price_lag_1_missing")
             ))
             with self.assertRaisesRegex(ValueError, "missing input price_lag_1 on 2026-03-01"):
-                score_forecasts(replace(backtest, rows=missing_input), r.realized_prices(), c)
+                score_forecasts(replace(backtest, rows=missing_input), r.realized_prices(), c, "synthetic fixture")
             with self.assertRaises(SchemaError):
                 ScoredPredictions.validate(scored.with_columns(pl.lit(1).cast(pl.Int64).alias('target_missing')))
             with self.assertRaises(SchemaError):

@@ -620,8 +620,10 @@
       const facts = el("dl");
       evidence.append(facts);
       definition(facts, "Run", D.run.run_id);
-      if (["prices", "snapshot"].includes(node))
+      if (["prices", "snapshot"].includes(node)) {
         definition(facts, "Input snapshot", D.snapshot);
+        definition(facts, "Price timing", D.report.timing_limits.prices);
+      }
       if (node === "features")
         for (const [name, count] of Object.entries(D.features))
           definition(facts, names[name], `${count} input columns`);

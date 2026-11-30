@@ -18,7 +18,7 @@ from forecasts.model.tables import Features
 
 
 def evaluate(reader: InputReader, config: RunConfig, output: Path,
-             restore_models: Path | None = None) -> Report:
+             price_timing: str, restore_models: Path | None = None) -> Report:
     """Build historical inputs, forecast monthly windows, then score fixed outputs.
 
     Save feature rows, models, predictions and the report in output. For accepted
@@ -26,7 +26,7 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path,
     """
     features = prepare_features(reader, config, output)
     predictions = forecast_months(reader, features, config, output, restore_models)
-    return score_predictions(predictions, reader, config, output)
+    return score_predictions(predictions, reader, config, output, price_timing)
 
 
 def prepare_features(reader: InputReader, config: RunConfig, output: Path) -> DataFrame[Features]:
@@ -40,9 +40,9 @@ def prepare_features(reader: InputReader, config: RunConfig, output: Path) -> Da
 
 
 def score_predictions(predictions: BacktestPredictions, reader: InputReader,
-                      config: RunConfig, output: Path) -> Report:
+                      config: RunConfig, output: Path, price_timing: str) -> Report:
     """Score fixed predictions against realised prices and save the rows and report."""
-    result = score_forecasts(predictions, reader.realized_prices(), config)
+    result = score_forecasts(predictions, reader.realized_prices(), config, price_timing)
     result.rows.write_parquet(output / "predictions.parquet", compression="zstd")
     (output / "report.json").write_text(json.dumps(result.report, indent=2, allow_nan=False) + "\n")
     return result.report
@@ -60,7 +60,7 @@ def main() -> None:
     if manifest["snapshot_id"] != config.snapshot_id:
         raise ValueError("Evaluation requires its configured input snapshot")
     args.output.mkdir(parents=True, exist_ok=False)
-    evaluate(InputReader(tables), config, args.output)
+    evaluate(InputReader(tables), config, args.output, manifest["timing_limits"]["prices"])
 
 
 if __name__ == "__main__":

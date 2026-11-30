@@ -212,10 +212,11 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
         if snapshot_manifest["snapshot_id"] != config.snapshot_id:
             raise ValueError("Reproduction requires the saved run's input snapshot")
     elif profile and bucket:
-        _, tables = load(profile, region, bucket, config.snapshot_id, destination / "snapshot")
+        snapshot_manifest, tables = load(profile, region, bucket, config.snapshot_id, destination / "snapshot")
     else:
         raise ValueError("Provide a local snapshot or an S3 profile and bucket")
-    report = evaluate(InputReader(tables), config, destination, restore_models=source / "models")
+    report = evaluate(InputReader(tables), config, destination, snapshot_manifest["timing_limits"]["prices"],
+                      restore_models=source / "models")
     expected = pq.read_table(source / "predictions.parquet").to_pydict()
     actual = pq.read_table(destination / "predictions.parquet").to_pydict()
     if actual.keys() != expected.keys():
