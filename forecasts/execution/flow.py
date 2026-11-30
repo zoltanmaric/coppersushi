@@ -30,6 +30,7 @@ class ForecastEvaluation(FlowSpec):
         if manifest["snapshot_id"] != self.settings.snapshot_id:
             raise ValueError("Run requires its frozen input snapshot")
         self.snapshot_id = manifest["snapshot_id"]
+        self.price_timing = manifest["timing_limits"]["prices"]
         (Path(self.output) / "snapshot-manifest.json").write_bytes(canonical(manifest))
         self.next(self.features)
 
@@ -49,7 +50,8 @@ class ForecastEvaluation(FlowSpec):
     @step
     def score(self) -> None:
         """Join realised outcomes after prediction and save the comparison report."""
-        self.report = score_predictions(self.predictions, InputReader(self.tables), self.settings, Path(self.output))
+        self.report = score_predictions(self.predictions, InputReader(self.tables), self.settings, Path(self.output),
+                                        self.price_timing)
         self.next(self.track)
 
     @step

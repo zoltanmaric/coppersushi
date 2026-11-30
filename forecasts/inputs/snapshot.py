@@ -135,6 +135,9 @@ def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:
         entry.pop("key")
     if identity(payload) != snapshot_id:
         raise ValueError("Manifest content does not match snapshot identifier")
+    timing = manifest.get("timing_limits")
+    if not isinstance(timing, dict) or not isinstance(timing.get("prices"), str) or not timing["prices"].strip():
+        raise ValueError("Snapshot requires a price timing description")
     tables = {}
     for name, entry in manifest["files"].items():
         if entry["file"] != f"{name}.parquet" or entry["key"] != f"snapshots/{snapshot_id}/{name}.parquet" or entry["schema"] != describe(name):

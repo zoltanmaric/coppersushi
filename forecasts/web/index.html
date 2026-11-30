@@ -268,7 +268,7 @@
           <article>
             <h3>What does the model see?</h3>
             <p>
-              Earlier SMARD auction prices and German calendar features.
+              Earlier DE–LU auction prices and German calendar features.
               CatBoost uses same-clock price lags, daily summaries, quarter of
               day, weekday, month and public holidays.
             </p>
@@ -285,8 +285,8 @@
             <h3>What can this evidence establish?</h3>
             <p>
               It measures a retrospective evaluation on a fixed snapshot.
-              SMARD’s archive lacks publication timestamps. The replay uses the
-              snapshot’s timing assumptions for when each price was available.
+              The saved run records how it determined which prices were public by
+              each cutoff. See “Recorded input-timing assumptions” under How it works.
             </p>
             <p>
               Some evaluation dates were inspected in earlier development. Daily
@@ -333,7 +333,7 @@
           Results.
         </p>
         <p class="muted">
-          The diagram follows the historical baseline using a frozen SMARD
+          The diagram follows the historical baseline using a frozen DE–LU auction-price
           snapshot. Rounded cards are data and square cards are operations.
           Select any card for its inputs, transformation and output.
         </p>
