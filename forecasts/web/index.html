@@ -311,12 +311,18 @@
         <article id="worked-example" hidden>
           <h3>Follow two quarters through the model</h3>
           <p id="example-intro"></p>
-          <div class="controls">
-            <label>Transformation <select id="example-step"></select></label>
-            <button type="button" id="example-back">← Previous</button>
-            <button type="button" id="example-next">Next →</button>
+          <div class="graph-tools" aria-label="Diagram controls">
+            <button type="button" id="graph-minus" aria-label="Zoom out">−</button>
+            <button type="button" id="graph-reset" aria-label="Reset to actual size">100%</button>
+            <button type="button" id="graph-plus" aria-label="Zoom in">+</button>
+            <button type="button" id="graph-fit">Fit diagram</button>
+            <small>Scroll to explore · Ctrl or ⌘ + wheel to zoom</small>
           </div>
-          <section id="example-detail" aria-live="polite"></section>
+          <div id="graph-port" tabindex="0" role="region" aria-label="Scrollable forecast data flow">
+            <div id="graph-world"><div id="graph-layout">
+              <svg id="graph-edges" aria-hidden="true"><defs><marker id="edge-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+            </div></div>
+          </div>
           <details><summary>Example provenance</summary><p id="example-id"></p></details>
         </article>
         <h3>AWS production workflow</h3>

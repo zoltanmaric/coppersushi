@@ -568,37 +568,123 @@
       $("worked-example").hidden = false;
       $("example-intro").textContent = `Follow the 00:00 and 00:15 Berlin quarters for delivery on ${example.day}. See yesterday’s auction prices become model inputs, inspect the ${example.training_day} rows used for monthly training, then compare the predictions with the realised price in the official backtest.`;
       $("example-id").textContent = `Registered backtest ${example.run} · snapshot ${example.snapshot} · monthly fit ${example.fit}. Daily features match the saved feature table. Raw model, ordered model and reference quantiles match every saved quarter within the registered numerical tolerance.`;
-      const select = $("example-step");
-      example.stages.forEach((stage, i) => option(select, i, `${i + 1}. ${stage.title}`));
-      function show(index) {
-        select.selectedIndex = index;
-        const stage = example.stages[index];
-        $("example-back").disabled = index === 0;
-        $("example-next").disabled = index === example.stages.length - 1;
+      // Each entry places one transformation above its output. Predecessors
+      // name the data products consumed by that operation.
+      const topology = [
+        ["source", 1, 1, []], ["series", 2, 1, ["source"]],
+        ["versions", 3, 1, ["series"]], ["eligible", 4, 1, ["versions"]],
+        ["history", 5, 1, ["eligible"]], ["lags", 6, 1, ["history"]],
+        ["features", 7, 1, ["lags"]], ["labels", 4, 3, ["versions"]],
+        ["pairs", 6, 3, ["training", "labels"]], ["train-x", 7, 3, ["pairs"]],
+        ["errors", 7, 2, ["pairs"]], ["daily-x", 8, 1, ["features"]],
+        ["raw", 9, 3, ["daily-x", "model"]], ["ordered", 10, 3, ["raw"]],
+        ["reference-q", 9, 2, ["features", "reference"]],
+        ["predictions", 11, 2, ["reference-q", "ordered", "raw", "features"]],
+        ["scored", 12, 2, ["predictions", "truth"]],
+        ["training", 5, 2, ["versions"]], ["model", 8, 3, ["train-x", "pairs"]],
+        ["reference", 8, 2, ["errors", "labels"]], ["truth", 10, 1, ["versions"]],
+      ];
+      const layout = $("graph-layout"), port = $("graph-port"), world = $("graph-world");
+      const edges = $("graph-edges"), cards = new Map();
+      const products = new Map(example.stages.map(stage => [stage.key, stage]));
+      for (const [id, rank, lane] of topology) {
+        const stage = products.get(id);
+        const group = el("div", null, "graph-group");
+        group.style.gridArea = `${rank} / ${lane}`;
+        const operation = el("details", null, "graph-operation");
         const source = el("a", stage.owner);
         source.href = `https://github.com/zoltanmaric/coppersushi/blob/34763080f9cf438bf044820085b8f0491206e2ab/forecasts/${stage.owner}`;
         source.target = "_blank";
         source.rel = "noopener";
-        const table = el("table");
-        const header = table.createTHead().insertRow();
-        for (const label of ["Field", "Data type", "Quarter 1", "Quarter 2"])
-          header.append(el("th", label));
-        const body = table.createTBody();
-        for (const [name, type] of Object.entries(stage.columns)) {
-          const row = body.insertRow();
-          row.append(el("th", name), el("td", type));
-          for (const sample of stage.rows) row.append(el("td", sample[name] ?? "null"));
+        operation.append(el("summary", stage.title), el("p", stage.description), source);
+        const data = el("section", null, "graph-data");
+        data.append(el("h4", stage.contract));
+        if (stage.shape) data.append(el("small", `${stage.shape[0].toLocaleString()} × ${stage.shape[1]} · two records shown`));
+        if (stage.json) {
+          data.append(el("pre", JSON.stringify(stage.json, null, 2)));
+        } else if (stage.artifact) {
+          data.append(el("p", stage.artifact), el("code", stage.checksum));
+        } else if (["series", "labels", "truth"].includes(id)) {
+          data.append(el("pre", stage.rows.map(row => Object.values(row).join(" → ")).join("\n")));
+        } else if (["train-x", "daily-x", "raw", "ordered", "reference-q"].includes(id)) {
+          data.append(el("pre", "[\n" + stage.rows.map(row => "  [" + Object.values(row).join(", ") + "]").join(",\n") + "\n]"));
+          const fields = el("details");
+          fields.append(el("summary", "Column order"), el("pre", Object.keys(stage.columns).join("\n")));
+          data.append(fields);
+        } else {
+          const table = el("table");
+          const header = table.createTHead().insertRow();
+          for (const label of ["Field", "Type", "Quarter 1", "Quarter 2"]) header.append(el("th", label));
+          const body = table.createTBody();
+          for (const [name, type] of Object.entries(stage.columns)) {
+            const row = body.insertRow();
+            row.append(el("th", name), el("td", type));
+            for (const sample of stage.rows) row.append(el("td", sample[name] ?? "null"));
+          }
+          data.append(table);
         }
-        const wrapper = el("div", null, "table-wrap");
-        wrapper.append(table);
-        $("example-detail").replaceChildren(el("h4", stage.contract), el("p", stage.description),
-          el("strong", `${stage.shape[0].toLocaleString()} rows × ${stage.shape[1]} fields · two records shown`),
-          wrapper, source);
+        group.append(operation, data);
+        layout.append(group);
+        cards.set(id, {group, operation, data});
       }
-      select.onchange = () => show(select.selectedIndex);
-      $("example-back").onclick = () => show(select.selectedIndex - 1);
-      $("example-next").onclick = () => show(select.selectedIndex + 1);
-      show(0);
+
+      let scale = 1;
+      function sizeWorld() {
+        world.style.width = (layout.offsetWidth * scale) + "px";
+        world.style.height = (layout.offsetHeight * scale) + "px";
+        layout.style.transform = `scale(${scale})`;
+      }
+      function drawEdges() {
+        if (!layout.offsetWidth) return;
+        edges.querySelectorAll("path.flow-edge").forEach(path => path.remove());
+        function connect(x, y, tx, ty, detour) {
+          const mid = (y + ty) / 2;
+          const d = detour == null
+            ? `M${x} ${y} V${mid} H${tx} V${ty}`
+            : `M${x} ${y} v12 H${detour} V${ty - 14} H${tx} V${ty}`;
+          svg("path", {d, class: "flow-edge", "marker-end": "url(#edge-tip)"}, edges);
+        }
+        for (const [id, , , parents] of topology) {
+          const {group, operation, data} = cards.get(id);
+          const x = group.offsetLeft + group.offsetWidth / 2;
+          connect(x, group.offsetTop + operation.offsetHeight, x, group.offsetTop + data.offsetTop);
+          for (const parent of parents) {
+            const from = cards.get(parent);
+            const y = from.group.offsetTop + from.data.offsetTop + from.data.offsetHeight;
+            const start = from.group.offsetLeft + from.group.offsetWidth / 2;
+            connect(start, y, x, group.offsetTop, group.offsetTop - y > 64
+              ? from.group.offsetLeft + from.group.offsetWidth + 16 : null);
+          }
+        }
+        sizeWorld();
+      }
+      function zoom(next, x = port.clientWidth / 2, y = port.clientHeight / 2) {
+        if (!(next > 0) || !Number.isFinite(next)) return;
+        const factor = next / scale;
+        const left = (port.scrollLeft + x) * factor - x;
+        const top = (port.scrollTop + y) * factor - y;
+        scale = next;
+        sizeWorld();
+        port.scrollLeft = left;
+        port.scrollTop = top;
+        $("graph-reset").textContent = Math.round(100 * scale) + "%";
+      }
+      $("graph-plus").onclick = () => zoom(scale * 1.25);
+      $("graph-minus").onclick = () => zoom(scale / 1.25);
+      $("graph-reset").onclick = () => zoom(1);
+      $("graph-fit").onclick = () => zoom(Math.min(port.clientWidth / layout.offsetWidth, port.clientHeight / layout.offsetHeight), 0, 0);
+      port.addEventListener("wheel", event => {
+        if (!event.ctrlKey && !event.metaKey) return;
+        event.preventDefault();
+        const rect = port.getBoundingClientRect();
+        zoom(scale * Math.exp(-event.deltaY * 0.008), event.clientX - rect.left, event.clientY - rect.top);
+      }, {passive: false});
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(drawEdges);
+        for (const {group} of cards.values()) observer.observe(group);
+        observer.observe(layout);
+      }
+      drawEdges();
     }
     function renderPipeline() {
       const root = $("pipeline");

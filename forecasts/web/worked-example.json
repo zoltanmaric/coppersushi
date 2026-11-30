@@ -27,7 +27,24 @@
           "epoch_ms": 1790633700000,
           "EUR/MWh": 189.19
         }
-      ]
+      ],
+      "json": {
+        "meta_data": {
+          "version": 1,
+          "created": 1791035087951
+        },
+        "series": [
+          [
+            1790632800000,
+            191.82
+          ],
+          [
+            1790633700000,
+            189.19
+          ]
+        ]
+      },
+      "key": "source"
     },
     {
       "title": "Decode and deduplicate",
@@ -51,7 +68,8 @@
           "valid_utc": "2026-09-28 22:15:00+00:00",
           "price_eur_mwh": 189.19
         }
-      ]
+      ],
+      "key": "series"
     },
     {
       "title": "Record version and timing evidence",
@@ -90,7 +108,8 @@
           "raw_key": "raw/prices/36468f77a7436e86b991fd64b668af8dc2d6bfc612b1e7c1df0081f520083053/inputs.zip",
           "price_eur_mwh": 189.19
         }
-      ]
+      ],
+      "key": "versions"
     },
     {
       "title": "Select revisions at the issue cutoff",
@@ -129,7 +148,8 @@
           "raw_key": "raw/prices/36468f77a7436e86b991fd64b668af8dc2d6bfc612b1e7c1df0081f520083053/inputs.zip",
           "price_eur_mwh": 189.19
         }
-      ]
+      ],
+      "key": "eligible"
     },
     {
       "title": "Read the price history",
@@ -153,7 +173,8 @@
           "valid_utc": "2026-09-28 22:15:00+00:00",
           "price_eur_mwh": 189.19
         }
-      ]
+      ],
+      "key": "history"
     },
     {
       "title": "Align past quarters on the Berlin clock",
@@ -204,7 +225,8 @@
           "price_day_7_min": 41.99,
           "price_day_7_max": 385.35
         }
-      ]
+      ],
+      "key": "lags"
     },
     {
       "title": "Add calendar and availability fields",
@@ -255,7 +277,7 @@
           "price_lag_2": 150.75,
           "price_lag_7": 194.51,
           "price_lag_14": 181.74,
-          "price_day_1_mean": 165.8301041666667,
+          "price_day_1_mean": 165.83010416666667,
           "price_day_1_min": 63.94,
           "price_day_1_max": 244.45,
           "price_day_7_mean": 180.6801041666666,
@@ -288,7 +310,7 @@
           "price_lag_2": 150.76,
           "price_lag_7": 188.57,
           "price_lag_14": 178.97,
-          "price_day_1_mean": 165.8301041666667,
+          "price_day_1_mean": 165.83010416666667,
           "price_day_1_min": 63.94,
           "price_day_1_max": 244.45,
           "price_day_7_mean": 180.6801041666666,
@@ -315,7 +337,8 @@
           "price_day_7_max_missing": 0,
           "price_lags_unavailable": 0
         }
-      ]
+      ],
+      "key": "features"
     },
     {
       "title": "Select outcomes for monthly training",
@@ -339,7 +362,8 @@
           "valid_utc": "2026-08-30 22:15:00+00:00",
           "target": 174.97
         }
-      ]
+      ],
+      "key": "labels"
     },
     {
       "title": "Pair historical inputs with eligible outcomes",
@@ -453,11 +477,12 @@
           "price_lags_unavailable": 0,
           "target": 174.97
         }
-      ]
+      ],
+      "key": "pairs"
     },
     {
-      "title": "Fit the monthly model",
-      "contract": "FloatArray X + FloatArray y \u2192 CatBoostRegressor (Predictor)",
+      "title": "Project the training matrix",
+      "contract": "FloatArray \u00b7 training X",
       "description": "Select the configured columns in model order and cast to float64. X has 30,816 rows, y has one price per row. CatBoost fits five quantiles jointly and writes prices.cbm. Samples correspond to the two historical training rows above.",
       "owner": "model/training.py",
       "shape": [
@@ -543,11 +568,12 @@
           "price_day_7_min_missing": 0.0,
           "price_day_7_max_missing": 0.0
         }
-      ]
+      ],
+      "key": "train-x"
     },
     {
       "title": "Calibrate the seasonal comparison",
-      "contract": "Reference \u00b7 medians, offsets, calibration_rows, excluded_rows",
+      "contract": "Calibration errors \u00b7 actual \u2212 seasonal estimate",
       "description": "Average available D\u22121 and D\u22127 prices. When both are missing use an eligible same-quarter median. Take five quantiles of actual minus estimate. The saved fit has 96 quarter medians, 30,816 calibration errors and 0 exclusions. Its offsets are [-83.9006, -17.3362, 0.32, 16.8413, 80.4012] \u20ac/MWh.",
       "owner": "model/reference.py",
       "shape": [
@@ -573,11 +599,12 @@
           "estimate": 143.235,
           "error": 31.734999999999985
         }
-      ]
+      ],
+      "key": "errors"
     },
     {
-      "title": "Load the monthly fit and form the daily matrix",
-      "contract": "FittedMonth \u2192 dict[str, Predictor] + Reference \u00b7 FloatArray X",
+      "title": "Project the delivery-day matrix",
+      "contract": "FloatArray \u00b7 inference X",
       "description": "Reuse the model saved at models/2026-09-01/prices.cbm and its reference.json. The fit reports 30,816 training rows and no failures. Return to the issue day with the same ordered columns as training.",
       "owner": "model/features.py",
       "shape": [
@@ -620,7 +647,7 @@
           "price_lag_2": 150.75,
           "price_lag_7": 194.51,
           "price_lag_14": 181.74,
-          "price_day_1_mean": 165.8301041666667,
+          "price_day_1_mean": 165.83010416666667,
           "price_day_1_min": 63.94,
           "price_day_1_max": 244.45,
           "price_day_7_mean": 180.6801041666666,
@@ -646,7 +673,7 @@
           "price_lag_2": 150.76,
           "price_lag_7": 188.57,
           "price_lag_14": 178.97,
-          "price_day_1_mean": 165.8301041666667,
+          "price_day_1_mean": 165.83010416666667,
           "price_day_1_min": 63.94,
           "price_day_1_max": 244.45,
           "price_day_7_mean": 180.6801041666666,
@@ -663,7 +690,8 @@
           "price_day_7_min_missing": 0.0,
           "price_day_7_max_missing": 0.0
         }
-      ]
+      ],
+      "key": "daily-x"
     },
     {
       "title": "Predict five prices per quarter",
@@ -696,7 +724,8 @@
           "prices_raw_q0.75": 199.05298464518597,
           "prices_raw_q0.975": 317.26542772826224
         }
-      ]
+      ],
+      "key": "raw"
     },
     {
       "title": "Order the model quantiles",
@@ -729,7 +758,8 @@
           "prices_q0.75": 199.05298464518597,
           "prices_q0.975": 317.26542772826224
         }
-      ]
+      ],
+      "key": "ordered"
     },
     {
       "title": "Apply the fitted reference offsets",
@@ -762,11 +792,12 @@
           "reference_q0.75": 205.72125,
           "reference_q0.975": 269.28125
         }
-      ]
+      ],
+      "key": "reference-q"
     },
     {
       "title": "Assemble predictions before scoring",
-      "contract": "DayForecast \u2192 DataFrame[Predictions] \u2192 BacktestPredictions",
+      "contract": "BacktestPredictions.rows \u00b7 DataFrame[Predictions]",
       "description": "Join the raw and ordered arrays to the delivery quarters. Keep the fit date, missing-input flags and selected method. This excerpt shows the final scored day.",
       "owner": "evaluation/backtest.py",
       "shape": [
@@ -873,7 +904,8 @@
           "prices_raw_q0.75": 199.05298464518597,
           "prices_raw_q0.975": 317.26542772826224
         }
-      ]
+      ],
+      "key": "predictions"
     },
     {
       "title": "Attach the realised price",
@@ -990,7 +1022,176 @@
           "target": 101.44,
           "target_missing": 0
         }
-      ]
+      ],
+      "key": "scored"
+    },
+    {
+      "title": "Build historical features at each day\u2019s cutoff",
+      "contract": "DataFrame[Features]",
+      "description": "The same price and calendar transforms run for each training day. These two saved rows show the last training day.",
+      "owner": "model/features.py",
+      "shape": [
+        30816,
+        31
+      ],
+      "columns": {
+        "delivery_utc": "Datetime(time_unit='us', time_zone='UTC')",
+        "price_lag_1": "Float64",
+        "price_lag_2": "Float64",
+        "price_lag_7": "Float64",
+        "price_lag_14": "Float64",
+        "price_day_1_mean": "Float64",
+        "price_day_1_min": "Float64",
+        "price_day_1_max": "Float64",
+        "price_day_7_mean": "Float64",
+        "price_day_7_min": "Float64",
+        "price_day_7_max": "Float64",
+        "delivery_date": "Date",
+        "issue_cutoff_utc": "Datetime(time_unit='us', time_zone='UTC')",
+        "utc_offset_minutes": "Int64",
+        "clock_fold": "Int64",
+        "quarter_of_day": "Int64",
+        "day_of_week": "Int64",
+        "month": "Int64",
+        "public_holiday": "Int64",
+        "price_timing_assumed": "Int64",
+        "price_lag_1_missing": "Int64",
+        "price_lag_2_missing": "Int64",
+        "price_lag_7_missing": "Int64",
+        "price_lag_14_missing": "Int64",
+        "price_day_1_mean_missing": "Int64",
+        "price_day_1_min_missing": "Int64",
+        "price_day_1_max_missing": "Int64",
+        "price_day_7_mean_missing": "Int64",
+        "price_day_7_min_missing": "Int64",
+        "price_day_7_max_missing": "Int64",
+        "price_lags_unavailable": "Int64"
+      },
+      "rows": [
+        {
+          "delivery_utc": "2026-08-30 22:00:00+00:00",
+          "price_lag_1": 135.07,
+          "price_lag_2": 141.58,
+          "price_lag_7": 164.69,
+          "price_lag_14": 205.0,
+          "price_day_1_mean": 75.628125,
+          "price_day_1_min": -1.19,
+          "price_day_1_max": 212.27,
+          "price_day_7_mean": 143.18354166666666,
+          "price_day_7_min": 20.13,
+          "price_day_7_max": 249.92,
+          "delivery_date": "2026-08-31",
+          "issue_cutoff_utc": "2026-08-30 09:00:00+00:00",
+          "utc_offset_minutes": 120,
+          "clock_fold": 0,
+          "quarter_of_day": 0,
+          "day_of_week": 0,
+          "month": 8,
+          "public_holiday": 0,
+          "price_timing_assumed": 1,
+          "price_lag_1_missing": 0,
+          "price_lag_2_missing": 0,
+          "price_lag_7_missing": 0,
+          "price_lag_14_missing": 0,
+          "price_day_1_mean_missing": 0,
+          "price_day_1_min_missing": 0,
+          "price_day_1_max_missing": 0,
+          "price_day_7_mean_missing": 0,
+          "price_day_7_min_missing": 0,
+          "price_day_7_max_missing": 0,
+          "price_lags_unavailable": 0
+        },
+        {
+          "delivery_utc": "2026-08-30 22:15:00+00:00",
+          "price_lag_1": 124.31,
+          "price_lag_2": 135.4,
+          "price_lag_7": 162.16,
+          "price_lag_14": 196.0,
+          "price_day_1_mean": 75.628125,
+          "price_day_1_min": -1.19,
+          "price_day_1_max": 212.27,
+          "price_day_7_mean": 143.18354166666666,
+          "price_day_7_min": 20.13,
+          "price_day_7_max": 249.92,
+          "delivery_date": "2026-08-31",
+          "issue_cutoff_utc": "2026-08-30 09:00:00+00:00",
+          "utc_offset_minutes": 120,
+          "clock_fold": 0,
+          "quarter_of_day": 1,
+          "day_of_week": 0,
+          "month": 8,
+          "public_holiday": 0,
+          "price_timing_assumed": 1,
+          "price_lag_1_missing": 0,
+          "price_lag_2_missing": 0,
+          "price_lag_7_missing": 0,
+          "price_lag_14_missing": 0,
+          "price_day_1_mean_missing": 0,
+          "price_day_1_min_missing": 0,
+          "price_day_1_max_missing": 0,
+          "price_day_7_mean_missing": 0,
+          "price_day_7_min_missing": 0,
+          "price_day_7_max_missing": 0,
+          "price_lags_unavailable": 0
+        }
+      ],
+      "key": "training"
+    },
+    {
+      "title": "Fit CatBoost on X and y",
+      "contract": "CatBoostRegressor \u00b7 prices.cbm",
+      "description": "The fitted binary supplies the Predictor used for all September deliveries.",
+      "owner": "model/training.py",
+      "artifact": "prices.cbm \u00b7 1,286,576 bytes",
+      "checksum": "f9978a3e68fab84464a8ad13cbc19c170e377b1c1c013201fe45556da305e494",
+      "key": "model"
+    },
+    {
+      "title": "Save the calibrated reference",
+      "contract": "Reference \u00b7 reference.json",
+      "description": "Two of the 96 quarter medians are shown, together with all five fitted offsets and the calibration counts.",
+      "owner": "model/reference.py",
+      "json": {
+        "calibration_rows": 30816,
+        "excluded_rows": 0,
+        "medians": {
+          "0": 108.97,
+          "1": 104.49
+        },
+        "offsets": [
+          -83.900625,
+          -17.336249999999996,
+          0.3199999999999932,
+          16.841250000000002,
+          80.40125
+        ]
+      },
+      "key": "reference"
+    },
+    {
+      "title": "Select the latest retained outcomes",
+      "contract": "PriceSeries",
+      "description": "Evaluation reads the realised prices independently after prediction.",
+      "owner": "inputs/selection.py",
+      "shape": [
+        37632,
+        2
+      ],
+      "columns": {
+        "delivery_utc": "Datetime(time_unit='us', time_zone='UTC')",
+        "target": "Float64"
+      },
+      "rows": [
+        {
+          "delivery_utc": "2026-09-29 22:00:00+00:00",
+          "target": 112.61
+        },
+        {
+          "delivery_utc": "2026-09-29 22:15:00+00:00",
+          "target": 101.44
+        }
+      ],
+      "key": "truth"
     }
   ]
 }

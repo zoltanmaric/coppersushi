@@ -690,9 +690,24 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .aws-flow small { display: block; margin-top: 0.35rem; color: var(--muted); font-weight: 400; }
 
 #worked-example { margin: 2rem 0 3rem; }
-#worked-example .controls { flex-wrap: wrap; }
-#example-step { max-width: 100%; }
-#example-detail h4 { margin-bottom: 0; overflow-wrap: anywhere; }
-#example-detail td, #example-detail th { text-align: left; }
-#example-detail td { font-family: monospace; }
 #example-id { overflow-wrap: anywhere; }
+
+.graph-tools { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 .5rem; }
+.graph-tools small { color: var(--muted); margin-left: .5rem; }
+#graph-port { overflow: auto; height: 72vh; border: 1px solid var(--line); background: var(--soft); }
+#graph-world { position: relative; overflow: clip; }
+#graph-layout { position: relative; display: grid; width: max-content; grid-template-columns: repeat(3, 360px); align-items: start; gap: 48px 80px; padding: 24px 44px; transform-origin: top left; }
+#graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.flow-edge { fill: none; stroke: var(--teal); stroke-width: 1.7; }
+#edge-tip { fill: var(--teal); }
+.graph-group { position: relative; min-width: 0; }
+.graph-operation, .graph-data { box-sizing: border-box; background: var(--surface); }
+.graph-operation { border: 1px solid var(--teal); border-radius: 22px; margin: 0 12px 24px; padding: 10px 16px; }
+.graph-operation summary { color: var(--teal); }
+.graph-data { border: 1px solid var(--line); padding: 14px; max-height: 340px; overflow: auto; }
+.graph-data h4 { margin: 0 0 .4rem; }
+.graph-data small { color: var(--muted); }
+.graph-data pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.graph-data code { overflow-wrap: anywhere; }
+.graph-data table { margin-top: .5rem; }
+.graph-data td, .graph-data th { padding: .35rem; text-align: left; }

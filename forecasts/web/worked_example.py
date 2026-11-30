@@ -70,7 +70,8 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
     with zipfile.ZipFile(archive) as source:
         for member in sorted(source.namelist()):
             if member.startswith('prices/') and member.endswith('.json') and member != 'prices/index.json':
-                pairs = json.loads(source.read(member))['series']
+                payload = json.loads(source.read(member))
+                pairs = payload['series']
                 matched = [pair for pair in pairs if pair[0] in millis]
                 if len(matched) == 2:
                     names = ['epoch_ms', 'EUR/MWh']
@@ -78,6 +79,7 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
                          f'{member} inside the pinned ZIP. Each pair is a physical quarter and its auction price.',
                          'inputs/sources.py', pl.DataFrame(pairs, schema=names, orient='row'),
                          pl.DataFrame(matched, schema=names, orient='row'))
+                    stages[-1]["json"] = {**payload, "series": matched}
                     break
         else:
             raise ValueError('Source pairs missing for the worked quarters')
@@ -124,7 +126,7 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
     ref = json.loads((fit_dir / 'reference.json').read_text())
     paired_errors = paired.select('delivery_utc', 'target', pl.mean_horizontal('price_lag_1','price_lag_7').alias('estimate')).with_columns(
         (pl.col('target') - pl.col('estimate')).alias('error'))
-    step('Calibrate the seasonal comparison', 'Reference · medians, offsets, calibration_rows, excluded_rows',
+    step('Calibrate the seasonal comparison', 'Calibration errors · actual − seasonal estimate',
          f'Average available D−1 and D−7 prices. When both are missing use an eligible same-quarter median. Take five quantiles of actual minus estimate. The saved fit has {len(ref["medians"])} quarter medians, {ref["calibration_rows"]:,} calibration errors and {ref["excluded_rows"]} exclusions. Its offsets are {np.round(ref["offsets"], 4).tolist()} €/MWh.',
          'model/reference.py', paired_errors, paired_errors.filter(pl.col('delivery_utc').is_in(train_keys)))
     models = load_models(fit_dir, config)
@@ -143,12 +145,38 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
         np.testing.assert_allclose(values, saved.select(columns).to_numpy(), rtol=1e-9, atol=1e-6)
         step(title, contract, description, 'model/' + ('reference.py' if prefix == 'reference' else 'prediction.py'),
              pl.DataFrame(values, schema=columns, orient='row'))
-    step('Assemble predictions before scoring', 'DayForecast → DataFrame[Predictions] → BacktestPredictions',
+    step('Assemble predictions before scoring', 'BacktestPredictions.rows · DataFrame[Predictions]',
          'Join the raw and ordered arrays to the delivery quarters. Keep the fit date, missing-input flags and selected method. This excerpt shows the final scored day.',
          'evaluation/backtest.py', saved.drop('target', 'target_missing'))
     step('Attach the realised price', 'EvaluationResult.rows · DataFrame[ScoredPredictions]',
          'The evaluator joins the realised auction price by UTC delivery quarter. Compare target with the five estimates saved for each method.',
          'evaluation/workflow.py', saved)
+    step('Build historical features at each day’s cutoff', 'DataFrame[Features]',
+         'The same price and calendar transforms run for each training day. These two saved rows show the last training day.',
+         'model/features.py', training.rows, training.rows.filter(pl.col('delivery_date') == train_date))
+    stages[9]['title'] = 'Project the training matrix'
+    stages[9]['contract'] = 'FloatArray · training X'
+    stages[11]['title'] = 'Project the delivery-day matrix'
+    stages[11]['contract'] = 'FloatArray · inference X'
+    model_path = fit_dir / 'prices.cbm'
+    stages.append(dict(title='Fit CatBoost on X and y', contract='CatBoostRegressor · prices.cbm',
+                       description='The fitted binary supplies the Predictor used for all September deliveries.',
+                       owner='model/training.py', artifact=f'{model_path.name} · {model_path.stat().st_size:,} bytes',
+                       checksum=digest(model_path)))
+    stages.append(dict(title='Save the calibrated reference', contract='Reference · reference.json',
+                       description='Two of the 96 quarter medians are shown, together with all five fitted offsets and the calibration counts.',
+                       owner='model/reference.py', json={**ref, 'medians': dict(list(ref['medians'].items())[:2])}))
+    truth = reader.realized_prices()
+    truth_frame = pl.DataFrame({'delivery_utc': list(truth), 'target': list(truth.values())})
+    step('Select the latest retained outcomes', 'PriceSeries',
+         'Evaluation reads the realised prices independently after prediction.',
+         'inputs/selection.py', truth_frame, truth_frame.filter(pl.col('delivery_utc').is_in(daily['delivery_utc'].head(2).to_list())))
+    # Stable graph keys identify data products independently of reading order.
+    keys = ('source', 'series', 'versions', 'eligible', 'history', 'lags', 'features',
+            'labels', 'pairs', 'train-x', 'errors', 'daily-x', 'raw', 'ordered',
+            'reference-q', 'predictions', 'scored', 'training', 'model', 'reference', 'truth')
+    for key, stage in zip(keys, stages, strict=True):
+        stage['key'] = key
     return dict(run=manifest['run_id'], snapshot=config.snapshot_id, fit=str(fit_day), day=str(day),
                 training_day=str(train_date), stages=stages)
 

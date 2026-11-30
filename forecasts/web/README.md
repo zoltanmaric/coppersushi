@@ -39,7 +39,7 @@ The export is a dated offline snapshot. Run the command again to include new iss
 
 ## Worked transformation example
 
-**How it works** follows two August 31 training quarters and two September 30 forecast quarters from the registered backtest. The example uses its final scored day and the monthly fit that produced those predictions. Rebuild the offline sample from the registered run, its loaded snapshot directory and the original SMARD ZIP.
+**How it works** follows two August 31 training quarters and two September 30 forecast quarters from the registered backtest. Scroll the graph from source data through training and inference. Rounded nodes explain transformations. Rectangular nodes show the data, including JSON excerpts, tables and model arrays. The example uses its final scored day and the monthly fit that produced those predictions. Rebuild the offline sample from the registered run, its loaded snapshot directory and the original SMARD ZIP.
 
 ```sh
 pixi run --locked python -m forecasts.web.worked_example "$BASELINE_RUN" "$SNAPSHOT" "$PRICE_ZIP" > /tmp/worked-example.json

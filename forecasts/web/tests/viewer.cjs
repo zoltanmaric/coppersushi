@@ -27,19 +27,14 @@ const change = (id, value) => {
 };
 const data = window.FORECAST;
 if (data.worked_example) {
-  const stages = data.worked_example.stages;
-  assert.equal($("example-step").options.length, stages.length);
-  for (const [index, stage] of stages.entries()) {
-    change("example-step", String(index));
-    const rows = $("example-detail").querySelectorAll("tbody tr");
-    assert.equal(rows.length, stage.shape[1]);
-    assert.equal(rows[0].cells.length, 4);
-    assert($("example-detail").textContent.includes(stage.contract));
-  }
-  $("example-back").click();
-  assert.equal($("example-step").selectedIndex, stages.length - 2);
-  $("example-next").click();
-  assert($("example-next").disabled);
+  const nodes = $("graph-layout").querySelectorAll(".graph-data");
+  assert.equal(nodes.length, data.worked_example.stages.length);
+  assert.deepEqual(JSON.parse(nodes[0].querySelector("pre").textContent).series,
+    Array.from(data.worked_example.stages[0].json.series, pair => Array.from(pair)));
+  assert($("graph-layout").querySelector("tbody"));
+  $("graph-plus").click();
+  assert.equal($("graph-reset").textContent, "125%");
+  $("graph-reset").click();
 }
 if (data.operations) {
   assert(!$("issued").hidden);
