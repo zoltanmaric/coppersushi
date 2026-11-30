@@ -216,10 +216,6 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
     else:
         raise ValueError("Provide a local snapshot or an S3 profile and bucket")
     report = evaluate(InputReader(tables), config, destination, restore_models=source / "models")
-    for stage in ("features", "fit"):
-        artifact = f"selections/{stage}.parquet"
-        if artifact in manifest["artifacts"] and digest(destination / artifact) != manifest["artifacts"][artifact]:
-            raise ValueError(f"Reproduced input selections differ: {artifact}")
     expected = pq.read_table(source / "predictions.parquet").to_pydict()
     actual = pq.read_table(destination / "predictions.parquet").to_pydict()
     if actual.keys() != expected.keys():
@@ -231,6 +227,10 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
                                        atol=tolerance.absolute, rtol=tolerance.relative, equal_nan=True)
         elif actual[name] != expected[name]:
             raise ValueError(f"Prediction metadata differs: {name}")
+    for stage in ("features", "fit"):
+        artifact = f"selections/{stage}.parquet"
+        if artifact in manifest["artifacts"] and digest(destination / artifact) != manifest["artifacts"][artifact]:
+            raise ValueError(f"Reproduced input selections differ: {artifact}")
     original_report = json.loads((source / "report.json").read_text())
     def compare(a: Any, b: Any) -> None:
         if isinstance(a, dict):

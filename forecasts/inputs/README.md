@@ -8,6 +8,10 @@
 
 Monthly fitting can use [TrainingEditions](training_editions.py) to select archive prices and pin historical snapshot rows for eligible gaps. Its coverage report records the source, interval and cutoff of each selection. [Audit and fit commands](../README.md#on-demand-day-ahead-forecast).
 
+## Trace a model input
+
+The run's `selections/` Parquet dataset has two files. `features.parquet` records price-history reads at each example's cutoff. `fit.parquet` records reads for monthly labels and reference calibration. Filter by `request_day` and `valid_utc` to trace a price to its snapshot version and raw key. For a missing quarter, the record distinguishes an absent snapshot revision, the timing rules that rejected available candidates, and a selected revision with a missing value. These rows describe inputs to the model transforms, including their lookback windows. The resulting feature values are in the run's top-level `features.parquet`. Scoring reads the latest realized prices separately.
+
 ## Refresh a price snapshot
 
 Run from the repository root. For November 25 delivery, require every Berlin quarter on November 11, 18, 23 and 24 (lags of 14, 7, 2 and 1 days). A missing quarter on a required date stops collection. Use `--start` and `--end-exclusive` for contiguous training history. Choose new paths for the raw archives and snapshot.

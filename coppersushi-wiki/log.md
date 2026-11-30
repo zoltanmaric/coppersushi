@@ -779,10 +779,10 @@ Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.m
 
 Recorded [which wiki instructions come from Zaprega and which Copper Sushi maintains](agent-harness-engineering.md#project-instructions).
 
-## [2026-11-30] decision | Shared harness knowledge
-
-Use [Zaprega’s harness engineering](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md) for the shared method. The [local evidence](agent-harness-engineering.md) preserves the browser incident, delegation trials and forecast handoff results.
-
 ## [2026-11-30] implementation | Backtest selection records
 
 Recorded the [per-run input evidence contract](price-forecasting/forecast-infrastructure.md) for feature and fit reads.
+
+## [2026-11-30] decision | Shared harness knowledge
+
+Use [Zaprega’s harness engineering](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md) for the shared method. The [local evidence](agent-harness-engineering.md) preserves the browser incident, delegation trials and forecast handoff results.

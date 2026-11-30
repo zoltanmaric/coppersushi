@@ -37,7 +37,7 @@ The conclusion provides `result`, `limitations`, `decision` and optional `eviden
 
 ## Retain input selections in S3
 
-Pass `--selection-bucket BUCKET` to the tracked `run` command to retain input evidence in the project's private versioned bucket using the worker's AWS credentials. Successful completion writes the [selection records](../evaluation/README.md#trace-a-model-input), feature table and snapshot manifest under `research/runs/RUN_ID/`. It publishes `selection-manifest.json` last, after reading back each exact object version and verifying its SHA-256. The local run manifest pins that evidence manifest. Failed evaluations retain completed selection reads in the run directory.
+Pass `--selection-bucket BUCKET` to the tracked `run` command to retain input evidence in the project's private versioned bucket using the worker's AWS credentials. Successful completion writes the [selection records](../inputs/README.md#trace-a-model-input), feature table and snapshot manifest under `research/runs/RUN_ID/`. It publishes `selection-manifest.json` last, after reading back each exact object version and verifying its SHA-256. The local run manifest pins that evidence manifest. Failed evaluations retain completed selection reads in the run directory.
 
 ```mermaid
 flowchart LR

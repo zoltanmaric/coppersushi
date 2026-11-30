@@ -148,14 +148,14 @@ class EvaluationTests(unittest.TestCase):
             report = evaluate(r, c, original)
             replay = evaluate(r, c, restored, restore_models=original / 'models')
             self.assertEqual(report, replay)
-            for stage in ("features", "fit"):
-                artifact = Path("selections") / f"{stage}.parquet"
-                self.assertEqual((original / artifact).read_bytes(), (restored / artifact).read_bytes())
-                self.assertGreater(pq.ParquetFile(original / artifact).metadata.num_rows, 0)
             self.assertEqual(set(report["metrics"]), {"prices", "reference"})
             self.assertEqual(set(report["comparison"]), {"prices"})
             self.assertEqual(report["fallback_rows"], {})
             self.assertEqual({path.name for path in (original / "models").rglob("*.cbm")}, {"prices.cbm"})
+            for stage in ("features", "fit"):
+                artifact = Path("selections") / f"{stage}.parquet"
+                self.assertEqual((original / artifact).read_bytes(), (restored / artifact).read_bytes())
+                self.assertGreater(pq.ParquetFile(original / artifact).metadata.num_rows, 0)
             before = pq.read_table(original / 'predictions.parquet').to_pydict()
             self.assertEqual(before, pq.read_table(restored / 'predictions.parquet').to_pydict())
             self.assertEqual(len(before['target']), 2972)
