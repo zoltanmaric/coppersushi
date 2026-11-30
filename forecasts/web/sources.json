@@ -9,7 +9,7 @@
   },
   "inputs": {
     "path": "wiki/price-forecasting/data-sources.md",
-    "sha256": "f6849d38b29b877e058c5d17a66c44f644af7001974ddc231e57df342839fd70"
+    "sha256": "3fc8456f0f948bbefddd2038f09055bd5df9cd2c687338451918c88aa31ebe88"
   },
   "infrastructure": {
     "path": "wiki/price-forecasting/forecast-infrastructure.md",

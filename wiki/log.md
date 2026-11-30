@@ -774,3 +774,5 @@ Traced the transient alert to [map layer removal](copper-sushi-app.md) during a 
 ## [2026-11-30] decision | German generation forecast editions
 
 The [wind, solar and residual-load experiment](price-forecasting/research/german-renewable-generation.md#outcome) reproduced the price control and established a generation edition gap across the registered window.
+
+Registered-user [Value History](price-forecasting/data-sources.md#renewable-generation) confirmed that a required training quarter for each renewable feature lacks a retained pre-cutoff edition.

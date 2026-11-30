@@ -121,5 +121,41 @@
     "entsoe_public_value_detail": "recovery/entsoe/signed-out-detail-samples.csv",
     "rebase_cutoff_queries": "recovery/rebase",
     "electricity_maps_scope": "recovery/electricity-maps"
+  },
+  "registered_user_value_history": {
+    "mlflow_run_id": "c97bb854d973400c9d87044c5a924270",
+    "status": "FINISHED",
+    "positive_control": "Signed-in account identity matched. Retrieved both independently recorded Amprion load revisions for 2026-04-28 00:00 UTC.",
+    "views": [
+      "Germany country",
+      "50Hertz control area"
+    ],
+    "processes": [
+      "day ahead (A01)",
+      "current (A18)"
+    ],
+    "delivery_quarters_berlin": {
+      "wind_onshore": "00:00",
+      "wind_offshore": "00:00",
+      "solar": "12:00"
+    },
+    "coverage": {
+      "2025-10-15": {
+        "detail_cells": 12,
+        "source_histories_opened": 12,
+        "distinct_source_histories": 12,
+        "distinct_source_revisions": 12,
+        "eligible_revisions": 0
+      },
+      "2026-04-28": {
+        "detail_cells": 12,
+        "source_histories_opened": 26,
+        "distinct_source_histories": 20,
+        "distinct_source_revisions": 73,
+        "eligible_revisions": 0
+      }
+    },
+    "decision": "All six candidate fits remain blocked at the first required training date.",
+    "scope": "Every version returned for the sampled cells was checked. The full-window counts above come from the monthly extract screen."
   }
 }

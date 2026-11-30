@@ -17,7 +17,7 @@ Historical reproduction: [instructions](https://github.com/zoltanmaric/coppersus
 
 ## German generation editions
 
-The [WIS experiment](../../wiki/price-forecasting/research/german-renewable-generation.md#outcome) records the decision. The retained local MLflow store uses `FORECAST_DATA_ROOT=$HOME/.local/share/coppersushi/forecast-research/german-renewables`. Its MLflow parent holds the twelve File Library monthly ZIPs under `sources/fms`, acquisition receipts, the retained German rows and per-quarter coverage. Run from the repository root with the accepted price runtime. Each ZIP under `$EDITION_ARCHIVE` is named as in [sources.csv](german-renewables/sources.csv) with an additional `.zip` suffix.
+The [WIS experiment](../../wiki/price-forecasting/research/german-renewable-generation.md#outcome) records the decision. The retained local MLflow store uses `FORECAST_DATA_ROOT=$HOME/.local/share/coppersushi/forecast-research/german-renewables`. Its MLflow parent holds the twelve File Library monthly ZIPs under `sources/fms`, acquisition receipts, the retained German rows and per-quarter coverage. The linked registered-user recovery run holds private Value History bodies and request receipts under `value-history/`, and the matched load control, sampling code and validator under `verification/`. Run from the repository root with the accepted price runtime. Each ZIP under `$EDITION_ARCHIVE` is named as in [sources.csv](german-renewables/sources.csv) with an additional `.zip` suffix.
 
 ```sh
 PYTHONPATH=. python forecasts/evidence/german-renewables/audit.py "$EDITION_ARCHIVE" "$COVERAGE_OUTPUT"
