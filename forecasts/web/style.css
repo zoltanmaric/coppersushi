@@ -688,3 +688,11 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .aws-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .aws-flow li { border-top: 2px solid var(--accent); padding-top: 0.5rem; font-weight: 600; }
 .aws-flow small { display: block; margin-top: 0.35rem; color: var(--muted); font-weight: 400; }
+
+#worked-example { margin: 2rem 0 3rem; }
+#worked-example .controls { flex-wrap: wrap; }
+#example-step { max-width: 100%; }
+#example-detail h4 { margin-bottom: 0; overflow-wrap: anywhere; }
+#example-detail td, #example-detail th { text-align: left; }
+#example-detail td { font-family: monospace; }
+#example-id { overflow-wrap: anywhere; }

@@ -100,7 +100,7 @@ class ExplainTest(unittest.TestCase):
         output = Path(self.tmp.name) / 'export'
         self.assertEqual(export(self.run_dir, output), output / 'index.html')
         files = {p.relative_to(output).as_posix() for p in output.rglob('*') if p.is_file()}
-        self.assertEqual(files, {'app.js', 'data.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css', 'theme/palette.css', 'theme/article.css'})
+        self.assertEqual(files, {'app.js', 'data.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css', 'theme/palette.css', 'theme/article.css', 'worked-example.json'})
         payload = build_payload(self.run_dir)
         self.assertEqual(payload['presentation_sha256'],
                          {name: digest(output / name) for name in files - {'data.js'}})

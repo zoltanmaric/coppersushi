@@ -308,6 +308,17 @@
           </div>
           <a href="#explore" class="button-link">Explore results ↗</a>
         </div>
+        <article id="worked-example" hidden>
+          <h3>Follow two quarters through the model</h3>
+          <p id="example-intro"></p>
+          <div class="controls">
+            <label>Transformation <select id="example-step"></select></label>
+            <button type="button" id="example-back">← Previous</button>
+            <button type="button" id="example-next">Next →</button>
+          </div>
+          <section id="example-detail" aria-live="polite"></section>
+          <details><summary>Example provenance</summary><p id="example-id"></p></details>
+        </article>
         <h3>AWS production workflow</h3>
         <ol class="aws-flow" aria-label="Forecast production path">
           <li>Monthly fit <small>Training inputs → model in S3</small></li>

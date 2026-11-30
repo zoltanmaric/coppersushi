@@ -562,6 +562,44 @@
             : "No source fallback."
         }`;
     }
+    function renderWorkedExample() {
+      const example = D.worked_example;
+      if (!example) return;
+      $("worked-example").hidden = false;
+      $("example-intro").textContent = `Follow the 00:00 and 00:15 Berlin quarters for delivery on ${example.day}. See yesterday’s auction prices become model inputs, inspect the ${example.training_day} rows used for monthly training, then compare the predictions with the realised price in the official backtest.`;
+      $("example-id").textContent = `Registered backtest ${example.run} · snapshot ${example.snapshot} · monthly fit ${example.fit}. Daily features match the saved feature table. Raw model, ordered model and reference quantiles match every saved quarter within the registered numerical tolerance.`;
+      const select = $("example-step");
+      example.stages.forEach((stage, i) => option(select, i, `${i + 1}. ${stage.title}`));
+      function show(index) {
+        select.selectedIndex = index;
+        const stage = example.stages[index];
+        $("example-back").disabled = index === 0;
+        $("example-next").disabled = index === example.stages.length - 1;
+        const source = el("a", stage.owner);
+        source.href = `https://github.com/zoltanmaric/coppersushi/blob/34763080f9cf438bf044820085b8f0491206e2ab/forecasts/${stage.owner}`;
+        source.target = "_blank";
+        source.rel = "noopener";
+        const table = el("table");
+        const header = table.createTHead().insertRow();
+        for (const label of ["Field", "Data type", "Quarter 1", "Quarter 2"])
+          header.append(el("th", label));
+        const body = table.createTBody();
+        for (const [name, type] of Object.entries(stage.columns)) {
+          const row = body.insertRow();
+          row.append(el("th", name), el("td", type));
+          for (const sample of stage.rows) row.append(el("td", sample[name] ?? "null"));
+        }
+        const wrapper = el("div", null, "table-wrap");
+        wrapper.append(table);
+        $("example-detail").replaceChildren(el("h4", stage.contract), el("p", stage.description),
+          el("strong", `${stage.shape[0].toLocaleString()} rows × ${stage.shape[1]} fields · two records shown`),
+          wrapper, source);
+      }
+      select.onchange = () => show(select.selectedIndex);
+      $("example-back").onclick = () => show(select.selectedIndex - 1);
+      $("example-next").onclick = () => show(select.selectedIndex + 1);
+      show(0);
+    }
     function renderPipeline() {
       const root = $("pipeline");
       root.replaceChildren();
@@ -733,6 +771,7 @@
     };
     $("reference").onchange = () => renderDay();
     window.addEventListener("hashchange", route);
+    renderWorkedExample();
     renderPipeline();
     overview();
     route();

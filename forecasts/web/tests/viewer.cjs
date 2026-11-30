@@ -26,6 +26,21 @@ const change = (id, value) => {
   $(id).dispatchEvent(new window.Event("change"));
 };
 const data = window.FORECAST;
+if (data.worked_example) {
+  const stages = data.worked_example.stages;
+  assert.equal($("example-step").options.length, stages.length);
+  for (const [index, stage] of stages.entries()) {
+    change("example-step", String(index));
+    const rows = $("example-detail").querySelectorAll("tbody tr");
+    assert.equal(rows.length, stage.shape[1]);
+    assert.equal(rows[0].cells.length, 4);
+    assert($("example-detail").textContent.includes(stage.contract));
+  }
+  $("example-back").click();
+  assert.equal($("example-step").selectedIndex, stages.length - 2);
+  $("example-next").click();
+  assert($("example-next").disabled);
+}
 if (data.operations) {
   assert(!$("issued").hidden);
   assert.equal($("schedules").children.length, data.operations.schedules.length);

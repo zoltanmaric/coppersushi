@@ -21,7 +21,7 @@ Scores = dict[str, dict[str, float | int]]
 
 WEB = Path(__file__).resolve().parent
 PRESENTATION = {
-    **{name: WEB / name for name in ('app.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css')},
+    **{name: WEB / name for name in ('app.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css', 'worked-example.json')},
     'theme/article.css': ROOT / 'theme/article.css',
     'theme/palette.css': ROOT / 'theme/palette.css',
 }
@@ -134,6 +134,7 @@ def build_payload(run: Path) -> Report:
             'report': {k: report[k] for k in
                 ('metrics', 'comparison', 'delivery_rows', 'scored_rows', 'missing_truth', 'breakdowns',
                  'timing_limits', 'limitations', 'raw_crossing_fraction')},
+            'worked_example': json.loads((WEB / 'worked-example.json').read_text()),
             'pipeline': json.loads((WEB / 'pipeline.json').read_text()),
             'folds': folds, 'days': days}
 

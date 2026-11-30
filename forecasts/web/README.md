@@ -36,3 +36,13 @@ The [operations reader](../operations/README.md) checks the edition, monthly fit
 and on-time first read. Each due date appears even if verification fails.
 The browser opens the latest day and can switch between the two methods.
 The export is a dated offline snapshot. Run the command again to include new issues.
+
+## Worked transformation example
+
+**How it works** follows two August 31 training quarters and two September 30 forecast quarters from the registered backtest. The example uses its final scored day and the monthly fit that produced those predictions. Rebuild the offline sample from the registered run, its loaded snapshot directory and the original SMARD ZIP.
+
+```sh
+pixi run --locked python -m forecasts.web.worked_example "$BASELINE_RUN" "$SNAPSHOT" "$PRICE_ZIP" > /tmp/worked-example.json
+```
+
+Inspect the result, replace `forecasts/web/worked-example.json` and export the Observatory.
