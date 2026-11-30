@@ -1,13 +1,13 @@
 {
   "prices": {
-    "title": "Load SMARD auction prices",
-    "input": "Weekly quarter-hour JSON series from Bundesnetzagentur | SMARD.de, for the Germany–Luxembourg bidding zone. Values are in €/MWh.",
+    "title": "Load DE–LU auction prices",
+    "input": "ENTSO-E and SMARD day-ahead auction prices in €/MWh. November 21, 2026 uses the Austrian ENTSO-E price and the JAO Austria-to-Germany price spread.",
     "operation": "Parse delivery timestamps into UTC, check duplicates and retain negative prices. A price below zero is a market outcome, not a missing value.",
     "output": "Earlier eligible prices supply lag features and training labels. Delivery-day outcomes are joined separately for evaluation."
   },
   "snapshot": {
     "title": "Check and save auction prices",
-    "input": "SMARD auction prices and the timing evidence that came with them.",
+    "input": "Canonical auction price versions and the timing evidence for each.",
     "operation": "Validate units, quarter-hour timestamps and coverage. Save a fixed copy so later runs use exactly the same prices.",
     "output": "A frozen price snapshot and its recorded timing evidence.",
     "technical": "The price snapshot uses a typed Parquet table. A manifest identifies the source and records the file checksum so the saved inputs can be verified."
@@ -27,7 +27,7 @@
   "labels": {
     "title": "Choose past prices to learn from",
     "input": "Realised prices for delivery dates before the monthly fit.",
-    "operation": "The SMARD archive lacks revision timestamps. For the monthly fit, use prices assumed available by 11:00 Berlin on the day before the first delivery day being evaluated, under the archive timing policy. Each past day’s model inputs still use that day’s original information deadline; later revisions cannot replace them.",
+    "operation": "Select earlier labels eligible at 11:00 Berlin on the day before the first delivery of each month. Use source timestamps, archived receipts or the documented schedule assumption. Each training example keeps its own forecast cutoff.",
     "output": "Past inputs paired with prices the model can learn from. Prices for the month being evaluated are reserved for scoring predictions afterwards."
   },
   "fit": {
@@ -45,7 +45,7 @@
   },
   "truth": {
     "title": "Join realised prices after prediction",
-    "input": "Realised SMARD auction prices for evaluated delivery quarters.",
+    "input": "Latest retained canonical auction prices for the evaluated DE–LU delivery quarters.",
     "operation": "Match both forecasts to the actual price for the same delivery time, using UTC to distinguish repeated clock times in autumn. Scoring requires an actual price for every registered delivery quarter.",
     "output": "Matched forecast/outcome rows for evaluation, without feeding outcomes back into historical prediction."
   },
@@ -82,7 +82,7 @@
             {
               "id": "prices",
               "label": "Past electricity prices",
-              "sub": "SMARD · Germany–Luxembourg · €/MWh",
+              "sub": "ENTSO-E · SMARD · JAO",
               "kind": "data"
             }
           ]

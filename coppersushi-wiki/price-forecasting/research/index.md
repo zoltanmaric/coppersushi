@@ -1,10 +1,8 @@
 # Forecast research
 
-The [price-history baseline](prices-only-baseline.md) has a [recorded result](../evaluation.md#result). The earlier candidates remain deferred. [Retrospective baseline review](baseline-review.md) owns the observations and execution links. The [research-record contract](../forecast-infrastructure.md#research-history) separates wiki planning from MLflow execution evidence.
+The [published-price replay](published-prices.md) is the [registered benchmark](../evaluation.md#result). The [earlier price-history baseline](prices-only-baseline.md) documents the January–September comparison. The earlier candidates remain deferred. [Retrospective baseline review](baseline-review.md) owns the observations and execution links. The [research-record contract](../forecast-infrastructure.md#research-history) separates wiki planning from MLflow execution evidence.
 
 The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possible additions. Its first diagnostic checks whether median errors at each quarter position recur across development periods.
-
-The [published-price replay](published-prices.md) was selected on November 30, 2026.
 
 ## Candidates
 

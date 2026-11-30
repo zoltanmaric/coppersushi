@@ -22,7 +22,7 @@ For a revision marked witnessed, replay requires a receipt at or before the cuto
 
 ### Prices
 
-The frozen training and evaluation contract below uses SMARD. For daily issuance the shared archive selects ENTSO-E first, permits SMARD, and permits JAO spreads with an eligible free-source anchor. It records each input’s edition and rejects conflicting direct prices.
+The registered training and evaluation snapshot uses ENTSO-E and SMARD, plus JAO spreads with an ENTSO-E anchor for November 21, 2026. For daily issuance the shared archive selects ENTSO-E first, permits SMARD, and permits JAO spreads with an eligible free-source anchor. It records each input’s edition and rejects conflicting direct prices.
 
 [SMARD's Germany–Luxembourg price feed](https://www.smard.de/app/chart_data/4169/DE/index_quarterhour.json), filter `4169`, provides the weekly quarter-hour series. The diagnostic collector records the exact requests. October 2025–September 2026 contains 35,040 quarter-hours with native market resolution. Attribute Bundesnetzagentur | SMARD.de.
 

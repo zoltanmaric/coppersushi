@@ -786,3 +786,7 @@ Recorded the [settled quarter counts and delivery dates with witnessed price inp
 ## [2026-11-30] query | Source publication before forecast cutoff
 
 Recorded [which price-only forecasts have dated source versions and which depend on scheduled publication](price-forecasting/data-sources.md#prices).
+
+## [2026-11-30] decision | Registered price benchmark
+
+Promoted the [verified January–November comparison](price-forecasting/evaluation.md#result) at the user’s request.

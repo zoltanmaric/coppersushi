@@ -49,7 +49,7 @@ The spring clock change makes some same-clock lag quarters structurally nonexist
 
 ### Controls
 
-Fit the [registered prices/calendar model](research/prices-only-baseline.md) and compare it with the reference on the same quarters. Both methods must produce forecasts.
+Fit the [registered prices/calendar model](research/published-prices.md) and compare it with the reference on the same quarters. Both methods must produce forecasts.
 
 ## Reference
 
@@ -81,15 +81,8 @@ Historical input timing remains subject to the [availability limits](data-source
 
 The [registered configuration](../../forecasts/run-config.json) freezes dates, CatBoost settings, minimum reference history, resampling and numerical tolerance. [Implementation/setup](../../forecasts/README.md#local-model-evaluation) describes the fixed price features and explicit feature inventories saved before fitting. Changes after inspecting scores belong to a separate experiment.
 
-Monthly expanding evaluation covers January–September 2026. This is retrospective evaluation: All January–September dates were inspected in the earlier three-model comparison. Do not call them an untouched final holdout. Prospective forecasts after freezing provide fresh evidence; the single historical year does not establish multi-year robustness.
+Monthly expanding evaluation covers January 1 through November 30, 2026. Lag history starts October 1, 2025 and training examples start October 15. Each of the eleven monthly fits uses eligible earlier labels. These dates are retrospective development data.
 
 ## Result
 
-The [frozen proposal](research/prices-only-baseline.md) kept the original dates and 11:00 Berlin information deadline. Across 273 days, the model improved median absolute error but lost on the registered interval score. Its central 95% band covered 60.1% of quarters, versus 92.2% for the reference. Retain the seasonal reference for subsequent comparisons. This result establishes reproducibility on previously inspected dates. [Run identities, scores and verification](../../forecasts/reports/evaluation.json).
-
-The [retrospective review](research/baseline-review.md) covers the superseded three-feature-set experiment.
-
-On 2026-11-24, replay through the accepted run's archived code and locked runtime
-verified predictions and scores. The archive issuance implementation also
-reproduced all 26,204 prediction rows and the full score report exactly using the
-same frozen snapshot and saved models. [Reproduction command](../../forecasts/execution/README.md#run-and-reproduce)
+Across 334 delivery days (32,064 quarters), the seasonal reference won on weighted interval score, 21.66 versus 23.32 €/MWh for CatBoost. CatBoost had lower median absolute error, 31.81 versus 33.94 €/MWh. Its nominal 95% interval covered 57.6% of prices, compared with 90.6% for the reference. Both methods scored every quarter. The [published-price replay](research/published-prices.md) records the training decision and source rules. Ninety delivery dates required a publication-schedule assumption for at least one lag. [Run identities, scores and reproduction](../../forecasts/reports/evaluation.json).
