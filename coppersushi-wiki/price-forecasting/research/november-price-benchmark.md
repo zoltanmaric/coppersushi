@@ -10,4 +10,4 @@ The November 30 SMARD collection lacked exactly the 96 quarters of November 21. 
 
 ## Decision
 
-Accept the eleven-month comparison as the research benchmark. The seasonal reference retained its WIS advantage on the extended window. All predictions and outcomes in the earlier benchmark matched exactly. MLflow execution `942ce6f6f7db4ea990e7ccfd1addd2d6` retains the models and conclusion. [Scores and limitations](../evaluation.md#result) · [Run receipt](../../../forecasts/reports/evaluation.json)
+Accept the eleven-month comparison as the research benchmark. The seasonal reference retained its WIS advantage on the extended window. All predictions and outcomes in the earlier benchmark matched exactly. MLflow execution `e3bd9d54d2274d15acf87075d6d2d279` retains the models and conclusion. [Scores and limitations](../evaluation.md#result) · [Run receipt](../../../forecasts/reports/evaluation.json)

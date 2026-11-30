@@ -1,18 +1,18 @@
 {
-  "run_id": "e6f1a8d775ac4e9b8292b214",
+  "run_id": "0552568cb3bd44cf9cb16238",
   "model_method": "prices",
-  "mlflow_run_id": "942ce6f6f7db4ea990e7ccfd1addd2d6",
-  "metaflow_run_id": "ForecastEvaluation/1796047043801041",
-  "code_revision": "940b49bbd08fb751dae50140d1a6b7635d6d6a2b",
+  "mlflow_run_id": "e3bd9d54d2274d15acf87075d6d2d279",
+  "metaflow_run_id": "ForecastEvaluation/1796047461870042",
+  "code_revision": "82229876e89837c387aa0b9bebb7f5d87b6ae237",
   "proposal": {
-    "git_revision": "940b49bbd08fb751dae50140d1a6b7635d6d6a2b",
-    "sha256": "ea3f9e5b927086e674e93d2ec883903daeb9d4f0426210530f31d95158b57a96",
+    "git_revision": "82229876e89837c387aa0b9bebb7f5d87b6ae237",
+    "sha256": "891f09f0626b83d99ef49fd018d7afb7968a17e3ee302daab8ec4c15eccd75aa",
     "wiki_path": "coppersushi-wiki/price-forecasting/research/november-price-benchmark.md"
   },
-  "snapshot_id": "524d13b534bfb20a678410f9692b1ed65a0217a5528d2f97fbde05442416126c",
+  "snapshot_id": "fb6dd7b9de0eff389d6c6bb0803ceb66a739c0d0a0dddcbc780ba63f4b99f96b",
   "evidence_status": "accepted_baseline",
   "interpretation": "Retrospective January\u2013November benchmark. CatBoost improved median absolute error and lost to the seasonal reference on weighted interval score.",
-  "report_sha256": "10305c0820cbc923b92b36a8ee06914597382cfbc70a003828eadbd3f78330ac",
+  "report_sha256": "e2f12f421e4987e9018f400209548cc343ee4c2460cae5f7f910444bb971364a",
   "scored_quarters": 32064,
   "fallback_rows": {},
   "metrics": {
@@ -438,9 +438,9 @@
     "quarters": 26204,
     "all_prediction_fields_and_targets_identical": true
   },
-  "reproduction_attempt": "fe01b2daae9f43f2a0dc4cb9",
+  "reproduction_attempt": "4354e6d0eabd4d49bc7f69b3",
   "verification": {
-    "run_id": "e6f1a8d775ac4e9b8292b214",
+    "run_id": "0552568cb3bd44cf9cb16238",
     "predictions_match": true,
     "scores_match": true,
     "tolerance": {
