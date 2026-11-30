@@ -778,3 +778,7 @@ Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.m
 ## [2026-11-30] query | November prices-only benchmark
 
 The [monthly expanding benchmark](price-forecasting/evaluation.md#result) now includes October and November. The [forecast overview](price-forecasting.md) identifies the live fit separately.
+
+## [2026-11-30] query | November 21 archive coverage
+
+The [November benchmark source check](price-forecasting/research/november-price-benchmark.md) distinguishes reconstructed DE–LU prices from those available to the forecast at cutoff.

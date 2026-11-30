@@ -8,6 +8,8 @@ Report pooled and monthly weighted interval score, median errors, interval width
 
 The November 30 SMARD collection lacked exactly the 96 quarters of November 21. Both regional chart feeds and the CSV export confirmed the gap. Before fitting, the owner approved those 96 final Nord Pool German day-ahead prices corroborated by Energy-Charts. Keep the exchange update and actual retrieval time for each recovered row.
 
+A November 30 check of the [forecast resolver](../../../coppersushi/pipelines/market_data/README.md#price-selection) found that the archive’s first November 21 editions arrived on November 28. Neither SMARD nor ENTSO-E supplied a direct DE–LU price in those editions. With the November 28 archive evidence, the resolver reconstructed all 96 prices from other zones and JAO spreads. Each matched the [exchange prices used in the benchmark](../../../forecasts/reports/evaluation.json). At the November 21 11:00 Berlin cutoff for the next forecast, the archive supplied zero eligible quarters. See the [evaluation policy](../../../forecasts/evaluation/README.md#evaluation-policy) for how the runner treats inputs and scoring outcomes.
+
 ## Decision
 
 The [pre-fit plan with the approved source exception](https://github.com/zoltanmaric/coppersushi/blob/5c85254ad71b9b00a59dbaf2929d12b21839e0bd/coppersushi-wiki/price-forecasting/research/november-price-benchmark.md) preceded the first fit. The [proposal attached to the audited repeat](https://github.com/zoltanmaric/coppersushi/blob/82229876e89837c387aa0b9bebb7f5d87b6ae237/coppersushi-wiki/price-forecasting/research/november-price-benchmark.md) already included the first result. The repeat verified the archived source evidence and reproduced the same predictions.
