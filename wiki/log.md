@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] query | Shared agent instructions
+
+Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.md#project-instructions).
