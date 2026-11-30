@@ -52,3 +52,7 @@ dist/
 
 # Unpublished upstream issue/PR drafts are not implementation specs.
 /specs/upstream/
+
+
+# APM dependencies
+apm_modules/

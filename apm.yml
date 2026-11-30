@@ -1,0 +1,15 @@
+name: coppersushi
+version: 1.0.0
+description: APM project for coppersushi
+# Which agent platforms to deploy to.
+# Resolution order: --target flag > this field > 'apm config set target'
+# > auto-detect from filesystem.
+# Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, windsurf
+targets:
+  - codex
+dependencies:
+  apm:
+    - zoltanmaric/zaprega#921906a678d91108aeec7eede109a24e9e107912
+  mcp: []
+includes: auto
+scripts: {}

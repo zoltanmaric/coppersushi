@@ -1,0 +1,55 @@
+lockfile_version: '4'
+apm_version: 0.39.2
+manifest_targets:
+- codex
+dependencies:
+- repo_url: zoltanmaric/zaprega
+  name: zaprega
+  host: github.com
+  resolved_commit: 921906a678d91108aeec7eede109a24e9e107912
+  resolved_ref: 921906a678d91108aeec7eede109a24e9e107912
+  version: 0.1.0
+  package_type: apm_package
+  deployed_files:
+  - .agents/skills/llm-wiki
+  - .agents/skills/llm-wiki/LICENSE
+  - .agents/skills/llm-wiki/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/llm-wiki/LICENSE: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
+    .agents/skills/llm-wiki/SKILL.md: sha256:52ce59307a76f952ca3b5546eddb665083d5c885edac3e5d6031d6f4f2d2d454
+  content_hash: sha256:6d8e426f83d97b7526701c28648cc89dffe95c35eaa7645088d6782137cd0ba4
+  package_targets:
+  - claude
+  - codex
+  carried_licenses:
+  - path: .apm/skills/llm-wiki/LICENSE
+    source: LICENSE
+    hash: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
+deployments:
+- kind: project-relative
+  target: codex
+  value: .agents/skills/llm-wiki
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/llm-wiki/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
+- kind: project-relative
+  target: codex
+  value: .agents/skills/llm-wiki/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:52ce59307a76f952ca3b5546eddb665083d5c885edac3e5d6031d6f4f2d2d454
