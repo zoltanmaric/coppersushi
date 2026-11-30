@@ -6,8 +6,8 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: d61026e9492ab4c1e90d5a1ab72eeac7d4947421
-  resolved_ref: d61026e9492ab4c1e90d5a1ab72eeac7d4947421
+  resolved_commit: b2b84178dcc8b23b91aeea9a6407b406581a544f
+  resolved_ref: b2b84178dcc8b23b91aeea9a6407b406581a544f
   version: 0.1.0
   package_type: apm_package
   deployed_files:
@@ -62,9 +62,9 @@ dependencies:
     .agents/skills/model-selection/scripts/quota.py: sha256:b90d029136c6c1812ff40544ab82e43c5d453e928b451113cdf3092e471b6573
     .agents/skills/model-selection/tests/test_quota.py: sha256:6210d08c23dbc2cba3d9ad46b63f899ede626ca5d513a27d5fab7d314f7d0385
     .agents/skills/pull-request/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/pull-request/SKILL.md: sha256:0c5b3035bea85cc5df6d42f36f77c51410f782dca10e75b5da0be61f9313ecd0
+    .agents/skills/pull-request/SKILL.md: sha256:cee35ad381070b91aa03511bb8de7037691ebd69a988859ff955020c86c776a2
     .agents/skills/pull-request/references/pull_request_template.md: sha256:9a4a9b1da4c0d63dcd3f16b20444dfb435a645f9dc73b1dc2f52960773ba7ce8
-    .agents/skills/pull-request/scripts/coverage.py: sha256:55eec4a0b69d3c8b054ba5cf0c419052858743780b44ebed0d235d986385f2e9
+    .agents/skills/pull-request/scripts/coverage.py: sha256:feabd6fe983bb24be796ef4af532ac042436cf11dcdbf89972c4264b072961ca
     .agents/skills/reaper/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/reaper/SKILL.md: sha256:48b0c74e3d3abf755394278dfc08ff24618b37008068f82310a4d828ecad73ef
     .agents/skills/spec/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -72,7 +72,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:aa4b0bdaf91179bf35ecbb11acb09c75a00b15bae16b94691b4e809d2e3e235b
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:3766e9062a7f8624ddf00e109bd5ed79c04a92ea58a5f2530127b9af6d009df2
-  content_hash: sha256:e6438f9fdb5178b79888d13c3912d3461681ed90dcf3ba24a0af56e1d92afd75
+  content_hash: sha256:4b3245f49dd37c119a1a0aa0177a5f6b656f7d50f571f096cbc14bea9bcd1bbf
   package_targets:
   - claude
   - codex
@@ -314,7 +314,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:0c5b3035bea85cc5df6d42f36f77c51410f782dca10e75b5da0be61f9313ecd0
+  content_hash: sha256:cee35ad381070b91aa03511bb8de7037691ebd69a988859ff955020c86c776a2
 - kind: project-relative
   target: codex
   value: .agents/skills/pull-request/references/pull_request_template.md
@@ -332,7 +332,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:55eec4a0b69d3c8b054ba5cf0c419052858743780b44ebed0d235d986385f2e9
+  content_hash: sha256:feabd6fe983bb24be796ef4af532ac042436cf11dcdbf89972c4264b072961ca
 - kind: project-relative
   target: codex
   value: .agents/skills/reaper

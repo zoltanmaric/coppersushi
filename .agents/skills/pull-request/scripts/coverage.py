@@ -30,7 +30,7 @@ def template_prompts(template: str) -> list[str]:
     return prompts
 
 
-def questions(head: str) -> dict[str, str]:
+def questions(head: str, tree: set[str]) -> dict[str, str]:
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
     text = skill.read_text()
     lifecycle = text.split("## Lifecycle protocol\n", 1)[1].split("\n## ", 1)[0]
@@ -43,9 +43,13 @@ def questions(head: str) -> dict[str, str]:
         for row in rows:
             if row.strip():
                 result[f"{prefix}-{len(result) + 1}"] = " ".join(row.strip().split())
-    template_path = ".github/pull_request_template.md"
-    if template_path in git("ls-tree", "-r", "--name-only", head, template_path).splitlines():
-        template = git("show", f"{head}:{template_path}")
+    default_paths = {"pull_request_template.md", "docs/pull_request_template.md",
+                     ".github/pull_request_template.md"}
+    matches = sorted(path for path in tree if path.lower() in default_paths)
+    if len(matches) > 1:
+        raise SystemExit("Multiple default PR templates at the reviewed commit: " + ", ".join(matches))
+    if matches:
+        template = git("show", f"{head}:{matches[0]}")
     else:
         template = (skill.parent / "references" / "pull_request_template.md").read_text()
     for number, prompt in enumerate(template_prompts(template), start=1):
@@ -59,7 +63,7 @@ def scope(base: str, head: str) -> dict:
     tree = set(git("ls-tree", "-r", "--name-only", end).splitlines())
     owners = {str(parent / "README.md") for path in paths for parent in Path(path).parents}
     return {"base": start, "head": end, "changed": paths, "owner_readmes": sorted(owners & tree),
-            "questions": questions(end), "answers": {},
+            "questions": questions(end, tree), "answers": {},
             "critic": {"reviewer": "", "challenge": "", "disposition": ""}}
 
 

@@ -118,7 +118,7 @@ affected PR. Report the blocker if native merging fails.
 ### Command map (`gh stack`, official extension `github/gh-stack`)
 
 Prerequisite: `gh extension install github/gh-stack` — official, but not bundled with `gh`.
-`submit`, `push`, `sync`, and `link` may create or update pull requests without confirmation. `merge` changes the trunk and requires an explicit request.
+`submit`, `push`, `sync`, and `link` can push branches and create or update remote PRs without an interactive prompt. Verify publication is authorized for the affected branches before running any of them. `merge` changes the trunk and requires an explicit request.
 
 - `init [branches...] [--base <trunk>]` — start a stack, or adopt existing branches listed bottom→top.
 - `add <branch>` — new layer on top. Stage named paths before committing.

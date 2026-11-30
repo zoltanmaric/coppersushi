@@ -9,7 +9,7 @@ targets:
   - codex
 dependencies:
   apm:
-    - zoltanmaric/zaprega#d61026e9492ab4c1e90d5a1ab72eeac7d4947421
+    - zoltanmaric/zaprega#b2b84178dcc8b23b91aeea9a6407b406581a544f
   mcp: []
 includes: auto
 scripts: {}
