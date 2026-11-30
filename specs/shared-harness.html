@@ -11,7 +11,7 @@
 <header><a class="brand" href="#overview">COPPER SUSHI <span>/ ENGINEERING</span></a></header>
 <main>
   <div class="intro" id="overview">
-    <p class="eyebrow">SHARED AGENT HARNESS · PROPOSED DESIGN</p>
+    <p class="eyebrow">SHARED AGENT HARNESS · APPROVED SEQUENCE</p>
     <h1>How does a repo<br><em>learn from its work?</em></h1>
     <p class="dek">Zaprega gives a repository a way to remember what it learns, use that evidence to improve its rules and skills, and test whether those improvements work. A lesson that transfers can improve Zaprega itself. Microsoft’s Agent Package Manager (APM) delivers those changes to each consumer.</p>
   </div>
@@ -27,6 +27,7 @@
     </figure>
   </section>
   <section><h2>The first four pull requests in Zaprega</h2>
+    <p>Build these layers in a Zaprega PR worktree, starting from Zaprega’s main branch. Copper Sushi has its own PR worktree and stack for the wiki ingestion, this explainer and the later adoption change. The two stacks meet at the package revision recorded in Copper Sushi’s lockfile.</p>
     <ol>
       <li><strong>Give Zaprega a working wiki skill.</strong> Seed the APM package with the shared workflow for recall, recording and maintenance. Bootstrap an index and log so Zaprega can use its own skill. Verify that a fresh consumer can discover the installed skill, create its first sourced finding, and retrieve it in a later session.</li>
       <li><strong>Use the skill on this design conversation.</strong> Ingest the purpose of Zaprega, the packaging decision, the contribution loop and eval ownership. Check the cited public sources. A reader should be able to trace an installed skill edit back to the package and forward into another consumer.</li>
@@ -41,7 +42,7 @@
     <details><summary>Where the eval runs</summary><p>The package tests a clean install and exercises the assembled workflows through a normal user request. Pair each triggering case with a task where the skill should stay idle. Consumers own replays that depend on local permissions or tools. A consumer can run a shared grader from a second checkout at the locked revision.</p></details>
   </section>
   <section><h2>Rebuild Copper Sushi’s root rules</h2>
-    <p>The companion PR moves Copper Sushi’s local clauses into <code>.apm/instructions/coppersushi.instructions.md</code> and declares Zaprega as a dependency. A mixed rule can have two owners. For example, Zaprega can say where durable facts belong while Copper Sushi supplies its deployment runbook links.</p>
+    <p>In the Copper Sushi PR worktree, add an adoption branch above the design PR. Its companion Zaprega PR supplies the shared rules. The adoption PR moves Copper Sushi’s local clauses into <code>.apm/instructions/coppersushi.instructions.md</code> and declares Zaprega as a dependency. A mixed rule can have two owners. For example, Zaprega can say where durable facts belong while Copper Sushi supplies its deployment runbook links.</p>
     <p>Compare the old root with the compiled result clause by clause. Account for the intended behavior of every rule, including local permissions. Preview compilation in a scratch destination before handing the handwritten root to APM. Exercise Codex and Claude Code with a shared rule and a local rule, then repeat the install and compile to check reproducibility.</p>
     <p>The shared pull-request skill and its dependent skills follow this migration. The first four Zaprega layers can be reviewed without moving that workflow.</p>
   </section>
