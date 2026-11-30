@@ -10,7 +10,7 @@ from forecasts.config import RunConfig
 from forecasts.evaluation.workflow import prepare_features, score_predictions
 from forecasts.execution.tracking import finish, record_comparisons
 from forecasts.inputs.selection import InputReader
-from forecasts.inputs.snapshot import canonical, read_local
+from forecasts.inputs.snapshot import canonical, price_timing, read_local
 
 
 class ForecastEvaluation(FlowSpec):
@@ -30,7 +30,7 @@ class ForecastEvaluation(FlowSpec):
         if manifest["snapshot_id"] != self.settings.snapshot_id:
             raise ValueError("Run requires its frozen input snapshot")
         self.snapshot_id = manifest["snapshot_id"]
-        self.price_timing = manifest["timing_limits"]["prices"]
+        self.price_timing = price_timing(manifest)
         (Path(self.output) / "snapshot-manifest.json").write_bytes(canonical(manifest))
         self.next(self.features)
 

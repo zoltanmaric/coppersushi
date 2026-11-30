@@ -1,7 +1,7 @@
 {
   "prices": {
     "title": "Load DE–LU auction prices",
-    "input": "The saved run’s Germany–Luxembourg day-ahead auction prices in €/MWh.",
+    "input": "The saved run’s Germany–Luxembourg day-ahead auction prices in €/MWh. SMARD data are provided by Bundesnetzagentur | SMARD.de.",
     "operation": "Parse delivery timestamps into UTC, check duplicates and retain negative prices. A price below zero is a market outcome, not a missing value.",
     "output": "Earlier eligible prices supply lag features and training labels. Delivery-day outcomes are joined separately for evaluation."
   },

@@ -24,7 +24,7 @@ from forecasts.execution import data_root
 from forecasts.execution.tracking import record_execution
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
-from forecasts.inputs.snapshot import canonical, load, read_local
+from forecasts.inputs.snapshot import canonical, load, price_timing, read_local
 from forecasts.provenance import ROOT, digest
 
 
@@ -213,7 +213,7 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
         snapshot_manifest, tables = load(profile, region, bucket, config.snapshot_id, destination / "snapshot")
     else:
         raise ValueError("Provide a local snapshot or an S3 profile and bucket")
-    report = evaluate(InputReader(tables), config, destination, snapshot_manifest["timing_limits"]["prices"],
+    report = evaluate(InputReader(tables), config, destination, price_timing(snapshot_manifest),
                       restore_models=source / "models")
     expected = pq.read_table(source / "predictions.parquet").to_pydict()
     actual = pq.read_table(destination / "predictions.parquet").to_pydict()

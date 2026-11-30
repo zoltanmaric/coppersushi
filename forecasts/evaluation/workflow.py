@@ -11,7 +11,7 @@ from forecasts.evaluation.contracts import BacktestPredictions
 from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
-from forecasts.inputs.snapshot import read_local
+from forecasts.inputs.snapshot import price_timing, read_local
 from forecasts.model.features import build_features
 from forecasts.model.tables import Features
 
@@ -58,7 +58,7 @@ def main() -> None:
     if manifest["snapshot_id"] != config.snapshot_id:
         raise ValueError("Evaluation requires its configured input snapshot")
     args.output.mkdir(parents=True, exist_ok=False)
-    evaluate(InputReader(tables), config, args.output, manifest["timing_limits"]["prices"])
+    evaluate(InputReader(tables), config, args.output, price_timing(manifest))
 
 
 if __name__ == "__main__":
