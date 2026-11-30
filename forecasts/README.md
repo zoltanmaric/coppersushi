@@ -90,11 +90,23 @@ pixi run --locked python -m forecasts.monthly_fit --fit-day 2026-12-01 --config 
 
 ## Local model evaluation
 
-The November benchmark snapshot is retained under `november-benchmark/verified/snapshot/` in the shared forecast data root. On another machine, [load the registered snapshot from private storage](inputs/README.md#publish-or-load-a-fixed-snapshot) using the snapshot ID in the run settings. From a linked worktree, set `FORECAST_DATA_ROOT` to the primary checkout’s `data/forecasts` directory.
+From the repository root, set the snapshot path before downloading or evaluating. In a linked worktree, set `FORECAST_DATA_ROOT` to the primary checkout’s `data/forecasts` directory first.
 
 ```sh
 export BASELINE_SNAPSHOT="${FORECAST_DATA_ROOT:-$PWD/data/forecasts}/november-benchmark/verified/snapshot"
-pixi run --locked python -m forecasts.evaluation --snapshot "$BASELINE_SNAPSHOT" --output "$NEW_EVALUATION_DIRECTORY"
+```
+
+On a fresh machine, set `AWS_PROFILE` and `FORECAST_INPUT_BUCKET` for the [private research snapshot store](infra/README.md#snapshot-storage), then download to that same path.
+
+```sh
+snapshot_id=$(jq -er '.snapshot_id' forecasts/run-config.json)
+pixi run --locked -e runtime python -m forecasts.snapshot --profile "$AWS_PROFILE" --bucket "$FORECAST_INPUT_BUCKET" load "$snapshot_id" --directory "$BASELINE_SNAPSHOT"
+```
+
+Choose a new output directory and run the evaluation.
+
+```sh
+pixi run --locked -e runtime python -m forecasts.evaluation --snapshot "$BASELINE_SNAPSHOT" --output "$NEW_EVALUATION_DIRECTORY"
 ```
 
 Use the immutable snapshot named in [run-config.json](run-config.json) for the registered evaluation. Read the [evaluation workflow](evaluation/README.md) to follow the eleven monthly fits from January through November 2026. Use [tracked execution](execution/README.md) to retain a reproducible run.

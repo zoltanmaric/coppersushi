@@ -1,4 +1,10 @@
 {
+  "pre_fit_plan": {
+    "git_revision": "5c85254ad71b9b00a59dbaf2929d12b21839e0bd",
+    "sha256": "ea3f9e5b927086e674e93d2ec883903daeb9d4f0426210530f31d95158b57a96",
+    "wiki_path": "coppersushi-wiki/price-forecasting/research/november-price-benchmark.md"
+  },
+  "execution_context": "The proposal attached to the accepted execution records an audited repeat after the first November result was known. The pre_fit_plan includes the approved November 21 source exception.",
   "run_id": "0552568cb3bd44cf9cb16238",
   "model_method": "prices",
   "mlflow_run_id": "e3bd9d54d2274d15acf87075d6d2d279",
@@ -447,5 +453,10 @@
       "absolute": 1e-06,
       "relative": 1e-09
     }
+  },
+  "raw_source_rebuild": {
+    "archive_sha256": "2a70457aea4ceb430275d686734597cfdcdcac92b62e8cf0eb27b99dd9beb39e",
+    "rebuilt_prices_sha256": "868756d37fb88c3a3bcb6d609b623cb657e3c1fe2e9030fae956bd744920003a",
+    "manifest_and_price_table_byte_identical": true
   }
 }

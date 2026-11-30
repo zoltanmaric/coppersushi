@@ -10,4 +10,6 @@ The November 30 SMARD collection lacked exactly the 96 quarters of November 21. 
 
 ## Decision
 
+The [pre-fit plan with the approved source exception](https://github.com/zoltanmaric/coppersushi/blob/5c85254ad71b9b00a59dbaf2929d12b21839e0bd/coppersushi-wiki/price-forecasting/research/november-price-benchmark.md) preceded the first fit. The [proposal attached to the audited repeat](https://github.com/zoltanmaric/coppersushi/blob/82229876e89837c387aa0b9bebb7f5d87b6ae237/coppersushi-wiki/price-forecasting/research/november-price-benchmark.md) already included the first result. The repeat verified the archived source evidence and reproduced the same predictions.
+
 Accept the eleven-month comparison as the research benchmark. The seasonal reference retained its WIS advantage on the extended window. All predictions and outcomes in the earlier benchmark matched exactly. MLflow execution `e3bd9d54d2274d15acf87075d6d2d279` retains the models and conclusion. [Scores and limitations](../evaluation.md#result) · [Run receipt](../../../forecasts/reports/evaluation.json)
