@@ -84,7 +84,7 @@ part of the repository:
 
 - [`AGENTS.md`](AGENTS.md) holds the rules the agents follow here. Every directory with rules of its own
   has one.
-- [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke. The wiki skill comes from [Zaprega](https://github.com/zoltanmaric/zaprega). Its deployed files are checked in, so a fresh clone works in both Codex and Claude. To restore the pinned package, run `apm install --target codex`. When upgrading it, [compile the instructions in scratch](https://github.com/zoltanmaric/zaprega/blob/921906a678d91108aeec7eede109a24e9e107912/README.md) and refresh the shared section in the root `AGENTS.md`.
+- [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke. The wiki skill comes from [Zaprega](https://github.com/zoltanmaric/zaprega). Its deployed files are checked in, so a fresh clone works in both Codex and Claude. Run `apm update --yes` to refresh the lockfile and skill from Zaprega `main`. Every pull request checks them against the latest upstream commit. If the shared rules changed, [compile the instructions in scratch](https://github.com/zoltanmaric/zaprega/blob/921906a678d91108aeec7eede109a24e9e107912/README.md) and refresh the shared section in the root `AGENTS.md`.
 - [`coppersushi-wiki/`](coppersushi-wiki/) holds domain knowledge and design decisions. [`specs/`](specs/) holds the working design specs.
 
 [Git hooks](git-hooks/README.md) owns the repository-wide checkout guard, its installer and tests.

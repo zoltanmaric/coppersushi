@@ -7,7 +7,7 @@ dependencies:
   name: zaprega
   host: github.com
   resolved_commit: 921906a678d91108aeec7eede109a24e9e107912
-  resolved_ref: 921906a678d91108aeec7eede109a24e9e107912
+  resolved_ref: main
   version: 0.1.0
   package_type: apm_package
   deployed_files:
