@@ -48,3 +48,5 @@ In a fission replay, a fresh lead reviewing the historical forecast PR offered a
 ## Project instructions
 
 Claude Code v2.1.277 introduced direct loading of root and nested `AGENTS.md` files. With default settings, a project `CLAUDE.md` or `CLAUDE.local.md` in the working directory or an ancestor takes precedence. Claude skips instructions under `.agents/`, so the root instructions point skill authors to the scoped guidance there. [Claude Code project memory](https://code.claude.com/docs/en/memory#agents-md)
+
+Copper Sushi uses [Zaprega’s shared wiki workflow](https://github.com/zoltanmaric/zaprega) through the [pinned APM dependency](../apm.yml). The shared skill decides when a reading earns a digest. The [local wiki rules](AGENTS.md) own public-source attribution, literature format, maintenance and the code-mirror log exception.

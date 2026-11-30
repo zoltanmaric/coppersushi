@@ -2,6 +2,8 @@
 
 ## Concepts
 
+- [LLM wiki pattern](karpathy-llm-wiki.md) — original reference for schema changes
+
 - [polish-allocation-constraints.md](polish-allocation-constraints.md) — Polish cap sources, bounds, map selection and reserve context
 - [polish-balancing-capacity-procurement.md](polish-balancing-capacity-procurement.md) — required and basic purchased MW, source fields, publication versions and time alignment
 - [polish-export-cap-investigation.md](polish-export-cap-investigation.md) — interval-level investigation of Polish export caps, reserve evidence and the protectionism hypothesis

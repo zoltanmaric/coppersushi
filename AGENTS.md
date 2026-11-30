@@ -1,6 +1,6 @@
 # Agent Guidelines
 
-- **wiki-memory** — At the start of every conversation, read `coppersushi-wiki/index.md` and the pages relevant to the task before researching or proposing work. Treat the wiki as long-term project memory. Before finishing a turn that establishes new project knowledge, use the `llm-wiki` skill to save supported findings without waiting to be asked.
+- **wiki-memory** — At the start of every conversation, read `coppersushi-wiki/index.md` and the pages relevant to the task before researching or proposing work. Treat the wiki as long-term project memory.
 
 - **cross-agent** — Use `AGENTS.md` for shared Codex and Claude Code instructions. Keep skills in `.agents/skills/` and expose them to Claude Code through the `.claude/skills` symlink. When editing skills, read [.agents/skills/AGENTS.md](.agents/skills/AGENTS.md).
 
@@ -34,7 +34,7 @@
 
 - **absolute-paths** — Never `cd` inside a command chain: the working directory persists across `&&` and `;`, so every later step silently runs elsewhere. Use absolute paths, `git -C`, and put any `cd` inside the subshell that needs it.
 
-- **file-urls** — Refer to files in chat by their full `file:///` URL, never by a bare or relative path.
+- **file-urls** — For wiki notes, use the checkout-specific links in the `llm-wiki` skill. For other files in chat, use their full `file:///` URL.
 
 - **named-adds** — Stage named paths, never `git add -A` or `git add .`: untracked files you didn't mean to commit ride along silently.
 
@@ -42,7 +42,7 @@
 
 - **pragmatic-delegation** — Delegate substantial independent tasks in parallel when the harness permits it and the benefit outweighs coordination overhead. Give each agent a focused brief. Use the [model-selection skill](.agents/skills/model-selection/SKILL.md) before launching a subagent, selecting a reviewer or escalating a model.
 
-- **worktrees** — Before writing in the shared root checkout, including automatic wiki updates, run `git status --short --untracked-files=all`. If any staged, unstaged or untracked change is outside this conversation’s work, use a dedicated worktree. Create worktrees under the gitignored `worktrees/` directory. In a dedicated worktree, skip the root check.
+- **worktrees** — Create task worktrees under the gitignored `worktrees/` directory. Follow the shared checkout ownership rules below.
 
 - **required-inputs** — When a required input is missing or a required step fails, mark the affected result as failed and identify the cause and affected records or dates. Use a substitute only within an agreed exception and identify each use in the output. Before proposing an exception, verify the failure and explain why a local fix cannot recover the required result. Capture the available diagnostic evidence at the earliest source boundary we control, and verify that the reason and affected records remain visible when a caller retries, substitutes data, or reports failure.
 
@@ -57,3 +57,42 @@
 - **css-styling** — Put styling in CSS files. Use inline styles or embedded style blocks only when a strong technical constraint requires them (for example, a self-contained iframe); explain the constraint beside the exception. For Copper Sushi HTML explainers and specs, load the [Copper Sushi theme](theme/article.css) before page-specific CSS and follow its [masthead and introduction markup](forecasts/web/index.html), unless the user supplies a different visual reference.
 
 - **product-names** — Use “Critical Elements ⚡️” and “Power Flow 🍣”, including their emojis, in user-facing titles, navigation and links.
+
+## Shared instructions from Zaprega
+
+Use the worktree assigned to this task for all edits, including automatic wiki
+updates. Resolve paths from that worktree. A vault open in Obsidian does not
+determine where to write.
+
+When starting from the primary checkout, check the branch and working tree
+immediately before the first write. Use `git worktree list --porcelain` to
+identify checkouts and `git status --short --branch --untracked-files=all`
+to see the branch, staged edits, unstaged edits and untracked files.
+
+Unless the user has assigned this task the primary checkout and its current
+work, treat any of these as a reason to use a separate worktree: changes are
+present, HEAD is detached, the branch differs from the repository's default
+branch, or another task is known to be using the checkout. A clean default
+branch alone cannot establish exclusive use. For concurrent or uncertain
+ownership, create a task worktree even if the status is clean.
+
+Create the worktree on a new topic branch from the default branch, or the
+task's specified base. Leave the occupied checkout and its changes in place.
+If a separate checkout cannot be created, report the blocked write. When
+you create one, tell the user its path and branch and link the changed file
+in that checkout.
+
+When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
+
+At the start of each conversation, read the index of the wiki that owns the
+task and the pages relevant to it before investigating or proposing work.
+Use repository and component instructions to locate that wiki.
+
+Answer questions about project findings from the owning wiki. When a source
+reports a project result missing there, use the llm-wiki skill before replying:
+save the digest, link it from the owning topic, and cite that topic in the
+answer. This routine wiki edit is authorized even for a question phrased
+“What did the source establish?” Honor an explicit read-only request.
+If the finding is already recorded, cite its existing note. If the task only
+screens a source and it yields no reusable finding about the project, explain
+its relevance in chat and leave the wiki, including its log, unchanged.
