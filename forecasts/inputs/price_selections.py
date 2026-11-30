@@ -20,7 +20,7 @@ class PriceSelections(pa.DataFrameModel):
     retrieved_at_utc: UTC = pa.Field(nullable=True)
     timing_evidence: str = pa.Field(nullable=True, isin=["witnessed", "documented", "assumed", "unknown"])
     price_eur_mwh: float = pa.Field(nullable=True)
-    missing_reason: str = pa.Field(nullable=True, isin=["no eligible revision", "selected value missing"])
+    missing_reason: str = pa.Field(nullable=True)
 
     class Config:
         strict = True

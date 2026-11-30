@@ -7,7 +7,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 import pyarrow as pa
 
-from forecasts.inputs.availability import available_at
+from forecasts.inputs.availability import available_at, timing_rejections
 from forecasts.inputs.input_config import FIELDS, WEATHER_LOCATIONS
 from forecasts.inputs.input_types import DemandVersion, PriceSeries, Row
 from forecasts.inputs.prices import PriceHistory, PriceVersions, latest_versions, read_prices, select_history
@@ -45,6 +45,13 @@ class InputReader:
             candidates = cast(DataFrame[PriceVersions], candidates.filter(
                 pl.col("valid_utc").dt.convert_time_zone(str(BERLIN)).dt.date() >= earliest_day))
         return select_history(candidates, day, deadline, live)
+
+    def rejected_price_reasons(self, quarters: pl.Series, deadline: datetime, *, live: bool) -> pl.DataFrame:
+        """Explain why retained revisions failed the cutoff for unmatched quarters."""
+        return (self._prices.join(quarters.to_frame(), on="valid_utc", how="semi")
+                .select("valid_utc", timing_rejections(deadline, live=live).alias("rejection"))
+                .explode("rejection").drop_nulls("rejection")
+                .group_by("valid_utc").agg(pl.col("rejection").unique().sort().str.join("; ")))
 
     def realized_prices(self) -> PriceSeries:
         """Read the latest retained prices for retrospective scoring or diagnostics."""

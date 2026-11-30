@@ -26,6 +26,10 @@ class SelectionTests(TestCase):
         records["prices"] = [old, dict(old, version_id="correction", price_eur_mwh=80.,
                                       source_update_utc=deadline-timedelta(minutes=2),
                                       retrieved_at_utc=deadline+timedelta(minutes=2))]
+        late = valid + timedelta(minutes=15)
+        records["prices"].append(dict(old, valid_utc=late, version_id="late",
+                                      source_update_utc=deadline+timedelta(minutes=1),
+                                      retrieved_at_utc=deadline+timedelta(minutes=2)))
         with TemporaryDirectory() as temp:
             with record_selections(reader(records), Path(temp), "features", prior) as inputs:
                 for live, expected in [(False, 80.), (True, 50.)]:
@@ -39,4 +43,7 @@ class SelectionTests(TestCase):
         self.assertEqual(selected["price_eur_mwh"].to_list(), [80., 50.])
         missing = rows.filter(pl.col("version_id").is_null())
         self.assertEqual(missing.height, 190)
-        self.assertEqual(missing["missing_reason"].unique().to_list(), ["no eligible revision"])
+        self.assertEqual(missing.filter(pl.col("valid_utc") == late)["missing_reason"].to_list(),
+                         ["source update after cutoff", "receipt after cutoff; source update after cutoff"])
+        absent = missing.filter(pl.col("valid_utc") != late)
+        self.assertEqual(absent["missing_reason"].unique().to_list(), ["no snapshot revision"])

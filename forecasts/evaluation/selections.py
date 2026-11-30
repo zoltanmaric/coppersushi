@@ -30,12 +30,15 @@ class SelectionRecorder:
         request = (day, deadline, live, earliest_day)
         grid = pl.DataFrame({"valid_utc": list(quarters(earliest_day or self.history_start, day))},
                             schema={"valid_utc": pl.Datetime("us", "UTC")})
-        rows = grid.join(revisions, on="valid_utc", how="full", coalesce=True, maintain_order="right_left").with_columns(
+        rows = grid.join(revisions, on="valid_utc", how="full", coalesce=True, maintain_order="right_left")
+        missing = rows.filter(pl.col("version_id").is_null())["valid_utc"]
+        rejections = self.reader.rejected_price_reasons(missing, deadline, live=live)
+        rows = rows.join(rejections, on="valid_utc", how="left", maintain_order="left").with_columns(
             pl.lit(day).alias("request_day"),
             pl.lit(deadline).dt.convert_time_zone("UTC").alias("cutoff_utc"),
             pl.lit("receipt_required" if live else "historical").alias("policy"),
             (pl.col("valid_utc") + pl.duration(minutes=15)).alias("end_utc"),
-            pl.when(pl.col("version_id").is_null()).then(pl.lit("no eligible revision"))
+            pl.when(pl.col("version_id").is_null()).then(pl.col("rejection").fill_null("no snapshot revision"))
             .when(pl.col("price_eur_mwh").is_null()).then(pl.lit("selected value missing"))
             .otherwise(None).alias("missing_reason"))
         selected = PriceSelections.validate(rows.select(PriceSelections.to_schema().columns.keys()))
