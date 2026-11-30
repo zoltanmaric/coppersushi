@@ -27,6 +27,7 @@ jobs:
         run: |
           apm install --frozen
           apm update --yes
+          diff -u .agents/skills/pull-request/references/pull_request_template.md .github/pull_request_template.md
           changes=$(git status --porcelain --untracked-files=all)
           if [[ -n "$changes" ]]; then
             echo "$changes"
