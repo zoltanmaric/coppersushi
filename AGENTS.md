@@ -6,7 +6,9 @@
 
 - **public-repo** — Everything here is public: code, wiki, commit messages, PR bodies, review comments. Nothing enters that isn't already public — no secrets, no private repositories or their paths, no employer or client material, no personal information. When knowledge came from a private source, carry the idea, never the pointer. Secrets live in the gitignored `.secrets/`.
 
-- **main-push** — Ask before pushing directly to `main`. Push topic branches and create or update their pull requests without separate confirmation.
+- **main-push** — Ask before pushing directly to `main`. Push completed work on a requested task’s topic branch and open or update its PR without separate confirmation, including standalone PRs. A merge requires an explicit user request.
+
+- **post-PR cleanup** — After a PR closes or merges, remove this task’s unused local branch and worktree without separate confirmation once the pull-request skill’s ownership and recovery checks pass. Archive managed worktrees through the worktree manager.
 
 - **commit-cadence** — Commit deliberately, not per turn. Don't commit after every instruction — the user often adjusts what they just asked for, and those adjustments belong in the same commit as the original change, not in a follow-up. Let work accumulate across a few turns, then group it into atomic, cohesive commits when a piece of work has settled.
 
