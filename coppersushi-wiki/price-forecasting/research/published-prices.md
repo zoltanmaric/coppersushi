@@ -1,0 +1,5 @@
+# Prices published by forecast cutoff
+
+Selected on 2026-11-30 after the [source timing audit](../data-sources.md#prices). Test whether the registered prices-only model beats the seasonal reference on January 1 through November 30, 2026 under published-by-cutoff replay. Use October 1, 2025 for lag history and October 15 for the first training example. Refit on expanding history before each delivery month. Fix the registered features, hyperparameters and metrics. Compare both methods on every physical delivery quarter, with pooled and monthly weighted interval score and median absolute error. Keep the result regardless of which method wins.
+
+Use canonical ENTSO-E and SMARD price versions, with JAO spreads and an eligible ENTSO-E anchor where needed. Accept documented schedule assumptions as recorded in the audit. Apply each training example’s historical forecast cutoff and each month’s fit cutoff to its labels. Use the latest retained canonical truth for scoring. Stop on missing required rows, conflicting prices or fallback. The cost is eleven monthly fits. These dates are retrospective development data.

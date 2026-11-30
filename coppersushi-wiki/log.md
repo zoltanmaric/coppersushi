@@ -778,3 +778,11 @@ Recorded [when Claude Code loads AGENTS.md directly](agent-harness-engineering.m
 ## [2026-11-30] decision | Forecast input eligibility
 
 Withdrew the November benchmark because it used a later source exception as forecast input. The [backtest evaluation policy](../forecasts/evaluation/README.md#evaluation-policy) describes the November 22 missed issue under the archive cutoff.
+
+## [2026-11-30] query | Price archive replay coverage
+
+Recorded the [settled quarter counts and delivery dates with witnessed price inputs](price-forecasting/data-sources.md#prices).
+
+## [2026-11-30] query | Source publication before forecast cutoff
+
+Recorded [which price-only forecasts have dated source versions and which depend on scheduled publication](price-forecasting/data-sources.md#prices).

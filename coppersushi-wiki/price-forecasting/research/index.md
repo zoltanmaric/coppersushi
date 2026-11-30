@@ -4,6 +4,8 @@ The [price-history baseline](prices-only-baseline.md) has a [recorded result](..
 
 The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possible additions. Its first diagnostic checks whether median errors at each quarter position recur across development periods.
 
+The [published-price replay](published-prices.md) was selected on November 30, 2026.
+
 ## Candidates
 
 | Proposal | Status | What it teaches / expected value | Rough cost | Relationship |
