@@ -783,6 +783,10 @@ Recorded [which wiki instructions come from Zaprega and which Copper Sushi maint
 
 Use [Zaprega’s harness engineering](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md) for the shared method. The [local evidence](agent-harness-engineering.md) preserves the browser incident, delegation trials and forecast handoff results.
 
+## [2026-11-30] decision | Shared ML release guidance
+
+The [forecast design guide](forecasting-system-design.md#principles) links to Zaprega for run provenance and release checks. Copper Sushi owns issue-time eligibility and replay of published editions.
+
 ## [2026-11-30] adoption | Shared PR workflow
 
 Recorded [ownership of the pull-request skills and local workflow](agent-workflow-design.md).
