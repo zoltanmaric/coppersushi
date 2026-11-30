@@ -770,3 +770,7 @@ The [forecast execution design](price-forecasting/forecast-infrastructure.md#clo
 ## [2026-11-29] query | Critical Elements day navigation
 
 Traced the transient alert to [map layer removal](copper-sushi-app.md) during a delivery-day switch.
+
+## [2026-11-30] ingest | Shared agent harness distribution
+
+Recorded the [choice of APM, contribution workflow and evaluation ownership](agent-harness-engineering.md#sharing-a-harness-across-repositories).
