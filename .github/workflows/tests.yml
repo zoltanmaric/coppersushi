@@ -23,6 +23,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+      - name: Check for tracked CLAUDE.md files
+        run: |
+          files=$(git ls-files -- ':(icase,glob)**/claude.md')
+          if [[ -n "$files" ]]; then
+            echo "Remove these files and use AGENTS.md for shared instructions:"
+            printf '%s\n' "$files"
+            exit 1
+          fi
       - name: Select checks
         id: select
         env:

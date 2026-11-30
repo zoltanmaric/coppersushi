@@ -1,7 +1,7 @@
 # Continuous integration
 
 [`tests.yml`](tests.yml) runs on non-draft pull requests and manual requests.
-A small selection job chooses the check groups; the container check starts independently.
+The selection job rejects tracked `CLAUDE.md` files at any depth, ignoring case, then chooses the check groups; the container check starts independently.
 
 | Group | Responsibility | Reason for the boundary |
 |---|---|---|
