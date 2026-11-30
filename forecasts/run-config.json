@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "model_method": "prices",
-  "snapshot_id": "524d13b534bfb20a678410f9692b1ed65a0217a5528d2f97fbde05442416126c",
+  "snapshot_id": "fb6dd7b9de0eff389d6c6bb0803ceb66a739c0d0a0dddcbc780ba63f4b99f96b",
   "history_start": "2025-10-01",
   "train_start": "2025-10-15",
   "evaluation_start": "2026-01-01",
