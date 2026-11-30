@@ -19,13 +19,42 @@ with the percent-encoded absolute note path as its `path` parameter. For a
 linked worktree, use a local file link to its absolute note path. If the user
 already opened that worktree’s vault in Obsidian, its exact path works in an
 Obsidian URI too. The checkout location determines the link even on a PR branch.
-Within the repository, use relative Markdown links between files.
+Within a vault, use relative Markdown links between files.
 
 ## Recall
 
-Read the repository's wiki instructions when present. Start at the vault’s `index.md`,
-then read the owning pages, including their evidence and limits. Verify claims
-against the original sources when the answer depends on their accuracy or date.
+Read the repository's wiki instructions and the owning vault’s `index.md`.
+In Zaprega itself, read its own vault once. In a consumer, verify the
+installed revision **before reading or searching shared pages**. From the
+current checkout’s Git root, compare `resolved_commit` in
+`apm_modules/zoltanmaric/zaprega/.apm-pin` with `resolved_commit` for
+`zoltanmaric/zaprega` in this checkout’s `apm.lock.yaml`. The ignored
+dependency can survive a branch switch or be missing in a new worktree.
+
+Use the installed shared wiki only when both commits are present and match.
+If the pin is missing, unreadable or mismatched and shared evidence is needed,
+run `apm install --frozen` from this checkout when installation is available,
+the lock identifies Zaprega and writes are authorized. Recheck the two commits
+after installation. If you cannot establish a match, leave the shared copy
+unused, answer from verified sources and identify any shared evidence you
+could not verify. Respect read-only requests.
+
+Read the verified shared index at
+`apm_modules/zoltanmaric/zaprega/zaprega-wiki/index.md`. When looking up a
+topic, search both directories locally. Explicitly include the ignored
+dependency, for example with `rg --no-ignore -n -e 'search term' -- <owning-vault> apm_modules/zoltanmaric/zaprega/zaprega-wiki`.
+Distinguish shared guidance from local decisions or exceptions.
+
+In a consumer note or chat reply, cite a shared page using
+`https://github.com/zoltanmaric/zaprega/blob/<resolved_commit>/zaprega-wiki/<page>`
+with the Zaprega dependency’s revision from this checkout's `apm.lock.yaml`.
+For each local source cited alongside a shared one, use a relative link inside
+a consumer note and a checkout-specific link in the reply: an Obsidian
+`open?path=` URI for the primary vault or an absolute file link in a linked
+worktree (an explicitly opened worktree vault can also use its Obsidian URI).
+Treat the installed shared vault as read-only. A shared finding belongs in
+a Zaprega change, and a consumer exception belongs in its owning local vault.
+Verify claims against the original sources when the answer depends on their accuracy or date.
 
 ## Record
 
