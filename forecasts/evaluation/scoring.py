@@ -12,7 +12,6 @@ import polars as pl
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
 from forecasts.evaluation.contracts import BacktestPredictions, EvaluationResult, Predictions, ScoredPredictions
 from forecasts.inputs.input_types import PriceSeries, Report
-from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import structural_lag_gap
@@ -22,7 +21,7 @@ QUANTILES = np.array(FIXED_QUANTILES)
 
 
 def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
-                    config: RunConfig) -> EvaluationResult:
+                    config: RunConfig, price_timing: str) -> EvaluationResult:
     """Join realised prices only after prediction, then score common target rows.
 
     Require the complete registered grid, baseline and benchmark forecasts and realised
@@ -60,7 +59,7 @@ def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
         "fallback_rows": {}, "prediction_failures": backtest.failures,
         "raw_crossing_rows": backtest.crossing_rows,
         "raw_crossing_fraction": {name: count / len(predictions) for name, count in backtest.crossing_rows.items()},
-        "folds": backtest.folds, "timing_limits": {"prices": TIMING["prices"]},
+        "folds": backtest.folds, "timing_limits": {"prices": price_timing},
         "limitations": ["Retrospective single-year evaluation; January–September 2026 was inspected in the earlier baseline.",
                         "Historical price availability is assumed.",
                         "Intervals are marginal per quarter; no trading-profitability or daily-readiness claim."]}

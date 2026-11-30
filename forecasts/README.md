@@ -90,7 +90,10 @@ pixi run --locked python -m forecasts.monthly_fit --fit-day 2026-12-01 --config 
 
 ## Local model evaluation
 
+The November benchmark snapshot is retained under `november-benchmark/snapshot/` in the shared forecast data root. From a linked worktree, set `FORECAST_DATA_ROOT` to the primary checkout’s `data/forecasts` directory.
+
 ```sh
+export BASELINE_SNAPSHOT="${FORECAST_DATA_ROOT:-$PWD/data/forecasts}/november-benchmark/snapshot"
 pixi run --locked python -m forecasts.evaluation --snapshot "$BASELINE_SNAPSHOT" --output "$NEW_EVALUATION_DIRECTORY"
 ```
 
