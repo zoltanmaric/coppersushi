@@ -36,8 +36,8 @@
     </ol>
     <details><summary>What belongs in the first skill?</summary><p>Both workflows start at the index, give each finding one home, cite the evidence and log changes in understanding. The shared skill can also distinguish source findings from project decisions and report what was actually read. Review differences in disclosure, transfer permissions and log format with the maintainer before deciding which conventions to share. Starting a new wiki requires only the files that recall and recording need.</p></details>
   </section>
-  <section><h2>Open decision: who marks a PR ready?</h2>
-    <p>Copper Sushi requires a complete, verified layer. A second convention also requires explicit human approval. In a workflow where ready status starts CI, this choice determines who can start the checks. Decide which rule Zaprega should teach before extracting the PR workflow.</p>
+  <section><h2>When an agent may mark a PR ready</h2>
+    <p>An agent may mark a PR ready for review once the work is complete and all checks available in draft have passed. This lets the agent start CI that runs only after a PR is ready. Merge approval is a separate decision.</p>
   </section>
   <section><h2>Try an improvement from either end</h2>
     <details open><summary>A deployed skill misses a real failure</summary><p>Improve the installed skill in the consumer and replay the failure. Run <code>apm export-patch</code> before reinstalling. Apply the patch at its recorded upstream revision and review it in the package. Each consumer adopts the fix with <code>apm update</code>. Keep private fixtures and traces in their owning repo.</p></details>
