@@ -4,7 +4,7 @@ The [forecast contract](germany-luxembourg.md) defines the market and deadline. 
 
 ## Promise
 
-Every forecast can explain exactly which data and code produced it, and an agent can reproduce it with one command. The run records the exact inputs, code, configuration and environment. Engineering quality means clear contracts, reliable execution and fast experiments.
+A researcher should be able to reproduce an issued forecast with one command. The edition must identify its saved fit and the market inputs it used.
 
 Every forecast uses only information available by its issue deadline. Historical evaluation follows the same rule; unverified availability is recorded as an assumption. Reproducing a result does not prove that it was free of future information. The [point-in-time contract](data-sources.md#point-in-time) defines eligibility.
 
