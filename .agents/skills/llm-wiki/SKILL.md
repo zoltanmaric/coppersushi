@@ -24,18 +24,26 @@ Within a vault, use relative Markdown links between files.
 ## Recall
 
 Read the repository's wiki instructions and the owning vault’s `index.md`.
-In a consuming checkout, also read the installed shared index at
-`apm_modules/zoltanmaric/zaprega/zaprega-wiki/index.md`, relative to that
-checkout's Git root. When looking up a topic, search both directories locally.
-Explicitly include the ignored dependency, for example with
-`rg --no-ignore -n -e 'search term' -- <owning-vault> apm_modules/zoltanmaric/zaprega/zaprega-wiki`.
-Read the matching pages and distinguish shared guidance from local decisions
-or exceptions. In Zaprega itself read its own vault once. A new linked worktree does not inherit the ignored dependency directory.
-When shared evidence is needed and the checkout has a Zaprega lock entry,
-restore it from that checkout's Git root with `apm install --frozen` if
-installation is available and writes there are authorized. For a read-only
-task or failed install, identify the missing shared evidence and use what
-is available locally. Another worktree may have a different locked revision.
+In Zaprega itself, read its own vault once. In a consumer, verify the
+installed revision **before reading or searching shared pages**. From the
+current checkout’s Git root, compare `resolved_commit` in
+`apm_modules/zoltanmaric/zaprega/.apm-pin` with `resolved_commit` for
+`zoltanmaric/zaprega` in this checkout’s `apm.lock.yaml`. The ignored
+dependency can survive a branch switch or be missing in a new worktree.
+
+Use the installed shared wiki only when both commits are present and match.
+If the pin is missing, unreadable or mismatched and shared evidence is needed,
+run `apm install --frozen` from this checkout when installation is available,
+the lock identifies Zaprega and writes are authorized. Recheck the two commits
+after installation. If you cannot establish a match, leave the shared copy
+unused, answer from verified sources and identify any shared evidence you
+could not verify. Respect read-only requests.
+
+Read the verified shared index at
+`apm_modules/zoltanmaric/zaprega/zaprega-wiki/index.md`. When looking up a
+topic, search both directories locally. Explicitly include the ignored
+dependency, for example with `rg --no-ignore -n -e 'search term' -- <owning-vault> apm_modules/zoltanmaric/zaprega/zaprega-wiki`.
+Distinguish shared guidance from local decisions or exceptions.
 
 In a consumer note or chat reply, cite a shared page using
 `https://github.com/zoltanmaric/zaprega/blob/<resolved_commit>/zaprega-wiki/<page>`

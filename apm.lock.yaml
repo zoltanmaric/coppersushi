@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 8e224228fe1a710bdf30ea8b08f472ce7d9245d3
+  resolved_commit: 99a4c36d22adaa44203ad7531e3afe5ce41503ff
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -16,8 +16,8 @@ dependencies:
   - .agents/skills/llm-wiki/SKILL.md
   deployed_file_hashes:
     .agents/skills/llm-wiki/LICENSE: sha256:606fd2bc96ad21018b81eb0b8f5db7bc355782be5f617288cbfd757c9307ba8c
-    .agents/skills/llm-wiki/SKILL.md: sha256:84b668565392228ff7579276ca50810f70fdb109ca179f49d52fa2419d2b9439
-  content_hash: sha256:dbc51684d0aa364674ba73abfa88c1238016c7b058582fccf634890a82d3005a
+    .agents/skills/llm-wiki/SKILL.md: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
+  content_hash: sha256:d7dffe7b86f0a66341586f6d951818f5eb307b5a1b1e7bf719f78916b71f0854
   package_targets:
   - claude
   - codex
@@ -52,4 +52,4 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:84b668565392228ff7579276ca50810f70fdb109ca179f49d52fa2419d2b9439
+  content_hash: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
