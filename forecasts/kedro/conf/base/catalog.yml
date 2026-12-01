@@ -74,14 +74,14 @@ build_day_ahead_price_features.selected_price_revisions:
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.price_lags.lag_revisions:
+build_day_ahead_price_features.lag_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/lag_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.price_features:
+build_day_ahead_price_features.as_of_price_features:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/price_features.parquet
   metadata:
@@ -95,16 +95,9 @@ build_day_ahead_price_features.calendar_features:
     kedro-viz:
       layer: Model inputs
 
-forecast_delivery_day.forecast_quarters:
-  <<: *table
-  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/model_inputs.parquet
-  metadata:
-    kedro-viz:
-      layer: Model inputs
-
 requested_price_features:
   <<: *table
-  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/requested_price_features.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/model_inputs.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
@@ -155,7 +148,7 @@ evaluation_report:
   filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/report.json
 
 quarter_trace:
-  type: json.JSONDataset
+  type: forecasts.evaluation.trace.QuarterTraceDataset
   filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/quarter_trace.json
 
 '{intermediate}':
@@ -249,7 +242,7 @@ declare_snapshot.collected_snapshot:
   filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/manifest.json
 
 declared_run_config:
-  type: forecasts.kedro.price_flow.datasets.SnapshotJSONHandoff
+  type: forecasts.kedro.price_flow.snapshot_pipeline.BoundRunConfigDataset
   filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
 
 declared_prices:

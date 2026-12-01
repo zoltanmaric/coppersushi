@@ -2,10 +2,12 @@
 from datetime import date
 import json
 from pathlib import Path
+from urllib.request import Request
 from zipfile import ZipFile
 
 import pytest
 
+from forecasts.config import RunConfig
 from forecasts.catalog import CONFIG_LOADER_ARGS, PROJECT, ReplayConfigLoader, forecast_catalog
 from forecasts.inputs.sources import PAYLOADS
 from forecasts.kedro.price_flow.snapshot_pipeline import (
@@ -61,3 +63,72 @@ def test_failed_collection_leaves_no_published_snapshot(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         collect_declared_snapshot(source, destination)
     assert not destination.exists()
+
+
+def test_stock_failed_backtest_can_retry_with_bound_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+    from kedro.framework.session import KedroSession
+    from kedro.framework.startup import bootstrap_project
+
+    start, end = date(2026, 9, 29), date(2026, 9, 30)
+    archive = tmp_path / "source" / PAYLOADS["prices"]
+    archive.parent.mkdir(parents=True)
+    with ZipFile(archive, "w") as data:
+        data.writestr("prices/week.json", json.dumps({"series": [[int(q.timestamp() * 1000), 42.0]
+                                                                 for q in quarters(start, end)]}))
+        data.writestr("retrieval.json", '{"retrieved_at_utc":"2026-10-01T10:00:00+02:00"}')
+    declaration = tmp_path / "declaration.json"
+    declaration.write_text(json.dumps({"source": "receipted_prices", "archive_root": "source",
+                                       "start": start.isoformat(), "end_exclusive": end.isoformat()}))
+    settings = json.loads((PROJECT.parent / "run-config.json").read_bytes())
+    del settings["snapshot_id"]
+    cfg = tmp_path / "settings.json"
+    cfg.write_text(json.dumps(settings))
+    snapshot, output = tmp_path / "collected", tmp_path / "failed"
+    monkeypatch.setenv("KEDRO_DISABLE_TELEMETRY", "1")
+    project = tmp_path / "kedro"
+    shutil.copytree(PROJECT / "conf", project / "conf")
+    shutil.copyfile(PROJECT / "pyproject.toml", project / "pyproject.toml")
+    (project / "price_flow").symlink_to(PROJECT / "price_flow", target_is_directory=True)
+    bootstrap_project(project)
+    monkeypatch.chdir(project)
+    params = {"snapshot_path": str(snapshot), "snapshot_declaration": str(declaration),
+              "config_path": str(cfg), "backtest_output": str(output)}
+    with KedroSession.create(project_path=project, runtime_params=params) as session:
+        with pytest.raises(ValueError, match="missing quarters") as first:
+            session.run(pipeline_names=["backtest_from_sources"])
+    bound = json.loads((output / "config.json").read_bytes())
+    identity = json.loads((snapshot / "manifest.json").read_bytes())["snapshot_id"]
+    assert bound == RunConfig.from_dict({**settings, "snapshot_id": identity}).to_dict()
+    assert not (output / "models").exists()
+    retry = {"snapshot_path": str(snapshot), "config_path": str(output / "config.json"),
+             "backtest_output": str(tmp_path / "retry")}
+    with KedroSession.create(project_path=project, runtime_params=retry) as session:
+        with pytest.raises(type(first.value)) as repeated:
+            session.run()
+    assert str(repeated.value) == str(first.value)
+
+
+def test_downloaded_source_keeps_archive_and_aware_receipts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forecasts.inputs import fresh_sources
+
+    start, end = date(2026, 9, 28), date(2026, 9, 29)
+    delivery = list(quarters(start, end))
+    timestamp = int(delivery[0].timestamp() * 1000)
+
+    def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
+        body = ({"timestamps": [timestamp]} if request.full_url.endswith("index_quarterhour.json")
+                else {"series": [[int(q.timestamp() * 1000), 42.0] for q in delivery]})
+        return json.dumps(body).encode(), {"url": request.full_url, "retrieved_at_utc": "2026-10-01T10:00:00+00:00"}
+
+    monkeypatch.setattr(fresh_sources, "_fetch", fetch)
+    path = tmp_path / "source.json"
+    path.write_text(json.dumps({"source": "download_prices", "start": start.isoformat(), "end_exclusive": end.isoformat()}))
+    destination = tmp_path / "snapshot"
+    snapshot = collect_declared_snapshot(SnapshotDeclarationDataset(str(path)).load(), destination)
+    assert verify_collected_prices(snapshot).height == len(delivery)
+    assert (destination / "raw" / PAYLOADS["prices"]).is_file()
+    evidence = json.loads((destination / "prices-retrieval.json").read_bytes())
+    assert evidence["retrieved_at_utc"] == "2026-10-01T10:00:00+00:00"
+    assert len(evidence["files"]) == 2
+    assert evidence["timing_evidence"] == "assumed"

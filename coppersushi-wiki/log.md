@@ -806,3 +806,7 @@ Set the [map publication deadline](copper-sushi-app.md) to 20:50 local time on t
 ## [2026-12-01] experiment | Execute the backtest shown in Viz
 
 The [forecast graph](price-forecasting.md#inspecting-price-features) now describes the runtime used by the local and tracked evaluation entry points on the brainstorm branch.
+
+## [2026-12-01] decision | Forecast attribution
+
+[Backtest quarters](price-forecasting.md#inspecting-price-features) retain the issuing fit identity across scoring and later inspection.

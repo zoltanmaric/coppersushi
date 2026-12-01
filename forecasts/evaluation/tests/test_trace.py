@@ -1,6 +1,7 @@
 """Follow a real forecast across a refit while the scoring truth changes."""
 from dataclasses import replace
 from datetime import date, datetime, timedelta, UTC
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,6 +10,10 @@ import polars as pl
 import pytest
 
 from forecasts.config import SnapshotId
+from forecasts.evaluation.contracts import Predictions, ScoredPredictions
+from forecasts.evaluation.fit_dataset import FitBundleDataset
+from forecasts.evaluation.score_pipeline import compare_forecasts, join_realised_prices
+from forecasts.provenance import digest
 from forecasts.evaluation.tests.test_evaluation import config, history, reader
 from forecasts.evaluation.trace import inspect_forecast_quarter
 from forecasts.evaluation.workflow import evaluate
@@ -61,6 +66,25 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
             inspect_forecast_quarter(output, snapshot, delivery)
         path.write_bytes(saved)
 
-    (output / trace.model_file).write_bytes(b"replaced model")
+    # Replace the native model and its published fingerprint together, leaving both saved forecasts intact.
+    model = output / trace.model_file
+    model.write_bytes((output / "models/2026-05-01/prices.cbm").read_bytes())
+    diagnostics = output / "fit_diagnostics.json"
+    fits = json.loads(diagnostics.read_bytes())
+    assert digest(model) != fits[0]["files_sha256"][model.name]
+    fits[0]["files_sha256"][model.name] = digest(model)
+    diagnostics.write_text(json.dumps(fits))
+    replacement = FitBundleDataset(output).load()
+    assert replacement.fits[date(2026, 4, 1)].record.fit_id != trace.fit_id
+    with pytest.raises(ValueError, match="Issued fit identity"):
+        inspect_forecast_quarter(output, snapshot, delivery)
+    issued = Predictions.validate(pl.read_parquet(output / "evaluation_predictions.parquet"))
+    with pytest.raises(ValueError, match="Issued fit identity"):
+        join_realised_prices(issued, reader(records).price_snapshot, settings, replacement)
+    scored = ScoredPredictions.validate(pl.read_parquet(output / "predictions.parquet"))
+    with pytest.raises(ValueError, match="Issued fit identity"):
+        compare_forecasts(scored, replacement, {"prices": 0}, settings)
+
+    model.write_bytes(b"replaced model")
     with pytest.raises((DatasetError, ValueError), match="checksum mismatch"):
         inspect_forecast_quarter(output, snapshot, delivery)

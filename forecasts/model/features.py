@@ -19,7 +19,7 @@ from forecasts.model.coverage import require_static_features
 from forecasts.config import LAGS
 from forecasts.model.operations import execute, table_node
 from forecasts.model.price_features import (CutoffPriceRevisions, CutoffPriceValues, DeliveryQuarters, PriceFeatures,
-                                           RequestedQuarters, assemble_lag_features, match_cutoff_lags, match_lags,
+                                           RequestedQuarters, match_cutoff_lags,
                                            summarize_cutoff_prices)
 from forecasts.model.tables import CalendarFeatures, Features, TrainingRows
 
@@ -104,12 +104,6 @@ def period_feature_operation() -> Pipeline:
     ])
 
 
-def select_delivery_features(rows: DataFrame[Features], request: FeatureRequest) -> DataFrame[Features]:
-    selected = rows.filter((pl.col("delivery_date") == request.delivery_day) & (pl.col("information_cutoff_utc") == request.information_cutoff_utc))
-    require_quarters(selected["delivery_utc"], request.delivery_day, request.delivery_day + timedelta(days=1), "Requested delivery features")
-    return cast(DataFrame[Features], selected)
-
-
 def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:
     """Select the frozen feature columns, mapping missing values to NaN."""
     return rows.select(fields).to_numpy().astype(np.float64, copy=False)
@@ -131,33 +125,6 @@ def select_observations(prices: PriceSource, grid: DataFrame[DeliveryQuarters], 
     if require_complete:
         require_lag_coverage(observations, day, deadline)
     return observations
-
-
-def assemble_delivery_features(prices: DataFrame[PriceFeatures], calendar: DataFrame[CalendarFeatures],
-                               require_complete: bool) -> DataFrame[Features]:
-    rows = assemble_price_calendar(prices, calendar)
-    if require_complete:
-        day = rows["delivery_date"].unique().item()
-        require_static_features(rows, day, day + timedelta(days=1))
-    return rows
-
-
-@cache
-def price_lag_operation() -> Pipeline:
-    return Pipeline([
-        table_node(match_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
-        table_node(assemble_lag_features, ["selected_price_revisions", "delivery_quarters", "lag_revisions"], "price_features"),
-    ], namespace="price_lags", inputs={"selected_price_revisions", "delivery_quarters"}, outputs="price_features")
-
-
-@cache
-def day_feature_operation() -> Pipeline:
-    return Pipeline([
-        price_lag_operation(),
-        table_node(build_calendar_features, "delivery_quarters", "calendar_features"),
-        table_node(assemble_delivery_features, ["price_features", "calendar_features", "params:require_complete"],
-                   "delivery_day_features"),
-    ])
 
 
 def require_lag_coverage(history: DataFrame[PriceHistory] | DataFrame[PriceVersions],

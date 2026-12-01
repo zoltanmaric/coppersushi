@@ -37,7 +37,8 @@ def predict_delivery_days(quarters: DataFrame[Features], fits: list[LoadedFit], 
         day = max(config.evaluation_start, fit.record.first_delivery_day)
         while day < fit.record.end_exclusive:
             rows = cast(DataFrame[Features], by_day[(day,)])
-            predictions.append(forecast_day_ahead_prices(rows, fit.models, fit.reference, fit.record.first_delivery_day, config))
+            predictions.append(forecast_day_ahead_prices(rows, fit.models, fit.reference, fit.record.first_delivery_day,
+                                                       fit.record.fit_id, config))
             day += timedelta(days=1)
     return Predictions.validate(pl.concat(predictions))
 

@@ -44,7 +44,15 @@ For another source, supply a JSON file with `--params="snapshot_path=$FORECAST_S
 | `receipted_prices` | `archive_root` containing `inputs/prices.zip` with its retrieval receipt, plus `start` and `end_exclusive` |
 | `download_prices` | `start` and `end_exclusive`. Kedro retrieves prices from SMARD and retains the original download under the snapshot’s `raw/` directory. |
 
-Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. For a retry after successful collection, run the default pipeline with the saved snapshot and its bound run config.
+Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. Once the settings bind successfully, the run saves them to `$FORECAST_BACKTEST_OUTPUT/config.json` before building features or fitting. If a later node fails, inspect the failing operation, keep the published snapshot, and retry with the pinned pipeline. For a retry after correcting an execution problem:
+
+```sh
+export FORECAST_RUN_CONFIG="$FORECAST_BACKTEST_OUTPUT/config.json"
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/retried-evaluation"
+pixi run --manifest-path ../../pyproject.toml kedro run
+```
+
+If binding itself failed, correct the settings and set their `snapshot_id` to the ID in `$FORECAST_SNAPSHOT/manifest.json` before using the pinned pipeline.
 
 ## Follow one quarter
 
@@ -58,7 +66,7 @@ In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads th
 
 ## Standalone training and inference
 
-The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They use the registered SMARD ZIP. A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
+The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They use the registered SMARD ZIP. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. The **issue_detail** pipeline stops at **requested_price_features**, the saved inputs that standalone inference passes directly to the fitted model. A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
 
 ```sh
 # From forecasts/kedro, with FORECAST_SMARD_ZIP set

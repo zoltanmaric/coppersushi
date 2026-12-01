@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, m
 
 from forecasts.config import RunConfig
 from forecasts.inputs.input_types import Report
-from forecasts.inputs.snapshot import canonical
+from forecasts.inputs.snapshot import canonical, identity
 from forecasts.model.contracts import Reference
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.provenance import digest
@@ -71,6 +71,16 @@ class FitRecord(FoldReport):
     config_sha256: Fingerprint
     files_sha256: dict[str, Fingerprint]
 
+    @property
+    def fit_id(self) -> str:
+        """Fingerprint the fitted artifacts and their training evidence across evaluation slices."""
+        return identity({"files_sha256": self.files_sha256, "snapshot_id": self.snapshot_id,
+                         "train_start": self.train_start.isoformat(), "fit_day": self.first_delivery_day.isoformat(),
+                         "fit_cutoff": self.fit_cutoff.isoformat(), "training_rows": self.training_rows})
+
+    def preview_fields(self) -> Report:
+        return {"fit_id": self.fit_id, **self.model_dump(mode="json")}
+
     def verify(self, plan: ScheduledFit, config: RunConfig) -> None:
         if (self.train_start != plan.window.start or self.first_delivery_day != plan.window.end_exclusive
                 or self.end_exclusive != plan.forecast_end_exclusive or self.fit_cutoff != plan.window.label_cutoff_utc):
@@ -120,6 +130,14 @@ class FitBundle:
     config: RunConfig
     fits: dict[date, LoadedFit]
 
+    def serving_fit(self, day: date, fold: date, fit_id: str) -> LoadedFit:
+        fit = self.fits.get(fold)
+        if fit is None or not max(self.config.evaluation_start, fold) <= day < fit.record.end_exclusive:
+            raise ValueError(f"Fit {fold} did not serve delivery day {day}")
+        if fit_id != fit.record.fit_id:
+            raise ValueError(f"Issued fit identity for delivery day {day} differs from published fit {fold}")
+        return fit
+
     def require_config(self, expected: RunConfig, *, allow_evaluation_slice: bool = False) -> None:
         requested = (replace(self.config, evaluation_start=expected.evaluation_start, end_exclusive=expected.end_exclusive)
                      if allow_evaluation_slice else self.config)
@@ -157,7 +175,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
 
     def preview(self) -> JSONPreview:
         records, _ = self.read_manifest()
-        return JSONPreview(TypeAdapter(list[FitRecord]).dump_json(records).decode())
+        return JSONPreview(json.dumps([fit.preview_fields() for fit in records]))
 
     def read_manifest(self) -> tuple[list[FitRecord], RunConfig]:
         """Read the recorded schedule and fingerprints without loading the models they describe."""
@@ -305,7 +323,7 @@ class FitComponentDataset(MemoryDataset):
                 case FitComponent.SEASONAL_REFERENCES:
                     value = record["reference"]
                 case FitComponent.SCHEDULED_FITS:
-                    value = {"forecast_start": max(config.evaluation_start, day).isoformat(),
+                    value = {"fit_id": fit.fit_id, "forecast_start": max(config.evaluation_start, day).isoformat(),
                              "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
             rows[day.isoformat()] = value
         return JSONPreview(json.dumps(rows))
@@ -334,7 +352,7 @@ class RestoreFitDataset(AbstractDataset[None, FitBundle | None]):
         if source is None:
             return JSONPreview(json.dumps({"mode": "train from scratch"}))
         records, _ = source.read_manifest()
-        return JSONPreview(json.dumps({"mode": "restore", "fits": [fit.model_dump(mode="json") for fit in records]}))
+        return JSONPreview(json.dumps({"mode": "restore", "fits": [fit.preview_fields() for fit in records]}))
 
     def save(self, data: None) -> None:
         raise DatasetError("The restore source is read-only")

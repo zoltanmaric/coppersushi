@@ -86,7 +86,7 @@ check-data = "python -m coppersushi.pipelines.preparation.data_sources.runtime_d
 dev = { cmd = "python -m coppersushi.frontend.packaging.preview", depends-on = ["frontend-build"] }
 build-zone-shapes = "python -m coppersushi.pipelines.grid.data_sources.zone_shapes"
 test-app = "python -m pytest -q -n 4 --dist loadfile --durations=20"
-test-forecast = "python -m unittest discover -s forecasts -t . -v"
+test-forecast = "python -m pytest -q forecasts"
 typecheck = "python -m mypy --config-file mypy.ini"
 test-python = { depends-on = ["test-app", "test-forecast"] }
 component-imports = "lint-imports --no-cache"

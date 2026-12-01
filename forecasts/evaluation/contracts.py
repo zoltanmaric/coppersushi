@@ -16,6 +16,7 @@ class Predictions(pa.DataFrameModel):
     selected_model: str = pa.Field(isin=[*FORECAST_METHODS])
     fallback_reason: str
     fold: pl.Date
+    fit_id: str = pa.Field(str_length={"min_value": 1})
 
     class Config:
         strict = True

@@ -1,6 +1,7 @@
 """Declare a new local snapshot and bind its verified identity to a backtest."""
 from dataclasses import dataclass
 from datetime import date
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal, Self
@@ -16,7 +17,8 @@ from forecasts.config import RunConfig, SnapshotId
 from forecasts.inputs.fresh_sources import fetch_sources
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, read_prices
-from forecasts.inputs.snapshot import collect, read_local
+from forecasts.inputs.snapshot import canonical, collect, read_local
+from forecasts.kedro.price_flow.datasets import RunConfigDataset
 from forecasts.model.operations import table_node
 
 
@@ -74,6 +76,24 @@ class SnapshotDeclarationDataset(AbstractDataset[SnapshotDeclaration, SnapshotDe
 
     def _describe(self) -> dict[str, str]:
         return {"filepath": str(self.filepath)}
+
+
+class BoundRunConfigDataset(RunConfigDataset):
+    """Publish the settings bound to the collected snapshot before fitting begins."""
+
+    def save(self, data: RunConfig) -> None:
+        self.filepath.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=self.filepath.parent) as tmp:
+            staged = Path(tmp) / "config.json"
+            staged.write_bytes(canonical(data.to_dict()))
+            try:
+                os.link(staged, self.filepath)
+            except FileExistsError:
+                if self.load() != data:
+                    raise DatasetError(f"Different bound settings already exist at {self.filepath}")
+
+    def _exists(self) -> bool:
+        return self.filepath.is_file()
 
 
 @dataclass(frozen=True)

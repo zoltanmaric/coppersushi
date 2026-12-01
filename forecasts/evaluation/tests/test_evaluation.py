@@ -86,22 +86,33 @@ class EvaluationTests(unittest.TestCase):
             return (graph - graph.only_nodes_with_namespaces(["prepare_price_history"])).to_outputs(output)
 
         training = through("training", "historical_price_features")
-        inference = through("inference", "forecast_delivery_day.forecast_quarters")
+        inference = through("inference", "requested_price_features")
+        detail = through("issue_detail", "requested_price_features")
+        self.assertEqual(inference.nodes, detail.nodes)
+        from forecasts.model.features import period_feature_operation
+        feature_functions = {node.func for node in period_feature_operation().nodes}
+        for graph in [training, inference, pipelines["__default__"]]:
+            self.assertTrue(feature_functions <= {node.func for node in graph.nodes})
         for day, expected_quarters in [(date(2026, 3, 29), 92), (date(2025, 10, 26), 100)]:
             with self.subTest(day=day):
                 next_fit = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
                 settings = replace(config(), history_start=day.replace(day=1) - timedelta(days=15),
                                    train_start=day.replace(day=1) - timedelta(days=1), evaluation_start=day,
                                    end_exclusive=next_fit + timedelta(days=1))
-                prices = reader(history(settings.history_start, next_fit))
-                inputs = dict(price_snapshot=prices, forecast_run_config=settings)
+                prices = reader(history(settings.history_start, settings.end_exclusive))
+                inputs = dict(price_snapshot=prices.price_snapshot, forecast_run_config=settings)
                 window = execute(training, **inputs, **{"params:delivery_date": next_fit})
                 issued = execute(inference, **inputs, **{"params:delivery_date": day,
                                                          "params:require_complete": True})
                 assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
                 same_day = window.filter(pl.col("delivery_date") == day)
                 self.assertEqual(same_day.height, expected_quarters)
-                assert_frame_equal(same_day, issued, rel_tol=1e-12, abs_tol=1e-12)
+                assert_frame_equal(same_day, issued, check_exact=True)
+                backtest_features = pipelines["__default__"].to_outputs("day_ahead_price_features")
+                period = execute(backtest_features, verified_price_snapshot=prices.price_snapshot,
+                                 forecast_run_config=settings)
+                assert isinstance(period, pl.DataFrame)
+                assert_frame_equal(issued, period.filter(pl.col("delivery_date") == day), check_exact=True)
 
     def test_default_graph_shares_features_and_scores_fixed_predictions(self) -> None:
         from forecasts.evaluation.workflow import backtest_pipeline
@@ -259,19 +270,21 @@ class EvaluationTests(unittest.TestCase):
                                      & (pl.col("delivery_date") < partial.end_exclusive))
             assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
             ScoredPredictions.validate(scored)
+            from forecasts.evaluation.fit_dataset import FitBundleDataset
+            published = FitBundleDataset(original).load()
             rows = Predictions.validate(scored.drop("target", "target_missing"))
             incomplete_truth = r.price_snapshot.filter(pl.col("valid_utc") != rows["delivery_utc"][-1])
             with self.assertRaisesRegex(ValueError, "Realised SMARD prices.*1 missing quarter"):
-                join_realised_prices(rows, incomplete_truth, c)
+                join_realised_prices(rows, incomplete_truth, c, published)
             fallback = Predictions.validate(rows.with_columns(pl.lit("reference").alias("selected_model")))
             with self.assertRaisesRegex(ValueError, "rejects a fallback on 2026-03-01"):
-                join_realised_prices(fallback, r.price_snapshot, c)
+                join_realised_prices(fallback, r.price_snapshot, c, published)
             missing_input = Predictions.validate(rows.with_columns(
                 pl.when(pl.int_range(0, pl.len()) == 0).then(1).otherwise(pl.col("price_lag_1_missing"))
                 .alias("price_lag_1_missing")
             ))
             with self.assertRaisesRegex(ValueError, "missing input price_lag_1 on 2026-03-01"):
-                join_realised_prices(missing_input, r.price_snapshot, c)
+                join_realised_prices(missing_input, r.price_snapshot, c, published)
             with self.assertRaises(SchemaError):
                 ScoredPredictions.validate(scored.with_columns(pl.lit(1).cast(pl.Int64).alias('target_missing')))
             with self.assertRaises(SchemaError):

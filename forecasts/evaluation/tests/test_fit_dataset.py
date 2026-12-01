@@ -121,5 +121,6 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
             assert preview["forecast_end_exclusive"] == record["end_exclusive"]
     source = catalog["restore_fit_source"]
     assert isinstance(source, RestoreFitDataset)
-    assert json.loads(source.preview())["fits"] == [record]
+    fit_id = FitBundleDataset(saved).load().fits[date.fromisoformat(day)].record.fit_id
+    assert json.loads(source.preview())["fits"] == [{"fit_id": fit_id, **record}]
     assert json.loads(RestoreFitDataset(None).preview()) == {"mode": "train from scratch"}
