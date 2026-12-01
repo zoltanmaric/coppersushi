@@ -5,6 +5,8 @@ description: Designs, draws, and reviews README architecture diagrams when a dia
 
 # System design diagram
 
+For data pipelines, begin with the executable graph and the Kedro skill.
+
 Establish the product boundary and revision to describe. Read its owning architecture
 document and implementation; for a PR stack, inspect the cumulative implementation
 at the requested tip.
