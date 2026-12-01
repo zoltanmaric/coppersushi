@@ -2,7 +2,7 @@
 name = "forecast-kedro-trial"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["kedro==1.8.0", "kedro-viz==12.6.0", "kedro-datasets==10.0.0", "pandera[polars]", "pyarrow", "polars", "pandas"]
+dependencies = ["kedro==1.8.0", "kedro-viz==12.6.0", "kedro-datasets==10.0.0", "pandera[polars]", "pyarrow", "polars", "pandas", "catboost==1.2.10"]
 
 [tool.kedro]
 package_name = "price_flow"

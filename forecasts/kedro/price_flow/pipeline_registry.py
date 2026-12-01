@@ -5,6 +5,8 @@ from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 import polars as pl
 
+from .monthly import calibrate_reference, forecast_quarters, train_catboost, training_examples
+from forecasts.model.calendar import assemble_price_calendar
 from forecasts.config import LAGS
 from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices, select_history
 from forecasts.market import BERLIN, cutoff, quarters, require_quarters
@@ -19,6 +21,12 @@ def register_pipelines() -> dict[str, Pipeline]:
         Node(price_history, ['eligible_prices', day], 'price_history'),
         Node(delivery_quarters, day, 'delivery_quarters'),
         Node(price_features, ['price_history', 'delivery_quarters'], 'price_features'),
+        Node(assemble_price_calendar, 'price_features', 'model_inputs'),
+        Node(training_examples, ['price_snapshot', day, 'run_settings'], 'training_rows'),
+        Node(train_catboost, ['training_rows', 'run_settings'], 'monthly_model'),
+        Node(calibrate_reference, ['price_snapshot', 'training_rows', day, 'run_settings'], 'seasonal_reference'),
+        Node(forecast_quarters, ['model_inputs', 'monthly_model', 'seasonal_reference', 'run_settings'],
+             'final_forecast'),
     ])}
 
 

@@ -1,3 +1,15 @@
+run_settings:
+  type: json.JSONDataset
+  filepath: ../run-config.json
+
+monthly_model:
+  type: MemoryDataset
+  copy_mode: assign
+
+seasonal_reference:
+  type: json.JSONDataset
+  filepath: data/seasonal_reference.json
+
 price_snapshot:
   type: price_flow.datasets.PriceTable
   file_format: parquet
