@@ -7,7 +7,6 @@ import math
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal, Mapping
 
-from forecasts.model.window import scheduled_fit_date
 from forecasts.inputs.input_config import PRICE_LAG_DAYS as LAGS
 
 MODEL_METHOD: Literal["prices"] = "prices"
@@ -21,6 +20,11 @@ FEATURES = {MODEL_METHOD: [*CALENDAR_COLUMNS, *PRICE_FEATURES, *PRICE_MISSING_FI
 
 QUANTILES = (.025, .25, .5, .75, .975)
 QUANTILE_LOSS = "MultiQuantile:alpha=0.025,0.25,0.5,0.75,0.975"
+
+
+def scheduled_fit_date(delivery_day: date) -> date:
+    """The current refit policy serves each month with its first delivery day's fit."""
+    return delivery_day.replace(day=1)
 
 
 @dataclass(frozen=True)

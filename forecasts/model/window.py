@@ -4,6 +4,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, model_validator
 from typing import Self
 
+from forecasts.config import scheduled_fit_date
 from forecasts.market import cutoff
 
 
@@ -21,11 +22,6 @@ class TrainingWindow(BaseModel):
     @property
     def label_cutoff_utc(self) -> datetime:
         return cutoff(self.end_exclusive)
-
-
-def scheduled_fit_date(delivery_day: date) -> date:
-    """The current refit policy serves each month with its first delivery day's fit."""
-    return delivery_day.replace(day=1)
 
 
 def required_training_window(delivery_day: date, train_start: date) -> TrainingWindow:

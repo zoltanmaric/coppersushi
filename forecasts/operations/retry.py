@@ -8,7 +8,7 @@ from typing import Any
 
 import boto3
 
-from forecasts.model.window import scheduled_fit_date
+from forecasts.config import scheduled_fit_date
 from forecasts.market import cutoff
 from forecasts.operations.artifacts import ObjectPin
 from forecasts.operations.flow_inputs import delivery_date, deployed_config_pin, release_description

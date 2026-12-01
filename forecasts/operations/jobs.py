@@ -14,8 +14,7 @@ import boto3
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
 
 from forecasts import daily
-from forecasts.model.window import scheduled_fit_date
-from forecasts.config import MODEL_METHOD, RunConfig
+from forecasts.config import MODEL_METHOD, RunConfig, scheduled_fit_date
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY

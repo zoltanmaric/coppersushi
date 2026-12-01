@@ -18,9 +18,9 @@ from pydantic import (
 from coppersushi.pipelines.market_data.resolution import (
     FORECAST_POLICY, ConflictingPrices, DerivedPrice, PolicyId, PublishedPrice,
 )
-from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
+from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig, scheduled_fit_date
 from forecasts.inputs.fresh_sources import required_lag_dates
-from forecasts.model.window import TrainingWindow, required_training_window, scheduled_fit_date
+from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.contracts import Reference
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import checkout_identity, digest, source_hashes
