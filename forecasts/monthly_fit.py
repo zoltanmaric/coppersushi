@@ -13,8 +13,7 @@ import boto3
 import polars as pl
 
 from coppersushi.pipelines.market_data.resolution import FORECAST_POLICY
-from forecasts.model.window import scheduled_fit_date
-from forecasts.config import RunConfig, SnapshotId
+from forecasts.config import RunConfig, SnapshotId, scheduled_fit_date
 from forecasts.provenance import ROOT, checkout_identity, digest, source_hashes
 from forecasts.market import cutoff
 from forecasts.model.coverage import STATIC_INPUT_POLICY

@@ -5,7 +5,7 @@ from typing import cast
 from metaflow import FlowSpec, Parameter, step
 from metaflow import batch  # type: ignore[attr-defined]  # Metaflow registers this decorator at import.
 
-from forecasts.model.window import scheduled_fit_date
+from forecasts.config import scheduled_fit_date
 from forecasts.operations.flow_inputs import delivery_date, execution_settings, trace
 from forecasts.operations.jobs import fit
 
