@@ -38,6 +38,8 @@
 - [price-forecasting/operational-forecasting.md](price-forecasting/operational-forecasting.md) — Energy-Arena first, then price revisions, weather arrival, ensemble calibration and release decisions
 - [price-forecasting/energy-arena-benchmarks.md](price-forecasting/energy-arena-benchmarks.md) — matched 11:00 and noon scores, interval coverage and verified participant histories
 
+- [Historical ENTSO-E price extracts](price-forecasting/entsoe-price-extract-audit.md) — final-price agreement and historical cutoff coverage.
+
 ## Entities
 
 - [jao-availability.md](jao-availability.md) — JAO outages, historical alpha/receipt gaps, rate limits, cache and response retention

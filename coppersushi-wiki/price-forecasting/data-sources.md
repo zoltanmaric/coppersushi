@@ -30,6 +30,8 @@ Keep negative prices. Use only auction results already available at forecast iss
 
 For a single delivery day, refresh requires every Berlin quarter on the four lag dates (1, 2, 7 and 14 days earlier). A contiguous training refresh requires every quarter throughout its requested window. The November 23, 2026 archive had gaps on November 20 and 21. Neither supplies a feature for November 25 delivery. This separates an irrelevant gap from a missing required price. [Daily refresh regression](../../forecasts/inputs/tests/test_fresh_sources.py) · [Source review](https://github.com/zoltanmaric/coppersushi/pull/320#discussion_r4671411210).
 
+[Full-year ENTSO-E price audit](entsoe-price-extract-audit.md) compares final prices and checks retained revisions against feature and fit cutoffs.
+
 ### Weather
 
 Provider: [Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api), German Weather Service `icon_eu`, explicit model selection. Historical and upcoming delivery dates use **the same endpoint and fields**:
