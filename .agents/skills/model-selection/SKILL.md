@@ -1,6 +1,6 @@
 ---
 name: model-selection
-description: Selects models for authorized delegation and independent reviews using available models, task difficulty and recorded quota usage. Use before launching a sub-agent, selecting a reviewer or escalating a model.
+description: Selects models for authorized delegation and independent reviews using available models, task difficulty, speed and recorded quota usage. Use for Fast/Standard decisions, before launching a sub-agent, selecting a reviewer or escalating a model.
 ---
 
 # Model selection
@@ -44,12 +44,6 @@ first and the user is eligible. Expiry is an exclusive deadline. Give times in t
 assume eligible manual redemptions and continued usage at that pace. With no
 measured rate, report the expiry and leave the depletion time unknown.
 
-Use the scheduled-refresh rate as a baseline. To estimate a steady pace through
-nearby expiries, divide remaining points plus 100 per earlier credit by hours
-to each expiry before the scheduled refresh and take the highest rate. Faster usage can simply bring
-redemption forward. Suggest slowing down when the projected timing conflicts
-with the user's availability or work that must continue uninterrupted. Recheck
-the live balance, credits and refresh time after redemption or a change in pace.
 The planner uses known 5-hour eligibility until that window refreshes.
 For `checkEligibility`, recheck the covered allowances: any one below
 80% remaining can qualify for manual redemption. The projection skips that
@@ -76,11 +70,12 @@ redeeming now if the next review or unattended interval could outlast the live
 balance. For `beforeExpiry` with a positive measured pace, expiry comes first.
 Use remaining points divided by points per hour to estimate the hours available
 even though the depletion timestamp is empty. When the review fits, start on the live
-balance and give the planner's
-next action: redeem around projected depletion or, if expiry comes first, before
-the credit expires. Suggest checking eligibility only for an available credit.
-Include the remaining balance, estimated depletion when known, and credit expiry
-in the user's timezone.
+balance and tell the user to redeem around projected depletion or just before
+expiry, whichever is earlier. When the credit expires after the review finishes,
+the user can start the review before redemption. Suggest checking eligibility only for an available credit.
+Include the remaining balance, local depletion clock time when known, and credit expiry
+in the user's timezone. Convert Unix timestamps with a timezone-aware calculation
+and cross-check depletion against the local clock plus estimated hours remaining.
 
 Choose the model and concurrency using live capacity until redemption is confirmed.
 If the work could run out before a refill is available, use one lighter agent
@@ -97,3 +92,17 @@ Before escalating, distinguish missing context or tool failure from a capability
 gap. Give concrete feedback and escalate only when the remaining task needs it.
 The lead integrates and verifies delegated results. Give independent reviewers a fresh context and a self-contained brief, even
 when they inherit the parent model. In Codex, set `fork_turns: "none"` at launch.
+
+## Fast and Standard
+
+For Fast/Standard decisions, compare speed and manual redemption together with
+`quota.py speed --forecast FILE` on the same live JSON. Use the
+[workload and discount contract](references/speed-policy.md). Choose the action
+that maximizes discounted time saved while funding future work. Recommend
+stopping Fast when Standard wins or Fast cannot keep work funded. If both fit
+equally well, preserve the credit, then prefer Standard. Recheck at the next
+decision or after a refill. A historical burn rate alone cannot identify the
+cost or benefit of Fast. State assumptions or give conditional advice when
+workload evidence is missing. For `conditionalOnOtherWindows` or `weeklyInfeasibleUnderAssumptions`, check both speeds and reset eligibility
+against the returned live windows before recommending an action. Weekly cost in
+percentage points does not give the percentage cost in a five-hour window.
