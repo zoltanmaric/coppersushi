@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Critical Elements ⚡️ publication deadline</title>
+  <link rel="stylesheet" href="../theme/article.css">
+</head>
+<body>
+<header><a class="brand" href="#deadline">COPPER SUSHI <span>/ OPERATIONS</span></a></header>
+<main>
+<div class="intro" id="deadline">
+  <p class="eyebrow">Critical Elements ⚡️ · Publication contract</p>
+  <h1>Is tomorrow’s map available by <em>20:50?</em></h1>
+  <p class="dek">One local deadline governs the publisher’s initial retry window and the independent check of what readers could open.</p>
+</div>
+<h2>One clock for both paths</h2>
+<p>Define <code>local.critical_elements_deadline</code> in the publication Terraform module with hour 20, minute 50 and timezone Europe/Brussels. The deadline falls on the local calendar day before delivery. The publisher and the alert schedule both consume this value. Berlin and Zagreb observe the same local time.</p>
+<table><thead><tr><th>Local time</th><th>Owner</th><th>Decision</th></tr></thead><tbody>
+<tr><td>15:50</td><td>Publisher</td><td>Start collecting inputs for tomorrow’s map. Anchor the deadline to the scheduled date even if dispatch is delayed.</td></tr>
+<tr><td>20:50</td><td>Publisher</td><td>Stop starting initial publication attempts. An in-flight attempt can still publish late.</td></tr>
+<tr><td>20:50</td><td>Independent check</td><td>Read publication evidence for the expected delivery day. A readable manifest published by the deadline meets the contract, including the supported partial-attribution edition.</td></tr>
+</tbody></table>
+<h2>One email for an open gap</h2>
+<p>The check reports overdue unpublished days to CloudWatch. CloudWatch sends SNS mail on entry to ALARM. Rechecks keep the alarm open until the missing map appears. Keep dated evidence of a missed deadline after recovery. Record which day and input blocked publication when known. A failed or absent check needs its own monitoring signal and cannot establish recovery.</p>
+<p>The producer currently calculates expiry five hours from execution start. Replace that calculation. The archive collector keeps recording publisher timeouts. Enable and exercise the product alarm before changing which collector failures send email. The DE–LU forecast owns its separate morning cutoff.</p>
+<details open><summary>Acceptance checks</summary>
+<ul>
+<li>Change the deadline once in a test configuration. The rendered check schedule and producer expiry both move to the new local minute.</li>
+<li>Start the workflow late on winter and summer dates. Verify both paths resolve the same UTC instant for the original delivery day.</li>
+<li>Publish just before, exactly at, and just after the deadline. The first two meet it. A late check still identifies the late publication.</li>
+<li>Skip the producer entirely. The independent check detects the missing map. Repeat the check, cross midnight and recover. Verify one alarm entry and a dated recovery.</li>
+<li>Break the check’s read permission. Verify monitor failure stays visible and an open gap never clears on a failed read.</li>
+</ul></details>
+</main></body></html>

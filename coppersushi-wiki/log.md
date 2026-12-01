@@ -798,3 +798,7 @@ Verified the [Kedro price-feature replay](price-forecasting.md#inspecting-price-
 ## [2026-12-01] decision | Forecast evaluation dates
 
 Separated the [scored delivery dates](price-forecasting/evaluation.md) from the monthly refit schedule.
+
+## [2026-12-01] decision | Critical Elements ⚡️ publication deadline
+
+Set the [map publication deadline](copper-sushi-app.md) to 20:50 local time on the day before delivery.
