@@ -56,7 +56,7 @@ If binding itself failed, correct the settings and set their `snapshot_id` to th
 
 ## Follow one quarter
 
-Keep the same snapshot and output directory. Supply the physical start of a quarter with its UTC offset. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
+Keep the same snapshot and output directory. The inspector reads the saved run configuration from that output and verifies the snapshot against it. Supply the physical start of a quarter with its UTC offset. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
 
 ```sh
 pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inspect_quarter --params delivery_utc=2026-09-29T22:00:00Z

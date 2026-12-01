@@ -109,10 +109,14 @@ final_forecast:
     kedro-viz:
       layer: Models and forecasts
 
-verified_price_snapshot:
+verified_price_snapshot: &verified_prices
   type: forecasts.kedro.price_flow.datasets.VerifiedPriceSnapshot
   filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}
   config_path: ${runtime_params:config_path,${globals:config_path}}
+
+recorded_price_snapshot:
+  <<: *verified_prices
+  config_path: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
 
 day_ahead_forecasts:
   <<: *table

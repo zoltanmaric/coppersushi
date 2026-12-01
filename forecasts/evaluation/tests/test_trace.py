@@ -5,17 +5,19 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from kedro.io import DatasetError
+from kedro.io import DatasetError, MemoryDataset
+from kedro.runner import SequentialRunner
 import polars as pl
 import pytest
 
+from forecasts.catalog import forecast_catalog
 from forecasts.config import SnapshotId
 from forecasts.evaluation.contracts import Predictions, ScoredPredictions
 from forecasts.evaluation.fit_dataset import FitBundleDataset
 from forecasts.evaluation.score_pipeline import compare_forecasts, join_realised_prices
 from forecasts.provenance import digest
 from forecasts.evaluation.tests.test_evaluation import config, history, reader
-from forecasts.evaluation.trace import inspect_forecast_quarter
+from forecasts.evaluation.trace import inspect_forecast_quarter, quarter_inspection_pipeline
 from forecasts.evaluation.workflow import evaluate
 from forecasts.inputs.tests.test_snapshot import write_snapshot
 from forecasts.market import cutoff
@@ -38,6 +40,12 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
     evaluate(reader(records), settings, output)
 
     trace = inspect_forecast_quarter(output, snapshot, delivery)
+    # The original declaration settings may no longer be present after collection.
+    catalog = forecast_catalog({"config_path": str(tmp_path / "removed-settings.json"),
+                                "backtest_output": str(output), "snapshot_path": str(snapshot)})
+    catalog["params:delivery_utc"] = MemoryDataset(data=delivery)
+    SequentialRunner().run(quarter_inspection_pipeline(), catalog)
+    assert catalog.load("quarter_trace") == trace.model_dump(mode="json")
     assert trace.training_window.end_exclusive == date(2026, 4, 1)
     assert trace.scoring_truth.version_id == late["version_id"]
     assert trace.later_training_label is not None

@@ -10,11 +10,10 @@ from pandera.typing.polars import DataFrame
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from forecasts.catalog import forecast_catalog
-from forecasts.config import PRICE_FEATURES, RunConfig
+from forecasts.config import PRICE_FEATURES
 from forecasts.evaluation.fit_dataset import FitBundle
 from forecasts.evaluation.fit_pipeline import LabelPartitions, TrainingPartitions
 from forecasts.evaluation.contracts import Predictions, ScoredPredictions
-from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, latest_versions
 from forecasts.model.features import select_observations
 from forecasts.model.price_features import CutoffLagRevisions, CutoffPriceRevisions, DeliveryQuarters, LagRevisions, assemble_lag_features, match_lags
@@ -121,7 +120,7 @@ def _training_label(examples: TrainingPartitions, labels: LabelPartitions, windo
                          revision=PriceRevision.model_validate(label.row(0, named=True)))
 
 
-def trace_quarter(delivery_utc: datetime, config: RunConfig, bundle: FitBundle, prices: DataFrame[PriceVersions],
+def trace_quarter(delivery_utc: datetime, bundle: FitBundle, prices: DataFrame[PriceVersions],
                   forecasts: DataFrame[Predictions], scores: DataFrame[ScoredPredictions],
                   forecast_inputs: DataFrame[Features], shared_features: DataFrame[Features],
                   selected: DataFrame[CutoffPriceRevisions], lags: DataFrame[CutoffLagRevisions],
@@ -130,7 +129,7 @@ def trace_quarter(delivery_utc: datetime, config: RunConfig, bundle: FitBundle, 
     if delivery_utc.utcoffset() is None:
         raise ValueError("Specify a physical quarter with a UTC offset")
     delivery_utc = delivery_utc.astimezone(UTC)
-    bundle.require_config(config)
+    config = bundle.config
     forecast = Predictions.validate(_quarter(forecasts, delivery_utc))
     scored = ScoredPredictions.validate(_quarter(scores, delivery_utc))
     if not scored.select(forecast.columns).equals(forecast):
@@ -176,9 +175,8 @@ class QuarterTraceDataset(JSONDataset):
 def quarter_inspection_pipeline() -> Pipeline:
     return Pipeline([Node(trace_quarter, {
         "delivery_utc": "params:delivery_utc",
-        "config": "forecast_run_config",
         "bundle": "published_fits",
-        "prices": "verified_price_snapshot",
+        "prices": "recorded_price_snapshot",
         "forecasts": "day_ahead_forecasts",
         "scores": "evaluate_forecasts.scored_predictions",
         "forecast_inputs": "forecast_delivery_days.forecast_quarters",
@@ -192,13 +190,7 @@ def quarter_inspection_pipeline() -> Pipeline:
 
 def inspect_forecast_quarter(output: Path, snapshot: Path, delivery_utc: datetime) -> ForecastQuarterTrace:
     """Inspect persisted artifacts using the same node and catalog as the CLI."""
-    catalog = forecast_catalog({"backtest_output": str(output), "snapshot_path": str(snapshot),
-                                "config_path": str(output / "config.json")})
+    catalog = forecast_catalog({"backtest_output": str(output), "snapshot_path": str(snapshot)})
     node, = quarter_inspection_pipeline().nodes
     values = {name: delivery_utc if name == "params:delivery_utc" else catalog.load(name) for name in node.inputs}
     return node.run(values)["quarter_trace"]
-
-
-def trace_as_json(output: Path, snapshot: Path, delivery_utc: datetime) -> Report:
-    """Return a native JSON dataset preview of the saved quarter and its evidence."""
-    return inspect_forecast_quarter(output, snapshot, delivery_utc).model_dump(mode="json")
