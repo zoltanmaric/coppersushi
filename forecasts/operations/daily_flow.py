@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from metaflow import FlowSpec, Parameter, step
 from metaflow import batch  # type: ignore[attr-defined]  # Metaflow registers this decorator at import.
 
+from forecasts.model.window import scheduled_fit_date
 from forecasts.operations.artifacts import MissingArtifact
 from forecasts.operations.flow_inputs import delivery_date, execution_settings, trace
 from forecasts.operations.jobs import check, issue, witness
@@ -33,7 +34,7 @@ class DeLuDailyIssue(FlowSpec):
                     issue(settings, self.day, trace())
                     break
                 except MissingArtifact as exc:
-                    if (settings.replay or self.day.day != 1 or exc.key != f"fits/{self.day:%Y-%m}.json"
+                    if (settings.replay or self.day != scheduled_fit_date(self.day) or exc.key != f"fits/{self.day:%Y-%m}.json"
                             or datetime.now(ZoneInfo("Europe/Berlin")) >= settings.deadline(self.day)):
                         raise
                     time.sleep(30)

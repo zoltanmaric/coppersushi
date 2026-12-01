@@ -5,7 +5,7 @@ from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
 from polars.testing import assert_frame_equal
 from forecasts.kedro.price_flow.pipeline_registry import register_pipelines
-from forecasts.model.window import TrainingWindow, monthly_training_window
+from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import execute
 from pandera.errors import SchemaError
 import polars as pl
@@ -29,7 +29,7 @@ from forecasts.market import cutoff, quarters
 from forecasts.evaluation.workflow import evaluate
 from forecasts.model.features import build_delivery_day_features, build_features_for_delivery_days, feature_matrix
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import fit_month, select_training_data
+from forecasts.model.training import train_model, select_training_data
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.evaluation.scoring import metrics, paired_blocks, score_forecasts, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
@@ -83,18 +83,20 @@ class EvaluationTests(unittest.TestCase):
 
     def test_replay_selects_fit_across_month_boundary(self) -> None:
         from forecasts.kedro.price_flow.datasets import PublishedFit
-        from forecasts.kedro.price_flow.pipeline_registry import select_monthly_fit
+        from forecasts.kedro.price_flow.pipeline_registry import validate_fit
 
-        settings = replace(config(), evaluation_start=date(2026, 4, 20), end_exclusive=date(2026, 5, 5))
-        window = monthly_training_window(date(2026, 4, 30), settings)
-        self.assertEqual(window.end_exclusive, date(2026, 4, 1))
-        fit = PublishedFit({}, {}, window, config(), "april")
-        self.assertIs(select_monthly_fit(fit, window, settings), fit)
-        may = monthly_training_window(date(2026, 5, 1), settings)
+        settings = replace(config(), evaluation_start=date(2026, 9, 20), end_exclusive=date(2026, 10, 5))
+        window = required_training_window(date(2026, 9, 30), settings.train_start)
+        self.assertEqual(window.end_exclusive, date(2026, 9, 1))
+        self.assertEqual(window, required_training_window(date(2026, 9, 1), settings.train_start))
+        fit = PublishedFit({}, {}, window, config(), "september")
+        self.assertIs(validate_fit(fit, window, settings), fit)
+        october = required_training_window(date(2026, 10, 1), settings.train_start)
+        self.assertEqual(october.end_exclusive, date(2026, 10, 1))
         with self.assertRaisesRegex(ValueError, "training window"):
-            select_monthly_fit(fit, may, settings)
+            validate_fit(fit, october, settings)
         with self.assertRaisesRegex(ValueError, "configuration"):
-            select_monthly_fit(fit, window, replace(settings, reference_min_errors=192))
+            validate_fit(fit, window, replace(settings, reference_min_errors=192))
 
     def test_feature_contract_preserves_clocks_and_rejects_leaked_outcomes(self) -> None:
         table = build_delivery_day_features(reader(history()), date(2026, 3, 29))
@@ -160,7 +162,7 @@ class EvaluationTests(unittest.TestCase):
                 r = reader(records)
                 features = build_features_for_delivery_days(r, c.history_start, fit_day, complete_from=c.train_start)
                 training = select_training_data(r, features, fit_day, date(2026, 3, 15))
-                fitted = fit_month(r, features, fit_day, c, Path(temporary) / str(i))
+                fitted = train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=fit_day), c, Path(temporary) / str(i))
                 self.assertFalse(fitted.failures)
                 outcomes.append((feature_matrix(training, FEATURES['prices']), training['target'].to_numpy(), fitted.reference,
                                  predict_day(build_delivery_day_features(r, fit_day, require_complete=True), fitted.models, fitted.reference, c)))
@@ -268,7 +270,7 @@ class EvaluationTests(unittest.TestCase):
                                                                side_effect=ValueError("failed training")):
             out = Path(temporary) / "models"
             with self.assertRaisesRegex(ValueError, "prices CatBoost fit failed for 2026-03-29"):
-                fit_month(r, features, day, c, out)
+                train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=day), c, out)
             self.assertFalse(out.exists())
         with self.assertRaisesRegex(ValueError, "Eligible SMARD training labels.*1 missing quarter"):
             records["prices"].pop()

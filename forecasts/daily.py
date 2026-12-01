@@ -20,7 +20,7 @@ from coppersushi.pipelines.market_data.resolution import (
 )
 from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
 from forecasts.inputs.fresh_sources import required_lag_dates
-from forecasts.model.window import TrainingWindow
+from forecasts.model.window import TrainingWindow, required_training_window, scheduled_fit_date
 from forecasts.model.contracts import Reference
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import checkout_identity, digest, source_hashes
@@ -103,7 +103,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         raise ValueError("Live issue opens on the day before delivery")
     input_cutoff = information_cutoff if replay else min(started, information_cutoff)
     manifest = RunManifest.model_validate_json((run / "manifest.json").read_bytes())
-    fold = day.replace(day=1)
+    fold = scheduled_fit_date(day)
     if manifest.input_policy != STATIC_INPUT_POLICY:
         raise ValueError(f"Fit {manifest.run_id} lacks proof of complete historical training; refit {fold}")
     monthly_bundle = manifest.kind == "monthly_fit" or manifest.fit_day is not None
@@ -130,7 +130,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     if not monthly_bundle and not config.evaluation_start <= day < config.end_exclusive:
         raise ValueError("Delivery day is outside the saved monthly fit window")
     if monthly_bundle:
-        window = TrainingWindow(start=config.train_start, end_exclusive=fold)
+        window = required_training_window(day, config.train_start)
         if manifest.training_window is not None and manifest.training_window != window:
             raise ValueError(f"Training window in fit {manifest.run_id} does not match the requested month and config")
         expected = sum(1 for _ in quarters(window.start, window.end_exclusive))
@@ -400,7 +400,7 @@ class _Edition(BaseModel):
     @model_validator(mode="after")
     def check_edition(self) -> "_Edition":
         day = self.delivery_date
-        if self.fit_month != day.replace(day=1):
+        if self.fit_month != scheduled_fit_date(day):
             raise ValueError("Fit month must match the forecast delivery date")
         if self.method != MODEL_METHOD or tuple(self.quantiles) != QUANTILES:
             raise ValueError("Forecast must use the configured method and quantiles")

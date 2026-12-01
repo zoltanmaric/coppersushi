@@ -24,7 +24,7 @@ class Predictor(Protocol):
 
 
 @dataclass
-class FittedMonth:
+class FitResult:
     """Models and reference frozen for one monthly prediction window."""
     models: dict[str, Predictor]
     reference: Reference

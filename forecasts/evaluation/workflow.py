@@ -6,7 +6,7 @@ from pathlib import Path
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import forecast_months
+from forecasts.evaluation.backtest import forecast_delivery_days
 from forecasts.evaluation.contracts import BacktestPredictions
 from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
@@ -24,7 +24,7 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path,
     reproduction, restore_models selects preserved fits instead of retraining.
     """
     features = prepare_features(reader, config, output)
-    predictions = forecast_months(reader, features, config, output, restore_models)
+    predictions = forecast_delivery_days(reader, features, config, output, restore_models)
     return score_predictions(predictions, reader, config, output)
 
 

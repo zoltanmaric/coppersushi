@@ -16,7 +16,7 @@ from forecasts.config import RunConfig
 from forecasts.model.window import TrainingWindow
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
-from forecasts.model.training import MonthlyFit, read_model_files, save_models
+from forecasts.model.training import ModelFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import JSONPreview, TablePreview
@@ -63,12 +63,12 @@ class SmardArchiveDataset(AbstractDataset[SmardArchive, SmardArchive]):
 
 
 @dataclass
-class PublishedFit(MonthlyFit):
+class PublishedFit(ModelFit):
     """A monthly fit reloaded from an immutable catalog version."""
     fit_id: str
 
 
-class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
+class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
     def __init__(self, filepath: str, version: Version, metadata: dict | None = None) -> None:
         self.metadata = metadata
         super().__init__(PurePosixPath(filepath), version)
@@ -80,7 +80,7 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
         elif self._version and self._version.load:
             path = Path(self._get_load_path())
         else:
-            raise DatasetError("Select the trained fit with --load-versions monthly_fit:<fit_id>")
+            raise DatasetError("Select the trained fit with --load-versions published_fit:<fit_id>")
         manifest = json.loads((path / "manifest.json").read_bytes())
         config = RunConfig.from_dict(manifest["config"])
         # Bundles published before training windows stored the exclusive end as fit_day.
@@ -92,7 +92,7 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
         reference = TypeAdapter(Reference).validate_json((path / "reference.json").read_bytes())
         return PublishedFit(models, reference, window, config, path.parent.name)
 
-    def save(self, data: MonthlyFit) -> None:
+    def save(self, data: ModelFit) -> None:
         path = Path(self._get_save_path())
         path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=path.parent) as tmp:
@@ -103,7 +103,7 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
                 {"training_window": data.window.model_dump(mode="json"), "config": data.config.to_dict()}))
             staging.rename(path)
         self.published_path = path
-        logging.getLogger(__name__).info("Published monthly_fit %s", path.parent.name)
+        logging.getLogger(__name__).info("Published fit %s", path.parent.name)
 
     def _bundle_files(self) -> tuple[Path, dict[str, int]]:
         path = self.published_path or Path(self._get_load_path())

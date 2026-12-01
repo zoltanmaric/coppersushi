@@ -1,5 +1,6 @@
 """Expand the training window monthly; predict every day with that month's fit."""
 from collections import Counter
+from itertools import groupby
 from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
@@ -11,15 +12,15 @@ from forecasts.config import RunConfig
 from forecasts.evaluation.contracts import BacktestPredictions, Predictions
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
-from forecasts.model.window import monthly_training_window
+from forecasts.model.window import required_training_window
 from forecasts.model.contracts import DayForecast
 from forecasts.model.coverage import require_static_features
 from forecasts.model.prediction import predict_day
 from forecasts.model.tables import Features
-from forecasts.model.training import fit_month
+from forecasts.model.training import train_model
 
 
-def forecast_months(reader: InputReader, features: DataFrame[Features], config: RunConfig,
+def forecast_delivery_days(reader: InputReader, features: DataFrame[Features], config: RunConfig,
                     output: Path, restore_models: Path | None = None) -> BacktestPredictions:
     """Fit each monthly window, then predict its days without joining scoring truth.
 
@@ -36,24 +37,21 @@ def forecast_months(reader: InputReader, features: DataFrame[Features], config: 
     predictions: list[pl.DataFrame] = []
     folds: list[Report] = []
     crossings: Counter[str] = Counter()
-    day = config.evaluation_start
-    end = config.end_exclusive
-    while day < end:
-        window = monthly_training_window(day, config)
+    for window, grouped_days in groupby(sorted(by_day), key=lambda day: required_training_window(day, config.train_start)):
+        days = list(grouped_days)
         fold = window.end_exclusive
-        stop = min(_next_month(fold), end)
+        stop = days[-1] + timedelta(days=1)
         print(f"Fitting fold {fold} -> {stop}", flush=True)
-        fitted = fit_month(reader, features, fold, config, output / "models" / fold.isoformat(),
+        fitted = train_model(reader, features, window, config, output / "models" / fold.isoformat(),
                            restore_models / fold.isoformat() if restore_models else None)
         folds.append({"first_delivery_day": fold.isoformat(), "end_exclusive": stop.isoformat(),
                       "fit_cutoff": window.label_cutoff_utc.isoformat(), "training_rows": fitted.training_rows,
                       "reference": fitted.reference, "fit_failures": fitted.failures})
-        while day < stop:
+        for day in days:
             rows = by_day[day]
             forecast = predict_day(rows, fitted.models, fitted.reference, config)
             predictions.append(prediction_table(rows, forecast, fold, config))
             crossings.update(forecast.crossings)
-            day += timedelta(days=1)
     return BacktestPredictions(Predictions.validate(pl.concat(predictions)), folds, [], dict(crossings))
 
 
@@ -72,7 +70,3 @@ def prediction_table(rows: DataFrame[Features], forecast: DayForecast, fold: dat
         result = result.with_columns([pl.Series(f"{name}_raw_q{q}", quantiles[:, j])
                                       for j, q in enumerate(config.quantiles)])
     return Predictions.validate(result)
-
-
-def _next_month(day: date) -> date:
-    return date(day.year + (day.month == 12), day.month % 12 + 1, 1)

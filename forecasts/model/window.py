@@ -4,7 +4,6 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, model_validator
 from typing import Self
 
-from forecasts.config import RunConfig
 from forecasts.market import cutoff
 
 
@@ -24,9 +23,10 @@ class TrainingWindow(BaseModel):
         return cutoff(self.end_exclusive)
 
 
-def monthly_training_window(delivery_day: date, config: RunConfig) -> TrainingWindow:
-    """Resolve the expanding monthly window for a replay delivery day."""
-    if not config.evaluation_start <= delivery_day < config.end_exclusive:
-        raise ValueError(f"{delivery_day} is outside the configured evaluation period")
-    first_delivery = delivery_day.replace(day=1)
-    return TrainingWindow(start=config.train_start, end_exclusive=first_delivery)
+def scheduled_fit_date(delivery_day: date) -> date:
+    """The current refit policy serves each month with its first delivery day's fit."""
+    return delivery_day.replace(day=1)
+
+
+def required_training_window(delivery_day: date, train_start: date) -> TrainingWindow:
+    return TrainingWindow(start=train_start, end_exclusive=scheduled_fit_date(delivery_day))

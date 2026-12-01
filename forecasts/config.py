@@ -7,6 +7,7 @@ import math
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal, Mapping
 
+from forecasts.model.window import scheduled_fit_date
 from forecasts.inputs.input_config import PRICE_LAG_DAYS as LAGS
 
 MODEL_METHOD: Literal["prices"] = "prices"
@@ -102,7 +103,7 @@ class RunConfig:
                 raise ValueError(f"{name} must be a date")
         if not self.history_start <= self.train_start < self.evaluation_start < self.end_exclusive:
             raise ValueError("Invalid chronological monthly fold dates")
-        if self.train_start >= self.evaluation_start.replace(day=1):
+        if self.train_start >= scheduled_fit_date(self.evaluation_start):
             raise ValueError("Training must begin before the first evaluated month's fit")
         for name, kind in (("snapshot_id", SnapshotId), ("catboost", CatBoostSettings),
                            ("bootstrap", BootstrapSettings), ("tolerance", Tolerance)):

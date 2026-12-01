@@ -17,7 +17,7 @@ from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
 from forecasts.inputs.prices import PriceHistory, PriceVersions
 from forecasts.market import require_quarters
-from forecasts.model.contracts import FittedMonth, Predictor, Reference
+from forecasts.model.contracts import FitResult, Predictor, Reference
 from forecasts.model.coverage import require_static_features
 from forecasts.model.features import build_features_for_delivery_days, feature_matrix
 from forecasts.model.window import TrainingWindow
@@ -31,7 +31,7 @@ _FAILURES = TypeAdapter(dict[str, Annotated[str, StringConstraints(pattern=r"\S"
 
 
 @dataclass
-class MonthlyFit:
+class ModelFit:
     """A model and its calibrated reference trained together under one config."""
     models: dict[str, CatBoostRegressor]
     reference: Reference
@@ -40,7 +40,7 @@ class MonthlyFit:
 
 
 @dataclass
-class TrainedMonth(MonthlyFit):
+class TrainedFit(ModelFit):
     training_rows: int
 
 
@@ -52,33 +52,32 @@ def training_window_labels(prices: PriceSource, window: TrainingWindow) -> DataF
     return select_labels(prices, window.end_exclusive, window.label_cutoff_utc)
 
 
-def trained_month(models: dict[str, CatBoostRegressor], reference: Reference, window: TrainingWindow,
-                  config: RunConfig, rows: DataFrame[TrainingRows]) -> TrainedMonth:
-    return TrainedMonth(models, reference, window, config, len(rows))
+def assemble_fit(models: dict[str, CatBoostRegressor], reference: Reference, window: TrainingWindow,
+                  config: RunConfig, rows: DataFrame[TrainingRows]) -> TrainedFit:
+    return TrainedFit(models, reference, window, config, len(rows))
 
 
 @cache
-def monthly_training() -> Pipeline:
+def model_training() -> Pipeline:
     return Pipeline([
         table_node(training_window_labels, ["prices", "training_window"], "fit_labels"),
         table_node(pair_training_labels, ["fit_labels", "training_window_features", "training_window"], "training_rows"),
-        Node(fit_models, ["training_rows", "forecast_run_config", "training_window"], "monthly_models"),
+        Node(fit_models, ["training_rows", "forecast_run_config", "training_window"], "fitted_models"),
         Node(fit_reference, ["prices", "training_rows", "fit_labels", "forecast_run_config"], "seasonal_reference"),
-        Node(trained_month, ["monthly_models", "seasonal_reference", "training_window", "forecast_run_config", "training_rows"], "monthly_fit"),
+        Node(assemble_fit, ["fitted_models", "seasonal_reference", "training_window", "forecast_run_config", "training_rows"], "published_fit"),
     ])
 
 
-def fit_month(reader: PriceSource, features: DataFrame[Features], fit_day: date,
+def train_model(reader: PriceSource, features: DataFrame[Features], window: TrainingWindow,
               config: RunConfig, directory: Path,
-              restore_models: Path | None = None) -> FittedMonth:
-    """Fit and save a month's models using labels eligible at its first issue.
+              restore_models: Path | None = None) -> FitResult:
+    """Fit and save models using labels eligible at the window's cutoff.
 
     Require complete eligible price labels and inputs before fitting. Reproduction
     loads the fixed models and recalibrates the reference from eligible history.
     """
-    window = TrainingWindow(start=config.train_start, end_exclusive=fit_day)
     if restore_models is None:
-        fitted = cast(TrainedMonth, execute(monthly_training(), prices=reader, training_window_features=features,
+        fitted = cast(TrainedFit, execute(model_training(), prices=reader, training_window_features=features,
                                             training_window=window, forecast_run_config=config))
         save_models(directory, fitted.models)
         models: dict[str, Predictor] = dict(fitted.models)
@@ -92,7 +91,7 @@ def fit_month(reader: PriceSource, features: DataFrame[Features], fit_day: date,
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "failures.json").write_text("{}")
     (directory / "reference.json").write_text(json.dumps(reference, sort_keys=True))
-    return FittedMonth(models, reference, training_count, {})
+    return FitResult(models, reference, training_count, {})
 
 
 def select_training_data(reader: PriceSource, features: DataFrame[Features],

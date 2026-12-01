@@ -23,8 +23,8 @@ from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
 from forecasts.model.features import day_feature_operation, replay_issue
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import monthly_training, build_training_window_features
-from forecasts.model.window import TrainingWindow, monthly_training_window
+from forecasts.model.training import model_training, build_training_window_features
+from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import table_node
 
 
@@ -39,9 +39,16 @@ def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchi
     return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
 
 
-def parse_delivery_date(value: str) -> date:
+def parse_delivery_date(value: str, config: RunConfig) -> date:
     """Read the local calendar date supplied through YAML or the CLI."""
-    return date.fromisoformat(value)
+    day = date.fromisoformat(value)
+    if not config.evaluation_start <= day < config.end_exclusive:
+        raise ValueError(f"{day} is outside the configured evaluation period")
+    return day
+
+
+def training_start(config: RunConfig) -> date:
+    return config.train_start
 
 
 class IssuedPredictions(Predictions):
@@ -58,7 +65,7 @@ class ReplayForecast:
     config: RunConfig
 
 
-def select_monthly_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
+def validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
     if fit.window != window:
         raise ValueError(f"Fit {fit.fit_id} does not match the requested training window")
     requested = replace(config, evaluation_start=fit.config.evaluation_start, end_exclusive=fit.config.end_exclusive)
@@ -84,23 +91,25 @@ def register_pipelines() -> dict[str, Pipeline]:
     ], namespace="collect_price_snapshot", inputs={"smard_archive", "archive_inventory"}, outputs="price_snapshot")
     settings = Pipeline([Node(RunConfig.from_dict, "run_settings", "forecast_run_config", name="parse_run_config")])
     dates = Pipeline([
-        Node(parse_delivery_date, "params:delivery_date", "delivery_day"),
-        Node(monthly_training_window, ["delivery_day", "forecast_run_config"], "training_window"),
-    ])
+        Node(parse_delivery_date, ["params:delivery_date", "forecast_run_config"], "delivery_day"),
+        Node(training_start, "forecast_run_config", "train_start"),
+        Node(required_training_window, ["delivery_day", "train_start"], "training_window"),
+    ], namespace="plan_replay", inputs="forecast_run_config", parameters="delivery_date",
+       outputs={"delivery_day", "training_window"})
     inputs = snapshot + settings + dates
     history = Pipeline([table_node(build_training_window_features, ["price_snapshot", "training_window"],
                                   "training_window_features")])
-    training = monthly_training()
+    training = model_training()
     training_inputs = {name: name for name in training.inputs()}
     training_inputs["prices"] = "price_snapshot"
-    train = history + Pipeline(training, namespace="fit_month", inputs=training_inputs, outputs="monthly_fit")
+    train = history + Pipeline(training, namespace="train_model", inputs=training_inputs, outputs="published_fit")
     daily = Pipeline([Node(replay_issue, ["delivery_day", "params:require_complete"], "issue"), day_feature_operation()],
                      namespace="build_delivery_day_features", inputs={"delivery_day": "delivery_day", "prices": "price_snapshot"}, parameters="require_complete",
                      outputs="delivery_day_features")
     predict = daily + Pipeline([
-        Node(select_monthly_fit, ["monthly_fit", "training_window", "forecast_run_config"], "selected_fit"),
+        Node(validate_fit, ["published_fit", "training_window", "forecast_run_config"], "selected_fit"),
         Node(forecast_with_fit, ["delivery_day_features", "selected_fit"], "day_forecast"),
         table_node(issued_predictions, ["delivery_day_features", "day_forecast"], "final_forecast"),
-    ], namespace="forecast_delivery_day", inputs={"monthly_fit", "training_window", "forecast_run_config", "delivery_day_features"},
+    ], namespace="forecast_delivery_day", inputs={"published_fit", "training_window", "forecast_run_config", "delivery_day_features"},
        outputs="final_forecast")
     return {"__default__": inputs + train + predict, "training": inputs + train, "inference": inputs + predict}
