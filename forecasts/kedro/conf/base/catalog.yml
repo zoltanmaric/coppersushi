@@ -10,13 +10,10 @@ run_settings:
   type: json.JSONDataset
   filepath: ../run-config.json
 
-monthly_models:
-  type: price_flow.datasets.MonthlyModelsDataset
-  filepath: data/fits/${runtime_params:delivery_date,${globals:delivery_date}}/models
-
-seasonal_reference:
-  type: json.JSONDataset
-  filepath: data/fits/${runtime_params:delivery_date,${globals:delivery_date}}/reference.json
+monthly_fit:
+  type: price_flow.datasets.MonthlyFitDataset
+  filepath: data/fits/monthly_fit
+  versioned: true
 
 price_snapshot: &table
   type: price_flow.datasets.PriceTable
@@ -35,21 +32,25 @@ training_rows:
   <<: *table
   filepath: data/training_rows.parquet
 
-price_history:
+selected_price_revisions:
   <<: *table
-  filepath: data/price_history.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
+
+lag_revisions:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/lag_revisions.parquet
 
 price_features:
   <<: *table
-  filepath: data/price_features.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/price_features.parquet
 
 model_inputs:
   <<: *table
-  filepath: data/model_inputs.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/model_inputs.parquet
 
 final_forecast:
   <<: *table
-  filepath: data/final_forecast.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/final_forecast.parquet
 
 '{intermediate}':
   type: MemoryDataset

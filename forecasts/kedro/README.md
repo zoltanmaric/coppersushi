@@ -14,9 +14,13 @@ pixi run --manifest-path ../../pyproject.toml kedro viz run
 
 Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **model_inputs** and **final_forecast**. Each Parquet preview shows up to 100 rows and the stored column types. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
 
-To exercise the saved fit across processes, run the two commands below in order. Supply the same delivery date to both. The catalog stores the model and seasonal reference under that date in `data/fits/`. The other tables show the most recent successful write to each path.
+Open **lag_revisions** and pick a delivery UTC quarter and lag in days. Each row gives the physical source quarter, eligible revision ID, SMARD archive key and price used in that lag. Two matching source quarters on a repeated Berlin clock hour both contribute to the mean. A missing match leaves that lag null. **selected_price_revisions** includes the issue-time selection from which those matches came.
+
+Training publishes the native models, reference and fit settings together as a version of **monthly_fit**. Copy the version printed after `Published monthly_fit`. In a fresh process, pass that version to issue any delivery day in its fit window. Each **final_forecast** row records the version it used. Retraining creates another version. The trace and forecast tables are saved under `data/issues/<delivery date>/`. Reissuing the same delivery day replaces those tables.
 
 ```sh
 pixi run --manifest-path ../../pyproject.toml kedro run --pipeline training --params delivery_date=2026-09-30
-pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-30
+# Set fit_id to the version printed by training.
+pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-29 --load-versions "monthly_fit:$fit_id"
+pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-30 --load-versions "monthly_fit:$fit_id"
 ```

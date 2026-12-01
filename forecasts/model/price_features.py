@@ -6,7 +6,7 @@ import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 import polars as pl
 
-from forecasts.inputs.prices import PriceHistory, UTC
+from forecasts.inputs.prices import PriceHistory, PriceVersions, UTC
 from forecasts.config import LAGS, PRICE_FEATURES, SUMMARY_DAYS
 
 
@@ -34,18 +34,58 @@ def build_price_features(prices: DataFrame[PriceHistory], delivery: Sequence[dat
     Repeated clock quarters are averaged; nonexistent quarters remain missing.
     Daily summaries count both physical quarters on an autumn clock change.
     """
-    history = _local_clock(prices.rename({"price_eur_mwh": "value"}), "valid_utc").filter(
-        pl.col("value").is_not_null())
-    clock = history.group_by("_day", "_quarter").agg(pl.col("value").mean())
+    matches = LagValues.validate(_lag_matches(prices, delivery).select("delivery_utc", "lag_days", "valid_utc", "price_eur_mwh"))
+    return assemble_lag_features(prices, delivery, matches)
+
+
+class LagValues(pa.DataFrameModel):
+    """Eligible physical observations contributing to a delivery quarter's lag."""
+    delivery_utc: UTC
+    lag_days: int = pa.Field(isin=list(LAGS))
+    valid_utc: UTC
+    price_eur_mwh: float
+
+    class Config:
+        strict = True
+        unique = ["delivery_utc", "lag_days", "valid_utc"]
+
+
+class LagRevisions(LagValues):
+    """Physical lag observations linked to their selected source revision."""
+    version_id: str
+    raw_key: str
+
+
+def lag_revisions(prices: DataFrame[PriceVersions], delivery: Sequence[datetime]) -> DataFrame[LagRevisions]:
+    matches = _lag_matches(prices, delivery)
+    return LagRevisions.validate(matches.select("delivery_utc", "lag_days", "valid_utc", "version_id",
+                                                "raw_key", "price_eur_mwh").sort("delivery_utc", "lag_days", "valid_utc"))
+
+
+def _lag_matches(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory],
+                 delivery: Sequence[datetime]) -> pl.DataFrame:
+    history = _local_clock(prices.filter(pl.col("price_eur_mwh").is_not_null()), "valid_utc")
+    grid = _delivery_grid(delivery).join(pl.DataFrame({"lag_days": list(LAGS)}), how="cross")
+    grid = grid.with_columns((pl.col("_day") - pl.duration(days=pl.col("lag_days"))).cast(pl.Date))
+    return grid.join(history, on=["_day", "_quarter"], how="inner")
+
+
+def _delivery_grid(delivery: Sequence[datetime]) -> pl.DataFrame:
+    return _local_clock(pl.DataFrame({"delivery_utc": delivery},
+                        schema={"delivery_utc": pl.Datetime("us", "UTC")}), "delivery_utc")
+
+
+def assemble_lag_features(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory], delivery: Sequence[datetime],
+                          matches: DataFrame[LagValues] | DataFrame[LagRevisions]) -> DataFrame[PriceFeatures]:
+    """Average all physical matches per lag and summarize each eligible local day."""
+    clock = matches.group_by("delivery_utc").agg([
+        pl.col("price_eur_mwh").filter(pl.col("lag_days") == days).mean().alias(f"price_lag_{days}")
+        for days in LAGS])
+    history = _local_clock(prices.filter(pl.col("price_eur_mwh").is_not_null()), "valid_utc")
     daily = history.group_by("_day").agg(
-        pl.col("value").mean().alias("mean"), pl.col("value").min().alias("min"),
-        pl.col("value").max().alias("max"))
-    result = _local_clock(pl.DataFrame({"delivery_utc": delivery},
-                          schema={"delivery_utc": pl.Datetime("us", "UTC")}), "delivery_utc")
-    for days in LAGS:
-        earlier = clock.with_columns((pl.col("_day") + pl.duration(days=days)).cast(pl.Date))
-        result = result.join(earlier.rename({"value": f"price_lag_{days}"}),
-                             on=["_day", "_quarter"], how="left", maintain_order="left")
+        pl.col("price_eur_mwh").mean().alias("mean"), pl.col("price_eur_mwh").min().alias("min"),
+        pl.col("price_eur_mwh").max().alias("max"))
+    result = _delivery_grid(delivery).join(clock, on="delivery_utc", how="left", maintain_order="left")
     for days in SUMMARY_DAYS:
         earlier = daily.with_columns((pl.col("_day") + pl.duration(days=days)).cast(pl.Date))
         result = result.join(earlier.rename({s: f"price_day_{days}_{s}" for s in ("mean", "min", "max")}),

@@ -12,10 +12,10 @@ from forecasts.inputs.tests.test_snapshot import history
 from forecasts.model.features import build_day_features
 from pandera.typing.polars import DataFrame
 
-from forecasts.inputs.prices import PriceHistory
+from forecasts.inputs.prices import PriceHistory, read_prices
 from forecasts.inputs.sources import stamp
 from forecasts.model.calendar import holidays
-from forecasts.model.price_features import build_price_features
+from forecasts.model.price_features import assemble_lag_features, build_price_features, lag_revisions
 
 
 def price_history(values: Mapping[datetime, float | None]) -> DataFrame[PriceHistory]:
@@ -41,6 +41,20 @@ class PriceFeatureTests(unittest.TestCase):
         self.assertEqual(result["price_day_1_mean"], 20.0)
         self.assertEqual(result["price_day_1_min"], 0.0)
         self.assertEqual(result["price_day_1_max"], 40.0)
+
+    def test_autumn_lag_traces_both_contributing_revisions(self) -> None:
+        observations = [
+            {"valid_utc": stamp(timestamp), "price_eur_mwh": price, "version_id": revision,
+             "raw_key": "raw/prices/archive", "timing_evidence": "assumed"}
+            for timestamp, price, revision in [
+                ("2025-10-26T00:00:00Z", 0.0, "first"),
+                ("2025-10-26T01:00:00Z", 20.0, "second"),
+                ("2025-10-26T02:00:00Z", 40.0, "later")]]
+        selected = read_prices(pa.Table.from_pylist(observations, schema=SCHEMAS["prices"]))
+        delivery = [stamp("2025-10-27T01:00:00Z")]
+        matches = lag_revisions(selected, delivery)
+        self.assertEqual(matches.select("lag_days", "version_id").rows(), [(1, "first"), (1, "second")])
+        self.assertEqual(assemble_lag_features(selected, delivery, matches)["price_lag_1"].item(), 10)
 
     def test_spring_lag_leaves_nonexistent_quarters_empty(self) -> None:
         delivery = [stamp("2026-03-30T00:00:00Z"), stamp("2026-03-30T01:00:00Z")]

@@ -9,7 +9,14 @@ from kedro.pipeline import Node, Pipeline
 from kedro.pipeline.preview_contract import TextPreview
 import pandera.polars as pa
 from pandera.typing.polars import DataFrame
+from catboost import CatBoostRegressor
 import pyarrow as arrow
+import polars as pl
+
+from forecasts.evaluation.contracts import Predictions
+from forecasts.model.contracts import DayForecast, Reference
+from forecasts.model.tables import Features
+from .datasets import MonthlyFit, PublishedFit
 
 from forecasts.config import RunConfig
 from forecasts.evaluation.backtest import prediction_table
@@ -21,9 +28,9 @@ from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
 from forecasts.market import cutoff
 from forecasts.model.calendar import assemble_price_calendar
-from forecasts.model.features import build_features, delivery_quarters, lag_history
+from forecasts.model.features import build_features, delivery_quarters, selected_lag_revisions
 from forecasts.model.prediction import predict_day
-from forecasts.model.price_features import build_price_features
+from forecasts.model.price_features import lag_revisions, assemble_lag_features
 from forecasts.model.reference import fit_reference
 from forecasts.model.training import fit_models, select_training_data
 
@@ -50,6 +57,25 @@ def replay_dates(delivery_date: str, config: RunConfig) -> tuple[date, date, dat
     return day, max(config.evaluation_start, day.replace(day=1)), config.train_start
 
 
+class IssuedPredictions(Predictions):
+    """Forecast quarters attributed to the loaded monthly fit."""
+    fit_id: str = pa.Field(str_length={"min_value": 1})
+
+
+def open_monthly_fit(fit: PublishedFit, fit_day: date,
+                     config: RunConfig) -> tuple[dict[str, CatBoostRegressor], Reference, str]:
+    """Admit a published fit for this window and return its native prediction inputs."""
+    if fit.fit_day != fit_day or fit.config != config:
+        raise ValueError(f"Fit {fit.fit_id} does not match the requested fit day and configuration")
+    return fit.models, fit.reference, fit.fit_id
+
+
+def issued_predictions(rows: DataFrame[Features], forecast: DayForecast, fit_day: date,
+                       config: RunConfig, fit_id: str) -> DataFrame[IssuedPredictions]:
+    result = prediction_table(rows, forecast, fit_day, config)
+    return IssuedPredictions.validate(result.with_columns(pl.lit(fit_id).alias("fit_id")))
+
+
 def register_pipelines() -> dict[str, Pipeline]:
     inputs = Pipeline([
         table_node(decode_smard_prices, "smard_archive", "decoded_prices"),
@@ -66,16 +92,19 @@ def register_pipelines() -> dict[str, Pipeline]:
         Node(fit_models, ["training_rows", "config", "fit_day"], "monthly_models"),
         Node(fit_reference, ["reader", "training_rows", "fit_day", "config"],
              "seasonal_reference"),
+        Node(MonthlyFit, ["monthly_models", "seasonal_reference", "fit_day", "config"], "monthly_fit", name="bundle_monthly_fit"),
     ])
     predict = Pipeline([
         Node(cutoff, "day", "deadline"),
-        table_node(lag_history, {"reader": "reader", "day": "day", "deadline": "deadline",
-                           "require_complete": "params:require_complete"}, "price_history"),
+        table_node(selected_lag_revisions, {"reader": "reader", "day": "day", "deadline": "deadline",
+                           "require_complete": "params:require_complete"}, "selected_price_revisions"),
         Node(delivery_quarters, "day", "delivery_quarters"),
-        table_node(build_price_features, ["price_history", "delivery_quarters"], "price_features"),
+        table_node(lag_revisions, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
+        table_node(assemble_lag_features, ["selected_price_revisions", "delivery_quarters", "lag_revisions"], "price_features"),
         table_node(assemble_price_calendar, "price_features", "model_inputs"),
-        Node(predict_day, ["model_inputs", "monthly_models", "seasonal_reference", "config"], "day_forecast"),
-        table_node(prediction_table, ["model_inputs", "day_forecast", "fit_day", "config"], "final_forecast"),
+        Node(open_monthly_fit, ["monthly_fit", "fit_day", "config"], ["fitted_models", "fitted_reference", "fit_id"]),
+        Node(predict_day, ["model_inputs", "fitted_models", "fitted_reference", "config"], "day_forecast"),
+        table_node(issued_predictions, ["model_inputs", "day_forecast", "fit_day", "config", "fit_id"], "final_forecast"),
     ])
     return {"__default__": inputs + train + predict, "training": inputs + train, "inference": inputs + predict}
 

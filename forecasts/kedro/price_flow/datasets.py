@@ -1,12 +1,19 @@
 """Polars table previews for the Kedro-Viz metadata panel."""
+from dataclasses import dataclass
+from datetime import date
 from io import BytesIO
-from pathlib import Path
+import json
+from tempfile import TemporaryDirectory
+import logging
+from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 from catboost import CatBoostRegressor
-from forecasts.config import FEATURES
+from forecasts.config import RunConfig
+from forecasts.model.contracts import Reference
+from pydantic import TypeAdapter
 from forecasts.model.training import read_model_files, save_models
-from kedro.io import AbstractDataset, DatasetError
+from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import TablePreview
 from kedro_datasets.polars import EagerPolarsDataset
@@ -44,17 +51,51 @@ class SmardArchiveDataset(AbstractDataset[SmardArchive, SmardArchive]):
                                  "data": [[entry.filename, entry.file_size] for entry in members]})
 
 
-class MonthlyModelsDataset(AbstractDataset[dict[str, CatBoostRegressor], dict[str, CatBoostRegressor]]):
-    """Use the same model files as monthly training and daily inference."""
+@dataclass
+class MonthlyFit:
+    """A model and its calibrated reference trained together under one config."""
+    models: dict[str, CatBoostRegressor]
+    reference: Reference
+    fit_day: date
+    config: RunConfig
 
-    def __init__(self, filepath: str) -> None:
-        self.directory = Path(filepath)
 
-    def load(self) -> dict[str, CatBoostRegressor]:
-        return read_model_files(self.directory, FEATURES.keys())
+@dataclass
+class PublishedFit(MonthlyFit):
+    """A monthly fit reloaded from an immutable catalog version."""
+    fit_id: str
 
-    def save(self, data: dict[str, CatBoostRegressor]) -> None:
-        save_models(self.directory, data)
+
+class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
+    def __init__(self, filepath: str, version: Version) -> None:
+        super().__init__(PurePosixPath(filepath), version)
+        self.published_path: Path | None = None
+
+    def load(self) -> PublishedFit:
+        if self.published_path is not None:
+            path = self.published_path
+        elif self._version and self._version.load:
+            path = Path(self._get_load_path())
+        else:
+            raise DatasetError("Select the trained fit with --load-versions monthly_fit:<fit_id>")
+        manifest = json.loads((path / "manifest.json").read_bytes())
+        config = RunConfig.from_dict(manifest["config"])
+        models = read_model_files(path, config.features.keys())
+        reference = TypeAdapter(Reference).validate_json((path / "reference.json").read_bytes())
+        return PublishedFit(models, reference, date.fromisoformat(manifest["fit_day"]), config, path.parent.name)
+
+    def save(self, data: MonthlyFit) -> None:
+        path = Path(self._get_save_path())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as tmp:
+            staging = Path(tmp) / "bundle"
+            save_models(staging, data.models)
+            (staging / "reference.json").write_text(json.dumps(data.reference))
+            (staging / "manifest.json").write_text(json.dumps(
+                {"fit_day": data.fit_day.isoformat(), "config": data.config.to_dict()}))
+            staging.rename(path)
+        self.published_path = path
+        logging.getLogger(__name__).info("Published monthly_fit %s", path.parent.name)
 
     def _describe(self) -> dict[str, str]:
-        return {"filepath": str(self.directory)}
+        return {"filepath": str(self._filepath), "version": str(self._version)}

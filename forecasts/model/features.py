@@ -7,8 +7,8 @@ import numpy as np
 from pandera.typing.polars import DataFrame
 import polars as pl
 
-from forecasts.inputs.prices import PriceHistory
-from forecasts.inputs.selection import PriceHistoryReader
+from forecasts.inputs.prices import PriceHistory, PriceVersions
+from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.market import cutoff, issue_deadline, quarters, require_quarters
 from forecasts.model.calendar import assemble_price_calendar
 from forecasts.model.contracts import FloatArray
@@ -66,11 +66,25 @@ def lag_history(reader: PriceHistoryReader, day: date, deadline: datetime, *,
     """Select eligible revisions and check coverage for the requested lag days."""
     history = reader.price_history(day, deadline, live=live, earliest_day=day - timedelta(days=max(LAGS)))
     if require_complete:
-        observed = {timestamp for timestamp, value in history.iter_rows() if value is not None}
-        for lag in LAGS:
-            lag_day = day - timedelta(days=lag)
-            stop = lag_day + timedelta(days=1)
-            require_quarters((timestamp for timestamp in quarters(lag_day, stop) if timestamp in observed),
-                             lag_day, stop,
-                             f"Eligible prices at {deadline.isoformat()} for delivery {day} (D-{lag})")
+        require_lag_coverage(history, day, deadline)
     return history
+
+
+def selected_lag_revisions(reader: InputReader, day: date, deadline: datetime,
+                           require_complete: bool) -> DataFrame[PriceVersions]:
+    """Select the historical replay window with its original revision IDs."""
+    revisions = reader.price_versions(day, deadline, earliest_day=day - timedelta(days=max(LAGS)))
+    if require_complete:
+        require_lag_coverage(revisions, day, deadline)
+    return revisions
+
+
+def require_lag_coverage(history: DataFrame[PriceHistory] | DataFrame[PriceVersions],
+                         day: date, deadline: datetime) -> None:
+    observed = {timestamp for timestamp, value in history.select("valid_utc", "price_eur_mwh").iter_rows() if value is not None}
+    for lag in LAGS:
+        lag_day = day - timedelta(days=lag)
+        stop = lag_day + timedelta(days=1)
+        require_quarters((timestamp for timestamp in quarters(lag_day, stop) if timestamp in observed),
+                         lag_day, stop,
+                         f"Eligible prices at {deadline.isoformat()} for delivery {day} (D-{lag})")
