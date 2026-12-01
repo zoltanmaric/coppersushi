@@ -5,8 +5,6 @@ from typing import Protocol, TypedDict
 import numpy as np
 from numpy.typing import NDArray
 
-from pandera.typing.polars import DataFrame
-from forecasts.model.tables import Features
 
 FloatArray = NDArray[np.float64]
 
@@ -23,13 +21,6 @@ class Predictor(Protocol):
     def predict(self, data: FloatArray) -> FloatArray:
         """Return one five-quantile vector per feature row."""
         ...
-
-
-@dataclass
-class TrainingData:
-    """Historical feature rows paired with labels eligible at the fit cutoff."""
-    rows: DataFrame[Features]
-    targets: FloatArray
 
 
 @dataclass

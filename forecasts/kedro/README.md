@@ -1,16 +1,8 @@
-# Follow the daily forecast in Kedro-Viz
+# Follow a historical forecast in Kedro-Viz
 
-This local replay shows how historical DE–LU price revisions become forecasts for one Berlin delivery day. Kedro rebuilds the training examples, fits the monthly CatBoost model, calibrates the seasonal reference, and predicts every delivery quarter. Kedro-Viz reads their declared inputs and outputs and previews the Parquet tables saved by the run.
+The default graph takes the registered SMARD ZIP through snapshot collection, one monthly fit and one Berlin delivery day. Click **smard_archive** for the ZIP directory. Its loader uses the same verified archive type as the snapshot collector. **decode_smard_prices** calls the collector's decoder.
 
-```text
-SMARD ZIP → decode weekly JSON → price snapshot
-
-source revisions → price history + delivery quarters → price features → model inputs ─┐
-historical prices → paired training rows → monthly CatBoost model ───────────────────┼→ final forecast
-                                        → seasonal calibration ─────────────────────┘
-```
-
-From this directory, set the path to the archived price ZIP in the [baseline inventory](../inputs/baseline-inputs.json), then run:
+From this directory:
 
 ```sh
 export FORECAST_SMARD_ZIP=/absolute/path/to/inputs/prices.zip
@@ -21,8 +13,11 @@ uv pip install --python .venv/bin/python -r pyproject.toml
 .venv/bin/kedro viz run
 ```
 
-Open **eligible_prices** and expand its preview. Each header shows the Polars type recorded in the table. Select its producing node, **eligible_versions**, to read the Pandera declaration and inherited fields. The preview shows up to 100 rows with source revision IDs, timing evidence and prices. Open the **price_features** dataset and compare its first two `price_lag_1` values. They refer to those same local clock quarters on the previous day. Follow **model_inputs** into **final_forecast**. Both tables start with the same two delivery timestamps. The five `prices_q…` columns give the CatBoost quantiles in EUR/MWh. The five `reference_q…` columns give the seasonal comparison.
+Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **model_inputs** and **final_forecast**. Each Parquet preview shows up to 100 rows and the stored column types. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
 
-On the other branch, **training_rows** pairs earlier features with their eligible price labels. For the September fit this branch ends on August 31. The two September 30 quarters first enter the fitted model at prediction time. Open **train_catboost** or **calibrate_reference** to see how each uses the training rows. Enable **Parameters** to inspect the delivery date.
+To exercise the saved fit across processes, run the two commands below in order. Supply the same delivery date to both. The catalog stores the model and seasonal reference under that date in `data/fits/`. The other tables show the most recent successful write to each path.
 
-The default day is 2026-09-30, the last day of the [registered backtest](../reports/evaluation.json). Set another day in `conf/base/parameters.yml` and rerun before opening the viewer. Each successful replay replaces the intermediate tables in this directory's ignored `data/` folder. Inspect results only after the run succeeds.
+```sh
+.venv/bin/kedro run --pipeline training --params delivery_date=2026-09-30
+.venv/bin/kedro run --pipeline inference --params delivery_date=2026-09-30
+```

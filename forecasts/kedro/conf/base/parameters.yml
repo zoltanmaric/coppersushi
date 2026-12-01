@@ -1,1 +1,2 @@
-delivery_date: '2026-09-30'
+delivery_date: ${globals:delivery_date}
+require_complete: true

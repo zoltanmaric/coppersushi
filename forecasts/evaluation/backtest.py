@@ -50,15 +50,16 @@ def forecast_months(reader: InputReader, features: DataFrame[Features], config: 
         while day < stop:
             rows = by_day[day]
             forecast = predict_day(rows, fitted.models, fitted.reference, config)
-            predictions.append(_prediction_table(rows, forecast, fold, config))
+            predictions.append(prediction_table(rows, forecast, fold, config))
             crossings.update(forecast.crossings)
             day += timedelta(days=1)
         fold = stop
     return BacktestPredictions(Predictions.validate(pl.concat(predictions)), folds, [], dict(crossings))
 
 
-def _prediction_table(rows: DataFrame[Features], forecast: DayForecast, fold: date,
-                      config: RunConfig) -> pl.DataFrame:
+def prediction_table(rows: DataFrame[Features], forecast: DayForecast, fold: date,
+                      config: RunConfig) -> DataFrame[Predictions]:
+    """Attach ordered forecasts and fit diagnostics to the delivery quarters."""
     metadata = [name for name in rows.columns if name.endswith(("_missing", "_unavailable"))]
     result = rows.select("delivery_utc", "delivery_date").with_columns(
         pl.lit(forecast.selected_model).alias("selected_model"),
@@ -70,7 +71,7 @@ def _prediction_table(rows: DataFrame[Features], forecast: DayForecast, fold: da
     for name, quantiles in forecast.raw.items():
         result = result.with_columns([pl.Series(f"{name}_raw_q{q}", quantiles[:, j])
                                       for j, q in enumerate(config.quantiles)])
-    return result
+    return Predictions.validate(result)
 
 
 def _next_month(day: date) -> date:

@@ -1,6 +1,5 @@
 """Collect, publish and load fixed typed input snapshots."""
 import argparse
-from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 import hashlib
 import json
@@ -10,6 +9,9 @@ import subprocess
 import time
 from typing import cast
 
+from pandera.typing.polars import DataFrame
+from forecasts.inputs.prices import PriceHistory
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -18,7 +20,7 @@ from forecasts.inputs.input_config import FIELDS, WEATHER_LOCATIONS
 from forecasts.inputs.input_types import DemandSeries, Report, Row, WeatherSeries
 from forecasts.inputs.schemas import SCHEMAS, VERSION, describe, validate
 from forecasts.inputs.sources import (
-    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, load_prices, load_weather, stamp, verify_payloads,
+    COUNTRY, END, PAYLOADS, START, TIMING, SmardArchive, decode_smard_prices, load_demand, load_weather, stamp, verify_payloads,
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.inputs.storage import get_verified, put_verified, verify_bucket
@@ -44,7 +46,8 @@ def collect(data_root: Path, output: Path, *,
         period = min(lag_days), delivery_date
     start, end = period if period is not None else (START, END)
     inputs, receipts = source_receipts(data_root) if period is not None else (verify_payloads(data_root), {})
-    prices = load_prices(data_root / PAYLOADS["prices"])
+    archive = SmardArchive.read(data_root / PAYLOADS["prices"], inputs["prices"]["sha256"])
+    prices = decode_smard_prices(archive)
     weather: WeatherSeries = {}
     demand: DemandSeries = {}
     weather_metadata: Report = {}
@@ -52,10 +55,11 @@ def collect(data_root: Path, output: Path, *,
         weather, weather_metadata = load_weather(data_root / PAYLOADS["weather"], WEATHER_LOCATIONS)
         demand = load_demand(data_root / PAYLOADS["demand"], start, end)
     elif delivery_date is not None:
+        price_values = dict(prices.iter_rows())
         for day in lag_days:
-            require_coverage(day, day + timedelta(days=1), prices)
+            require_coverage(day, day + timedelta(days=1), price_values)
     else:
-        require_coverage(start, end, prices)
+        require_coverage(start, end, dict(prices.iter_rows()))
     output.mkdir(parents=True, exist_ok=period is None)
     raw, common = {}, {}
     for source, entry in inputs.items():
@@ -79,7 +83,7 @@ def collect(data_root: Path, output: Path, *,
                           "retrieved_at_utc": stamp(metadata["retrieved_at_utc"]) if metadata["retrieved_at_utc"] else None,
                           "timing_evidence": "assumed", "raw_key": raw[source]["key"]}
     records: dict[str, list[Row]] = {name: [] for name in inputs}
-    records["prices"] = price_revision_rows(prices.items(), inputs["prices"]["sha256"], common["prices"])
+    records["prices"] = price_revision_rows(prices, archive.checksum, common["prices"])
     for field, values in weather.items():
         variable, location = next((v, field.removeprefix(v + "_")) for v in FIELDS if field.startswith(v + "_"))
         for valid, value in sorted(values.items()):
@@ -122,12 +126,12 @@ def collect(data_root: Path, output: Path, *,
     return manifest
 
 
-def price_revision_rows(prices: Iterable[tuple[datetime, float | None]], archive_sha256: str,
+def price_revision_rows(prices: DataFrame[PriceHistory], archive_sha256: str,
                         evidence: Row) -> list[Row]:
     """Bind each decoded price to its archive, quarter and timing evidence."""
     return [{**evidence, "valid_utc": valid, "price_eur_mwh": value,
              "version_id": identity([archive_sha256, valid.isoformat()])}
-            for valid, value in sorted(prices)]
+            for valid, value in prices.select("valid_utc", "price_eur_mwh").sort("valid_utc").iter_rows()]
 
 
 def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:

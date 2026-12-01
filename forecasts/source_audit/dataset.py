@@ -20,7 +20,7 @@ from forecasts.inputs.prices import PriceHistory, UTC
 from forecasts.inputs.selection import InputReader, select_covariates, select_demand
 from forecasts.inputs.snapshot import read_local
 from forecasts.inputs.sources import (
-    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, load_prices, load_weather, verify_payloads,
+    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, SmardArchive, decode_smard_prices, load_weather, verify_payloads,
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.market import BERLIN, cutoff, quarters
@@ -53,7 +53,8 @@ def main() -> None:
     else:
         inputs = verify_payloads(args.data_root)
         print("Verified three input archives", flush=True)
-        prices = load_prices(args.data_root / PAYLOADS["prices"])
+        archive = SmardArchive.read(args.data_root / PAYLOADS["prices"], inputs["prices"]["sha256"])
+        prices = dict(decode_smard_prices(archive).iter_rows())
         weather, metadata = load_weather(args.data_root / PAYLOADS["weather"], WEATHER_LOCATIONS)
         demand = load_demand(args.data_root / PAYLOADS["demand"], START, END)
         rows = build_rows(prices, weather, demand)

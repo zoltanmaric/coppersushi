@@ -127,7 +127,7 @@ class EvaluationTests(unittest.TestCase):
                 training = select_training_data(r, features, fit_day, date(2026, 3, 15))
                 fitted = fit_month(r, features, fit_day, c, Path(temporary) / str(i))
                 self.assertFalse(fitted.failures)
-                outcomes.append((feature_matrix(training.rows, FEATURES['prices']), training.targets, fitted.reference,
+                outcomes.append((feature_matrix(training, FEATURES['prices']), training['target'].to_numpy(), fitted.reference,
                                  predict_day(build_day_features(r, fit_day, require_complete=True), fitted.models, fitted.reference, c)))
         np.testing.assert_allclose(outcomes[0][0], outcomes[1][0], equal_nan=True)
         np.testing.assert_array_equal(outcomes[0][1], outcomes[1][1])

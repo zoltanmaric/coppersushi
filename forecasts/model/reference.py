@@ -10,10 +10,10 @@ from forecasts.inputs.selection import PriceHistoryReader
 from forecasts.market import BERLIN
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.model.labels import select_labels
-from forecasts.model.tables import Features
+from forecasts.model.tables import Features, TrainingRows
 
 
-def fit_reference(reader: PriceHistoryReader, rows: DataFrame[Features], y: FloatArray,
+def fit_reference(reader: PriceHistoryReader, rows: DataFrame[TrainingRows],
                   fit_day: date, config: RunConfig) -> Reference:
     """Calibrate five error offsets using eligible training labels only.
 
@@ -27,7 +27,7 @@ def fit_reference(reader: PriceHistoryReader, rows: DataFrame[Features], y: Floa
         raise ValueError("Insufficient reference history for every local quarter")
     past, errors, excluded = {}, [], 0
     for (day, lag1, lag7, quarter), actual in zip(
-            rows.select("delivery_date", "price_lag_1", "price_lag_7", "quarter_of_day").iter_rows(), y):
+            rows.select("delivery_date", "price_lag_1", "price_lag_7", "quarter_of_day").iter_rows(), rows["target"]):
         if lag1 is None and lag7 is None and day not in past:
             earlier = {t: v for t, v in select_labels(reader, day).items() if t.astimezone(BERLIN).date() >= history_start}
             past[day] = _quarter_medians(earlier, config.reference_min_per_quarter)

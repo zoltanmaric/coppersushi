@@ -38,3 +38,12 @@ class Features(PriceFeatures):
                 (pl.col(f).is_null() | pl.col(f).is_finite())
                 & (pl.col(f + "_missing") == pl.col(f).is_null().cast(pl.Int64))
                 for f in PRICE_FEATURES]))
+
+
+class TrainingRows(Features):
+    """Model inputs paired by delivery quarter with a label eligible at fit time."""
+    target: float = pa.Field()
+
+    @pa.check("target")
+    def finite_target(cls, data: pa.PolarsData) -> pl.LazyFrame:
+        return data.lazyframe.select(pl.col("target").is_finite())

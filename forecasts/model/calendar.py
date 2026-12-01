@@ -12,7 +12,7 @@ from forecasts.model.tables import Features
 CLOCK_COLUMNS = ("delivery_utc", "delivery_date", "issue_cutoff_utc", "utc_offset_minutes", "clock_fold")
 
 
-def assemble_price_calendar(price_features: DataFrame[PriceFeatures]) -> pl.DataFrame:
+def assemble_price_calendar(price_features: DataFrame[PriceFeatures]) -> DataFrame[Features]:
     """Add Berlin delivery clocks, calendar values and price coverage flags."""
     timestamps = price_features["delivery_utc"].to_list()
     local_times = [timestamp.astimezone(BERLIN) for timestamp in timestamps]
@@ -32,11 +32,12 @@ def assemble_price_calendar(price_features: DataFrame[PriceFeatures]) -> pl.Data
         })
     columns = Features.to_schema().columns
     schema = {name: columns[name].dtype.type for name in (*CLOCK_COLUMNS[1:], *CALENDAR_COLUMNS, "price_timing_assumed")}
-    return price_features.hstack(pl.DataFrame(rows, schema=schema)).with_columns(
+    frame = price_features.hstack(pl.DataFrame(rows, schema=schema)).with_columns(
         *[pl.col(name).is_null().cast(pl.Int64).alias(name + "_missing") for name in PRICE_FEATURES],
         pl.all_horizontal(pl.col([f"price_lag_{day}" for day in LAGS]).is_null())
         .all().over("delivery_date").cast(pl.Int64).alias(PRICE_UNAVAILABLE),
     )
+    return Features.validate(frame)
 
 
 def holidays(year: int) -> set[date]:

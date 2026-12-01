@@ -1,3 +1,7 @@
+smard_archive:
+  type: price_flow.datasets.SmardArchiveDataset
+  filepath: ${oc.env:FORECAST_SMARD_ZIP}
+
 archive_inventory:
   type: json.JSONDataset
   filepath: ../evidence/payload-manifest.json
@@ -6,19 +10,47 @@ run_settings:
   type: json.JSONDataset
   filepath: ../run-config.json
 
-monthly_model:
-  type: MemoryDataset
-  copy_mode: assign
+monthly_models:
+  type: price_flow.datasets.MonthlyModelsDataset
+  filepath: data/fits/${runtime_params:delivery_date,${globals:delivery_date}}/models
 
 seasonal_reference:
   type: json.JSONDataset
-  filepath: data/seasonal_reference.json
+  filepath: data/fits/${runtime_params:delivery_date,${globals:delivery_date}}/reference.json
 
-smard_price_archive:
-  type: price_flow.datasets.SmardArchive
-  filepath: ${oc.env:FORECAST_SMARD_ZIP}
-
-'{table}':
+price_snapshot: &table
   type: price_flow.datasets.PriceTable
   file_format: parquet
-  filepath: data/{table}.parquet
+  filepath: data/price_snapshot.parquet
+
+decoded_prices:
+  <<: *table
+  filepath: data/decoded_prices.parquet
+
+historical_features:
+  <<: *table
+  filepath: data/historical_features.parquet
+
+training_rows:
+  <<: *table
+  filepath: data/training_rows.parquet
+
+price_history:
+  <<: *table
+  filepath: data/price_history.parquet
+
+price_features:
+  <<: *table
+  filepath: data/price_features.parquet
+
+model_inputs:
+  <<: *table
+  filepath: data/model_inputs.parquet
+
+final_forecast:
+  <<: *table
+  filepath: data/final_forecast.parquet
+
+'{intermediate}':
+  type: MemoryDataset
+  copy_mode: assign

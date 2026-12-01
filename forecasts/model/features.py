@@ -7,6 +7,7 @@ import numpy as np
 from pandera.typing.polars import DataFrame
 import polars as pl
 
+from forecasts.inputs.prices import PriceHistory
 from forecasts.inputs.selection import PriceHistoryReader
 from forecasts.market import cutoff, issue_deadline, quarters, require_quarters
 from forecasts.model.calendar import assemble_price_calendar
@@ -14,7 +15,7 @@ from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import require_static_features
 from forecasts.config import LAGS
 from forecasts.model.price_features import build_price_features
-from forecasts.model.tables import Features
+from forecasts.model.tables import Features, TrainingRows
 
 
 def build_features(reader: PriceHistoryReader, start: date, end: date, *,
@@ -44,13 +45,25 @@ def build_day_features(reader: PriceHistoryReader, day: date, live: bool = False
     return rows
 
 
-def feature_matrix(rows: DataFrame[Features], fields: Sequence[str]) -> FloatArray:
+def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:
     """Select the frozen feature columns, mapping missing values to NaN."""
     return rows.select(fields).to_numpy().astype(np.float64, copy=False)
 
 
 def _day_features(reader: PriceHistoryReader, day: date, deadline: datetime, live: bool,
                   require_complete: bool) -> pl.DataFrame:
+    history = lag_history(reader, day, deadline, live=live, require_complete=require_complete)
+    return assemble_price_calendar(build_price_features(history, delivery_quarters(day)))
+
+
+def delivery_quarters(day: date) -> list[datetime]:
+    """Physical UTC intervals belonging to the local delivery day."""
+    return list(quarters(day, day + timedelta(days=1)))
+
+
+def lag_history(reader: PriceHistoryReader, day: date, deadline: datetime, *,
+                live: bool = False, require_complete: bool = False) -> DataFrame[PriceHistory]:
+    """Select eligible revisions and check coverage for the requested lag days."""
     history = reader.price_history(day, deadline, live=live, earliest_day=day - timedelta(days=max(LAGS)))
     if require_complete:
         observed = {timestamp for timestamp, value in history.iter_rows() if value is not None}
@@ -60,5 +73,4 @@ def _day_features(reader: PriceHistoryReader, day: date, deadline: datetime, liv
             require_quarters((timestamp for timestamp in quarters(lag_day, stop) if timestamp in observed),
                              lag_day, stop,
                              f"Eligible prices at {deadline.isoformat()} for delivery {day} (D-{lag})")
-    prices = build_price_features(history, list(quarters(day, day + timedelta(days=1))))
-    return assemble_price_calendar(prices)
+    return history
