@@ -47,17 +47,17 @@ def _delivery_day(day: date, config: RunConfig) -> date:
     return day
 
 
-def replay_training_window(config: RunConfig, delivery_date: date) -> TrainingWindow:
+def resolve_training_window(config: RunConfig, delivery_date: date) -> TrainingWindow:
     return required_training_window(_delivery_day(delivery_date, config), config.train_start)
 
 
-def replay_delivery_quarters(config: RunConfig, delivery_date: date) -> DataFrame[DeliveryQuarters]:
+def build_delivery_quarters(config: RunConfig, delivery_date: date) -> DataFrame[DeliveryQuarters]:
     day = _delivery_day(delivery_date, config)
     return delivery_quarters(historical_feature_request(day, False))
 
 
 def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig, delivery_date: date) -> DataFrame[Features]:
-    window = replay_training_window(config, delivery_date)
+    window = resolve_training_window(config, delivery_date)
     return build_day_ahead_price_features(prices, training_feature_requests(window))
 
 
@@ -102,7 +102,7 @@ def register_pipelines() -> dict[str, Pipeline]:
     shared = "day_ahead_price_features"
     history = table_node(historical_feature_rows, ["price_snapshot", config, day], "historical_features")
     delivery = Pipeline([
-        table_node(replay_delivery_quarters, [config, day], "delivery_quarters"),
+        table_node(build_delivery_quarters, [config, day], "delivery_quarters"),
         table_node(select_observations, ["prices", "delivery_quarters", complete], "selected_price_revisions"),
         day_feature_operation(),
     ], inputs={"prices": "price_snapshot"})
@@ -114,7 +114,7 @@ def register_pipelines() -> dict[str, Pipeline]:
        parameters={"delivery_date", "require_complete"}, outputs=shared)
 
     training = Pipeline([
-        Node(replay_training_window, [config, day], "training_window"),
+        Node(resolve_training_window, [config, day], "training_window"),
         Pipeline(model_training(), inputs={"prices": "price_snapshot"}),
     ], namespace="train_model", inputs={shared, "price_snapshot", config}, parameters="delivery_date",
        outputs="published_fit")
