@@ -37,10 +37,28 @@ For follow-up reviews of specific fixes, default to the lightest suitable model.
 Match reasoning effort to difficulty. Do not launch duplicate attempts by default.
 
 Use all applicable quota windows: remaining capacity, time until reset and task scope.
-Compare observed consumption rates with the recorder's sustainable rate (remaining
-percentage points divided by hours until reset). Its early/late rates describe
-observations, not a forecast or per-model cost. Sparse or brief coverage does not
-establish a full-window trend. Do not infer spare capacity in one bucket from another.
+For the main Codex weekly allowance, read `weeklyProjection`. It extrapolates
+the observed rate nearest a one-hour interval and shows its start. Suggest the
+first credit at estimated depletion, or before the listed expiry if that comes
+first and the user is eligible. Expiry is an exclusive deadline. Give times in the user's timezone. Later entries
+assume eligible manual redemptions and continued usage at that pace. With no
+measured rate, report the expiry and leave the depletion time unknown.
+
+Use the scheduled-refresh rate as a baseline. To estimate a steady pace through
+nearby expiries, divide remaining points plus 100 per earlier credit by hours
+to each expiry before the scheduled refresh and take the highest rate. Faster usage can simply bring
+redemption forward. Suggest slowing down when the projected timing conflicts
+with the user's availability or work that must continue uninterrupted. Recheck
+the live balance, credits and refresh time after redemption or a change in pace.
+The planner uses known 5-hour eligibility until that window refreshes.
+For `checkEligibility`, recheck the covered allowances: any one below
+80% remaining can qualify for manual redemption. The projection skips that
+uncertain refill. Treat `depletionWithoutFurtherResetAt` as conditional on
+those skips. At that time, a credit listed in `reserveCreditExpiresAt` could
+bridge the gap; tell the user before suggesting a slowdown.
+Check short observation spans and other applicable windows before relying on it.
+See [Codex reset eligibility and timing](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex).
+
 Respect live availability flags and retry delays even if a percentage suggests room.
 
 If quota data is unavailable, keep concurrency modest and use task difficulty to
@@ -51,16 +69,23 @@ observation when checked, while each summary includes the live reading.
 
 ## Apply the choice at launch
 
-Before each launch, choose the effective model and concurrency from the task and the
-latest quota evidence. When remaining capacity is tight and recent consumption is
-materially above the sustainable rate, default to one delegated agent at a time.
-Treat a brief spike as a reason for caution.
+Whenever quota affects your staffing decision, give the user the next action in
+the same update, including while waiting for work to start. If a manual reset
+can cover the work, lead with when to use the earliest eligible credit. Recommend
+redeeming now if the next review or unattended interval could outlast the live
+balance. For `beforeExpiry` with a positive measured pace, expiry comes first.
+Use remaining points divided by points per hour to estimate the hours available
+even though the depletion timestamp is empty. When the review fits, start on the live
+balance and give the planner's
+next action: redeem around projected depletion or, if expiry comes first, before
+the credit expires. Suggest checking eligibility only for an available credit.
+Include the remaining balance, estimated depletion when known, and credit expiry
+in the user's timezone.
 
-If continuing at the current pace is likely to exhaust quota before reset, tell
-the user before launching. Give the remaining quota, reset time, the lighter
-model you will use and any work it may leave unresolved. Proceed with that model
-on work it can handle. Identify any work that still needs stronger reasoning.
-Honor explicit user model choices and live availability limits.
+Choose the model and concurrency using live capacity until redemption is confirmed.
+If the work could run out before a refill is available, use one lighter agent
+and identify any work it may leave unresolved. Honor explicit model choices
+and live availability limits.
 
 Inherit the parent model only when it matches the chosen model. Otherwise pass the
 chosen model explicitly in the spawn call. For example, when an audit calls for Sol

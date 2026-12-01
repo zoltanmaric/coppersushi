@@ -84,6 +84,12 @@ If a separate checkout cannot be created, report the blocked write. When
 you create one, tell the user its path and branch and link the changed file
 in that checkout.
 
+Use domain types in public operations. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
+
+Before adding a project-local extension to a third-party tool, check its stock capabilities and supported configuration. Explain the remaining gap and maintenance cost, and obtain the owner’s agreement before implementing the extension.
+
+Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
+
 Use the pull-request skill when preparing, reviewing, publishing, or restacking a
 PR. An agent may mark completed work ready after the checks available in draft
 pass. Respect explicit user direction and branch protections. Obtain a separate

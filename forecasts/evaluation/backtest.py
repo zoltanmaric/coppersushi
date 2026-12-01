@@ -11,7 +11,9 @@ from forecasts.config import RunConfig
 from forecasts.evaluation.contracts import BacktestPredictions, Predictions
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
-from forecasts.market import cutoff
+from itertools import groupby
+
+from forecasts.model.window import required_training_window
 from forecasts.model.contracts import DayForecast
 from forecasts.model.coverage import require_static_features
 from forecasts.model.prediction import predict_day
@@ -36,24 +38,21 @@ def forecast_months(reader: InputReader, features: DataFrame[Features], config: 
     predictions: list[pl.DataFrame] = []
     folds: list[Report] = []
     crossings: Counter[str] = Counter()
-    fold = config.evaluation_start
-    end = config.end_exclusive
-    while fold < end:
-        stop = min(_next_month(fold), end)
+    for window, grouped_days in groupby(sorted(by_day), key=lambda day: required_training_window(day, config.train_start)):
+        days = list(grouped_days)
+        fold = window.end_exclusive
+        stop = days[-1] + timedelta(days=1)
         print(f"Fitting fold {fold} -> {stop}", flush=True)
         fitted = fit_month(reader, features, fold, config, output / "models" / fold.isoformat(),
                            restore_models / fold.isoformat() if restore_models else None)
         folds.append({"first_delivery_day": fold.isoformat(), "end_exclusive": stop.isoformat(),
-                      "fit_cutoff": cutoff(fold).isoformat(), "training_rows": fitted.training_rows,
+                      "fit_cutoff": window.label_cutoff_utc.isoformat(), "training_rows": fitted.training_rows,
                       "reference": fitted.reference, "fit_failures": fitted.failures})
-        day = fold
-        while day < stop:
+        for day in days:
             rows = by_day[day]
             forecast = predict_day(rows, fitted.models, fitted.reference, config)
             predictions.append(_prediction_table(rows, forecast, fold, config))
             crossings.update(forecast.crossings)
-            day += timedelta(days=1)
-        fold = stop
     return BacktestPredictions(Predictions.validate(pl.concat(predictions)), folds, [], dict(crossings))
 
 
@@ -71,7 +70,3 @@ def _prediction_table(rows: DataFrame[Features], forecast: DayForecast, fold: da
         result = result.with_columns([pl.Series(f"{name}_raw_q{q}", quantiles[:, j])
                                       for j, q in enumerate(config.quantiles)])
     return result
-
-
-def _next_month(day: date) -> date:
-    return date(day.year + (day.month == 12), day.month % 12 + 1, 1)

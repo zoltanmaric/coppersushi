@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Prepares, reviews, publishes and restacks pull requests; assesses merge readiness and handles an authorized merge.
+description: Handles “chisel” on a brainstorming branch, PR or stack. Prepares, reviews, publishes and restacks pull requests, assesses readiness and handles authorized merges. Use for contributing APM-managed skills upstream from a consumer checkout.
 ---
 
 # Pull requests
@@ -11,19 +11,20 @@ GitHub CLI troubleshooting skill (`.agents/skills/gh/SKILL.md`). Before delegati
 review, follow the model-selection skill (`.agents/skills/model-selection/SKILL.md`) and the
 available host permissions.
 
-## The principle
+## Brainstorm and chisel
 
-**A PR is a unit of review attention, not a unit of work.** The reviewer's attention is the scarcest resource on this project. Scope blowup while working is healthy — it's how exploration happens; the discipline belongs at the review boundary, where the blown-up working set gets refactored into digestible layers. Write big, ship small.
+During brainstorming, let unrelated fixes, refactors and harness ideas accumulate on the branch or draft PR. Keep commits cohesive where practical. Leave the shipping decision open.
 
-Keep commits cohesive: atomic, cohesive commits are pre-cut fault lines, so chopping a PR is mostly distributing existing commits across stacked branches.
+When the user says **chisel**, read the whole change against its original base, through the cumulative tip for a stack, including pending local edits. Use the PR discussion and available conversation to recover why the work changed direction. Identify what the owner deliberately chose and why, including decisions made earlier in the exploration. If the intended outcome is still unclear, ask what they would miss if the PR closed today. State the outcome the owner values and the surviving work delivers. Ask what you would build from the base today if the prototype had never existed. A smaller implementation, a fresh start or shipping nothing can each be the right answer.
+
+Propose cutting roughly 80% of the explored changes. Use that target to challenge whole ideas and layers. Judge each cut by what the user would lose. Keep the behavior and evidence needed for the outcome even when that means retaining more. Name what to keep or rebuild and why, then list concrete cuts and their costs. Let the user push back before applying them. Leave discarded published ideas in the closed PR, where its diff and discussion remain available. Before rewriting its branch or cutting unpublished edits, check what the PR actually preserves. Save any work the cuts would otherwise erase in a local commit or patch. Split surviving work only when it earns separate review.
 
 ## Lifecycle protocol
 
-- **At PR creation**, **before marking ready for review**, and **when reviewing**, apply the fission tests:
+- At PR creation, ready-time and review, apply the fission tests to work proposed for shipping. Defer them for exploratory work while brainstorming:
   - *The and-test*: group the actual acceptance evidence by the decision it settles. If one claim can pass while another remains open, sketch the smallest working lower layer that proves the first, including its dependencies and tests. Place the remaining decision and integrated proof at the tip. Offer the strongest viable split in the owner-facing verdict, even if you prefer keeping one PR. Keep a fix and the evidence for that same claim together.
-  - *The piggyback test*: any change that entered as "while we're at it" is a candidate layer.
-- **When scope grows inside an open PR** (a piggyback lands), record it immediately in a "Piggybacks" ledger in the PR body, one line per item **stating the verdict**: "rides — must be understood with the feature: <reason>" or "separable — chop offered". The fission decision at ready-time then reads off the ledger instead of anyone's memory.
-- When a test fires, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
+  - *The piggyback test*: for a “while we’re at it” change, consider dropping it first. Record the verdict in the PR’s Piggybacks ledger when deciding scope. Drop it, explain why it belongs with the feature, or offer a separate layer if it has independent value.
+- When retained work warrants a split, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
 - Use the consumer’s PR template when present, otherwise use the [shared template](references/pull_request_template.md). Every PR body carries the template’s "Architecture delta" and "Unusually complex changes requiring reviewer attention" sections. Use the template’s guiding questions to challenge both the implementation and the requirement: seek a simpler approach, assess whether the requirement justifies the complexity, and consider relaxing or dropping it. Simplify or explain retained complexity and its tradeoff; propose requirement changes explicitly rather than silently dropping agreed behavior. Reviewers challenge the same choices. Write "None" when nothing needs special attention.
 - Authors update the owning wiki page in the first layer that changes a documented requirement or delivers planned behavior. Record measured results in the layer that supplies the evidence. Reviewers flag stale claims on the owning pages at each layer’s head, including pages outside the diff.
 - At creation, ready-time and review, use `system-design-diagram` when a README architecture diagram or a boundary, store, or data path it depicts changes. In read-only review, independently assess the resulting system even when the diagram is untouched. Use the skill for the Architecture delta section.
@@ -59,6 +60,8 @@ name remaining gaps in the verdict and reuse
 supported answers while they cover the proposed revision.
 
 ## Review findings
+
+For pipeline changes, use the Kedro skill to follow a representative record through the executable graph. Where the path forks, trace the downstream consumers.
 
 For each test, identify the user-visible failure or invariant it protects.
 Question fixtures that duplicate production logic and assertions that only freeze implementation details.
@@ -137,3 +140,7 @@ Prerequisite: `gh extension install github/gh-stack` — official, but not bundl
 - **Fix a lower layer**: `gh stack checkout <layer>`, commit, `gh stack rebase`, `gh stack push`.
 - **Insert or reorder layers**: GitHub only grows a stack at the top, so `submit` and `link` cannot retarget a stacked PR onto a new layer below it, and `init` refuses on a branch that is already stacked. Rewrite ancestry with `git rebase --onto` and push the rebased branches; `gh stack unstack <stack-number>` (PRs and branches untouched; the bare form refuses when the stack holds a merged layer); `gh pr edit <n> --base <lower>` for each PR whose base moves; `gh stack link <b1> … <bn>` to create the stack on GitHub; `gh stack init <b1> … <bn> --base <trunk>` for local tracking.
 - **After a partial merge**: `gh stack sync --prune`.
+
+## Contributing from a consumer checkout
+
+The base harness is Zaprega. When a shared skill needs a change, check its owner in `apm.lock.yaml`. Edit the deployed skill in the consumer checkout and try it on the task that exposed the problem. Before reinstalling or updating the dependency, run `apm export-patch`. Apply the retained edits at the base recorded in the patch when preparing the upstream PR. Export uses the pristine locked package cache. Preserve any edits made directly in that cache before restoring the locked source for export. Check every intended edit against the exported patch before updating or reinstalling. A successful export can skip managed skill edits too. Preserve omitted edits separately for manual application upstream. APM reports skipped files; carry intended changes to compiled instructions into their upstream source explicitly.

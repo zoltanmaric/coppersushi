@@ -13,7 +13,7 @@ import boto3
 import polars as pl
 
 from coppersushi.pipelines.market_data.resolution import FORECAST_POLICY
-from forecasts.config import RunConfig, SnapshotId
+from forecasts.config import RunConfig, SnapshotId, scheduled_fit_date
 from forecasts.provenance import ROOT, checkout_identity, digest, source_hashes
 from forecasts.market import cutoff
 from forecasts.model.coverage import STATIC_INPUT_POLICY
@@ -154,7 +154,7 @@ def _audit_inputs(fit_day: date, config: RunConfig, snapshot: Path,
 
 
 def _validate_fit_day(fit_day: date, config: RunConfig) -> None:
-    if fit_day.day != 1 or fit_day <= config.train_start:
+    if fit_day != scheduled_fit_date(fit_day) or fit_day <= config.train_start:
         raise ValueError("Fit day must be the first day of a month after training starts")
 
 

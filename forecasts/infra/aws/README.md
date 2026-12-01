@@ -95,7 +95,7 @@ For first binding or release replacement, add `-var-file="$RELEASE_VARS" -var="s
 
 ## Schedule and diagnose
 
-Before enabling, check the fit for the next scheduled delivery month. If it already exists, its snapshot, snapshot object versions, archive and configuration must match the new pin. This read-only check compares the input fields the daily job checks. Set `FIT_MONTH` to the next scheduled delivery month in `YYYY-MM` form.
+Before enabling, check the fit for the next scheduled delivery month. If it already exists, its snapshot, snapshot object versions, archive and configuration must match the new pin. This read-only check compares the input fields the daily job checks. Set `FIT_MONTH` to the next scheduled delivery month in `YYYY-MM` form. The first-day authority uses the same key across releases.
 
 ```sh
 (
@@ -108,7 +108,7 @@ Before enabling, check the fit for the next scheduled delivery month. If it alre
   version=$(jq -er '.live_config_pin.version_id' "$RELEASE_VARS")
   aws s3api get-object --bucket "$bucket" --key "$key" \
     --version-id "$version" "$verify_dir/settings.json" >/dev/null
-  aws s3api get-object --bucket "$bucket" --key "fits/$FIT_MONTH.json" \
+  aws s3api get-object --bucket "$bucket" --key "fits/${FIT_MONTH}.json" \
     "$verify_dir/fit.json" >/dev/null
   jq -e --slurpfile settings "$verify_dir/settings.json" \
     'def fit_inputs: {snapshot_id, snapshot_files, archive_bucket, config};

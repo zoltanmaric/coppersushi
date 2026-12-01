@@ -36,7 +36,7 @@ class ConfigTests(unittest.TestCase):
         changes = [
             (("history_start",), "20251001"),
             (("train_start",), "2027-01-01"),
-            (("end_exclusive",), "2026-10-02"),
+            (("end_exclusive",), "2026-01-01"),
             (("snapshot_id",), "not-a-digest"),
             (("schema_version",), True),
             (("refit",), "daily"),
