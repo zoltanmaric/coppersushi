@@ -5,6 +5,7 @@ from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
 from pandera.errors import SchemaError
 import polars as pl
+from polars.testing import assert_frame_equal
 from datetime import date, timedelta
 from dataclasses import replace
 
@@ -159,6 +160,12 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(set(before['target_missing']), {0})
             self.assertEqual(report['missing_truth'], 0)
             scored = pl.read_parquet(original / 'predictions.parquet')
+            partial = replace(c, evaluation_start=date(2026, 3, 10), end_exclusive=date(2026, 3, 24))
+            partial_dir = Path(temporary) / "partial"
+            evaluate(r, partial, partial_dir, restore_models=original / "models")
+            expected = scored.filter((pl.col("delivery_date") >= partial.evaluation_start)
+                                     & (pl.col("delivery_date") < partial.end_exclusive))
+            assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
             ScoredPredictions.validate(scored)
             rows = Predictions.validate(scored.drop("target", "target_missing"))
             backtest = BacktestPredictions(rows, [], [], {})

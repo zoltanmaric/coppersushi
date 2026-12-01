@@ -18,6 +18,7 @@ from pydantic import (
 from coppersushi.pipelines.market_data.resolution import (
     FORECAST_POLICY, ConflictingPrices, DerivedPrice, PolicyId, PublishedPrice,
 )
+from forecasts.model.window import scheduled_fit_date
 from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.model.contracts import Reference
@@ -102,7 +103,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         raise ValueError("Live issue opens on the day before delivery")
     input_cutoff = information_cutoff if replay else min(started, information_cutoff)
     manifest = RunManifest.model_validate_json((run / "manifest.json").read_bytes())
-    fold = day.replace(day=1)
+    fold = scheduled_fit_date(day)
     if manifest.input_policy != STATIC_INPUT_POLICY:
         raise ValueError(f"Fit {manifest.run_id} lacks proof of complete historical training; refit {fold}")
     monthly_bundle = manifest.kind == "monthly_fit" or manifest.fit_day is not None
@@ -396,7 +397,7 @@ class _Edition(BaseModel):
     @model_validator(mode="after")
     def check_edition(self) -> "_Edition":
         day = self.delivery_date
-        if self.fit_month != day.replace(day=1):
+        if self.fit_month != scheduled_fit_date(day):
             raise ValueError("Fit month must match the forecast delivery date")
         if self.method != MODEL_METHOD or tuple(self.quantiles) != QUANTILES:
             raise ValueError("Forecast must use the configured method and quantiles")

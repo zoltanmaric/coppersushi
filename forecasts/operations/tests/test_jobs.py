@@ -166,11 +166,28 @@ class TestOperations(TestCase):
         scientific_fit.assert_called_once()
         self.assertEqual(first["fit"], second["fit"])
         self.assertEqual(first["model_hashes"], second["model_hashes"])
-        key = self.bucket, f"fits/{day:%Y-%m}.json"
+        key = self.bucket, f"fits/{day.isoformat()}.json"
         authority = jobs.FitAuthority.model_validate_json(self.s3.objects[key][0][1])
         self.assertEqual(authority.snapshot_files["prices.parquet"].version_id, prices.version_id)
         self.assertEqual(authority.run_id, first["run_id"])
         self.assertTrue(all(self.store.pinned(pin).pin == pin for pin in authority.files.values()))
+
+    def test_legacy_record_only_serves_the_first_and_dated_record_takes_precedence(self) -> None:
+        first = self.day
+        second = first + timedelta(days=1)
+        legacy = jobs.fit(self.settings, first, self.trace)
+        self.assertEqual(legacy["fit"]["key"], f"fits/{first:%Y-%m}.json")
+        self.assertNotIn((self.bucket, jobs.fit_record_path(first)), self.s3.objects)
+        with self.assertRaises(MissingArtifact) as absent:
+            jobs._resolve_fit(self.store, self.settings, second)
+        self.assertEqual(absent.exception.key, f"fits/{second.isoformat()}.json")
+
+        self.store.create(jobs.fit_record_path(first), canonical(self.authority.model_dump(mode="json")))
+        second_fit = self._publish_fit_pointer(self.settings, fit_day=second)
+        for day, expected in [(first, self.authority), (second, second_fit)]:
+            pointer, authority, _ = jobs._resolve_fit(self.store, self.settings, day)
+            self.assertEqual(pointer.pin.key, f"fits/{day.isoformat()}.json")
+            self.assertEqual(authority, expected)
 
     def test_fit_artifacts_resolve_pinned_versions_during_issue(self) -> None:
         name = f"models/{self.day}/prices.cbm"
@@ -234,8 +251,8 @@ class TestOperations(TestCase):
                 with self.assertRaisesRegex(ValueError, "missing quarters"):
                     jobs.read(replay, day)
 
-    def _bundle_files(self, settings: jobs.Settings) -> tuple[str, dict[str, bytes]]:
-        day = self.day.replace(day=1)
+    def _bundle_files(self, settings: jobs.Settings, *, fit_day: date | None = None) -> tuple[str, dict[str, bytes]]:
+        day = fit_day or self.day.replace(day=1)
         rows = sum(1 for _ in quarters(self.config.train_start, day))
         model_dir = f"models/{day}"
         files = {name: b"bundle artifact" for name in
@@ -253,16 +270,17 @@ class TestOperations(TestCase):
         files["manifest.json"] = canonical(dict(manifest, run_id=run_id))
         return run_id, files
 
-    def _publish_fit_pointer(self, settings: jobs.Settings) -> jobs.FitAuthority:
-        day = self.day.replace(day=1)
-        run_id, files = self._bundle_files(settings)
+    def _publish_fit_pointer(self, settings: jobs.Settings, *, fit_day: date | None = None) -> jobs.FitAuthority:
+        day = fit_day or self.day.replace(day=1)
+        run_id, files = self._bundle_files(settings, fit_day=day)
         store = Artifacts(self.s3, self.bucket, settings.replay)
         pins = {name: store.retain(f"bundles/{run_id}/{name}", raw) for name, raw in files.items()}
         authority = jobs.FitAuthority(fit_day=day, fit_cutoff=cutoff(day), run_id=run_id,
                                      image_digest=settings.image_digest, revision="a" * 40,
                                      snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                      config=settings.config, archive_bucket=settings.archive_bucket, files=pins, trace=self.trace)
-        store.create(f"fits/{day:%Y-%m}.json", canonical(authority.model_dump(mode="json")))
+        key = jobs.fit_record_path(day) if fit_day else f"fits/{day:%Y-%m}.json"
+        store.create(key, canonical(authority.model_dump(mode="json")))
         return authority
 
     def _publish_issue(self) -> None:
