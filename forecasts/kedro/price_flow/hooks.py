@@ -8,8 +8,10 @@ from kedro.framework.context import KedroContext
 from kedro.framework.hooks import hook_impl
 from kedro.io import DataCatalog, DatasetError
 from kedro.io.core import VersionNotFoundError
+from polars.exceptions import PolarsError
 
-from forecasts.kedro.price_flow.datasets import FitPartitionedTable, PriceTable, PublishedFitDataset, VerifiedPriceSnapshot
+from forecasts.kedro.price_flow.datasets import (FitPartitionedTable, PriceTable, PublishedFitDataset,
+                                               StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
 
 
 class ReplayStatsHook:
@@ -27,18 +29,19 @@ class ReplayStatsHook:
         self._refresh(catalog)
 
     def _refresh(self, catalog: DataCatalog) -> None:
-        table_types = (PriceTable, FitPartitionedTable, VerifiedPriceSnapshot)
+        table_types = (PriceTable, FitPartitionedTable, VerifiedPriceSnapshot, StandaloneTrainingTable, StandaloneForecastTable)
         stats: dict[str, dict[str, int]] = {}
         for name in sorted(catalog.filter(by_type=[*table_types, PublishedFitDataset])):
             dataset = catalog[name]
             try:
                 if isinstance(dataset, table_types) and dataset.exists():
-                    stats[name] = dataset.parquet_stats()
+                    if measured := dataset.parquet_stats():
+                        stats[name] = measured
                 elif isinstance(dataset, PublishedFitDataset):
                     stats[name] = dataset.bundle_stats()
             except (VersionNotFoundError, FileNotFoundError):
                 continue
-            except (OSError, ValueError, DatasetError) as error:
+            except (OSError, ValueError, DatasetError, PolarsError) as error:
                 logging.getLogger(__name__).warning("Statistics unavailable for %s (%s): %s", name, dataset, error)
 
         self.stats_path.parent.mkdir(parents=True, exist_ok=True)

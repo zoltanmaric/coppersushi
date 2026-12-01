@@ -23,6 +23,9 @@ def test_viz_switches_statistics_without_changing_execution_history(tmp_path: Pa
     corrupt = project / "data" / "decoded_prices.parquet"
     corrupt.parent.mkdir()
     corrupt.write_bytes(b"invalid parquet footer")
+    corrupt_forecast = project / "data/issues/2026-09-30/final_forecast.parquet"
+    corrupt_forecast.parent.mkdir(parents=True)
+    corrupt_forecast.write_bytes(b"invalid parquet footer")
     for output, rows in [(tmp_path / "long", 3), (tmp_path / "short", 1), (tmp_path / "empty", 0)]:
         output.mkdir()
         if rows:
@@ -36,4 +39,6 @@ def test_viz_switches_statistics_without_changing_execution_history(tmp_path: Pa
             assert entry is None or entry.stats is None
         unreadable = extras.get("prepare_price_history.decoded_prices")
         assert unreadable is None or unreadable.stats is None
+        issued = extras.get("final_forecast")
+        assert issued is None or issued.stats is None
         assert history.read_bytes() == b'[{"event":"before_pipeline_run"}]'

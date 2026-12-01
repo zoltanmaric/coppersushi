@@ -18,8 +18,13 @@ forecast_run_config:
 
 published_fit:
   type: forecasts.kedro.price_flow.datasets.PublishedFitDataset
-  filepath: data/fits/monthly_fit
+  filepath: &fit_store data/fits/monthly_fit
   versioned: true
+  selection: &standalone_fit
+    filepath: *fit_store
+    delivery_date: ${runtime_params:delivery_date,${globals:delivery_date}}
+    config_path: ${runtime_params:config_path,${globals:config_path}}
+    fit_version: ${oc.env:FORECAST_PUBLISHED_FIT,null}
   metadata:
     kedro-viz:
       layer: Models and forecasts
@@ -46,19 +51,59 @@ day_ahead_price_features:
     kedro-viz:
       layer: Model inputs
 
+prepare_training_features.delivery_quarters: &training_table
+  type: forecasts.kedro.price_flow.datasets.StandaloneTrainingTable
+  versioned: true
+  file_format: parquet
+  selection: *standalone_fit
+  filepath: data/training/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_training_features.selected_price_revisions:
+  <<: *training_table
+  filepath: data/training/selected_price_revisions.parquet
+
+prepare_training_features.lag_revisions:
+  <<: *training_table
+  filepath: data/training/lag_revisions.parquet
+
+prepare_training_features.as_of_price_features:
+  <<: *training_table
+  filepath: data/training/as_of_price_features.parquet
+
+prepare_training_features.calendar_features:
+  <<: *training_table
+  filepath: data/training/calendar_features.parquet
+
+historical_price_features:
+  <<: *training_table
+  filepath: data/training/features.parquet
+
 train_archive_fit.fit_labels:
-  <<: *table
-  filepath: data/fit_labels.parquet
+  <<: *training_table
+  filepath: data/training/fit_labels.parquet
   metadata:
     kedro-viz:
       layer: Standardized prices
 
 train_archive_fit.training_rows:
-  <<: *table
-  filepath: data/training_rows.parquet
-  metadata:
-    kedro-viz:
-      layer: Model inputs
+  <<: *training_table
+  filepath: data/training/training_rows.parquet
+
+training_window: &standalone_component
+  type: forecasts.kedro.price_flow.datasets.StandaloneFitComponent
+  selection: *standalone_fit
+  component: training_window
+
+train_archive_fit.fitted_models:
+  <<: *standalone_component
+  component: fitted_models
+
+train_archive_fit.seasonal_reference:
+  <<: *standalone_component
+  component: seasonal_reference
 
 build_day_ahead_price_features.delivery_quarters:
   <<: *table
@@ -104,6 +149,8 @@ requested_price_features:
 
 final_forecast:
   <<: *table
+  type: forecasts.kedro.price_flow.datasets.StandaloneForecastTable
+  selection: *standalone_fit
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/final_forecast.parquet
   metadata:
     kedro-viz:
