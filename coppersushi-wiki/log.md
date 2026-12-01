@@ -798,3 +798,5 @@ Verified the [Kedro price-feature replay](price-forecasting.md#inspecting-price-
 ## [2026-12-01] decision | Forecast evaluation dates
 
 Separated the [scored delivery dates](price-forecasting/evaluation.md) from the monthly refit schedule.
+
+- 2026-12-01 — [Audited ENTSO-E historical price editions](price-forecasting/entsoe-price-extract-audit.md) against the frozen SMARD baseline.
