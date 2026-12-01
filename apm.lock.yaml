@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: e30c213d715a9e26047b1bdd15f87489f1f36a71
+  resolved_commit: b271038a708de42ef8843dc8f2f6722e7d3840dc
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -65,7 +65,7 @@ dependencies:
     .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/mermaid/SKILL.md: sha256:ea2cd15671405c0b0acf13fd8d16a16db774a40d41bd4a9280dbb9f49f208080
     .agents/skills/model-selection/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/model-selection/SKILL.md: sha256:614d1a3246df1e5279e5a55b1b2427a729ec5c9c40e6dfb5467b089d0ebb43d3
+    .agents/skills/model-selection/SKILL.md: sha256:d3a648d610107e31ea2a6ebf16243a79e91914545546db12e052699b6375ac6d
     .agents/skills/model-selection/scripts/quota.py: sha256:90fd4da56e66ab2be071b40422ef4be130895b6bbdb68c3d76bfe297dc3bb772
     .agents/skills/model-selection/scripts/reset_projection.py: sha256:bdcc37ae5b772e3e4858debc8cb10c44024bb11e386af2f67a07c15f4a55a38f
     .agents/skills/model-selection/tests/test_quota.py: sha256:76a09132c5ec6239d998a87305bed8ccc61b6c25960f2ae678aa66cf5801bc81
@@ -81,7 +81,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:aa4b0bdaf91179bf35ecbb11acb09c75a00b15bae16b94691b4e809d2e3e235b
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:87e1cc27f9576154c65b88f8d4d2bed838ac1c1c0916e0e08929585e79f29920
+  content_hash: sha256:b2dc8333fb5ae5a4b1c0fa237e94c6d0cb18e5a32ebede8cfa73ce082e680945
   package_targets:
   - claude
   - codex
@@ -308,7 +308,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:614d1a3246df1e5279e5a55b1b2427a729ec5c9c40e6dfb5467b089d0ebb43d3
+  content_hash: sha256:d3a648d610107e31ea2a6ebf16243a79e91914545546db12e052699b6375ac6d
 - kind: project-relative
   target: codex
   value: .agents/skills/model-selection/scripts/quota.py

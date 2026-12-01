@@ -69,15 +69,23 @@ observation when checked, while each summary includes the live reading.
 
 ## Apply the choice at launch
 
-Before each launch, choose the effective model and concurrency from the task and the
-latest quota evidence. If uninterrupted work could exhaust an allowance before the
-user can redeem or the allowance refreshes, default to one agent at a time.
+Whenever quota affects your staffing decision, give the user the next action in
+the same update, including while waiting for work to start. If a manual reset
+can cover the work, lead with when to use the earliest eligible credit. Recommend
+redeeming now if the next review or unattended interval could outlast the live
+balance. For `beforeExpiry` with a positive measured pace, expiry comes first.
+Use remaining points divided by points per hour to estimate the hours available
+even though the depletion timestamp is empty. When the review fits, start on the live
+balance and give the planner's
+next action: redeem around projected depletion or, if expiry comes first, before
+the credit expires. Suggest checking eligibility only for an available credit.
+Include the remaining balance, estimated depletion when known, and credit expiry
+in the user's timezone.
 
-If continuing at the current pace is likely to exhaust a live allowance before its next planned refill, tell
-the user before launching. Give the remaining quota, reset time, the lighter
-model you will use and any work it may leave unresolved. Proceed with that model
-on work it can handle. Identify any work that still needs stronger reasoning.
-Honor explicit user model choices and live availability limits.
+Choose the model and concurrency using live capacity until redemption is confirmed.
+If the work could run out before a refill is available, use one lighter agent
+and identify any work it may leave unresolved. Honor explicit model choices
+and live availability limits.
 
 Inherit the parent model only when it matches the chosen model. Otherwise pass the
 chosen model explicitly in the spawn call. For example, when an audit calls for Sol
