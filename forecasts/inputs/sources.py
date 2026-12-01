@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import zipfile
+from typing import BinaryIO
 
 from forecasts.inputs.input_config import FIELDS
 from forecasts.inputs.input_types import DemandSeries, PriceSeries, Report, WeatherSeries
@@ -53,7 +54,7 @@ def verify_payloads(data_root: Path) -> dict[str, Report]:
     return result
 
 
-def load_prices(path: Path) -> PriceSeries:
+def load_prices(path: Path | BinaryIO) -> PriceSeries:
     """Load validated quarter-hour prices from the source archive."""
     prices: PriceSeries = {}
     with zipfile.ZipFile(path) as archive:

@@ -1,5 +1,6 @@
 """Collect, publish and load fixed typed input snapshots."""
 import argparse
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 import hashlib
 import json
@@ -78,9 +79,7 @@ def collect(data_root: Path, output: Path, *,
                           "retrieved_at_utc": stamp(metadata["retrieved_at_utc"]) if metadata["retrieved_at_utc"] else None,
                           "timing_evidence": "assumed", "raw_key": raw[source]["key"]}
     records: dict[str, list[Row]] = {name: [] for name in inputs}
-    for valid, value in sorted(prices.items()):
-        records["prices"].append({**common["prices"], "valid_utc": valid, "price_eur_mwh": value,
-                                  "version_id": identity([inputs["prices"]["sha256"], valid.isoformat()])})
+    records["prices"] = price_revision_rows(prices.items(), inputs["prices"]["sha256"], common["prices"])
     for field, values in weather.items():
         variable, location = next((v, field.removeprefix(v + "_")) for v in FIELDS if field.startswith(v + "_"))
         for valid, value in sorted(values.items()):
@@ -121,6 +120,14 @@ def collect(data_root: Path, output: Path, *,
     manifest["snapshot_id"] = snapshot_id
     (output / "manifest.json").write_bytes(canonical(manifest))
     return manifest
+
+
+def price_revision_rows(prices: Iterable[tuple[datetime, float | None]], archive_sha256: str,
+                        evidence: Row) -> list[Row]:
+    """Bind each decoded price to its archive, quarter and timing evidence."""
+    return [{**evidence, "valid_utc": valid, "price_eur_mwh": value,
+             "version_id": identity([archive_sha256, valid.isoformat()])}
+            for valid, value in sorted(prices)]
 
 
 def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:

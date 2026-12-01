@@ -1,5 +1,7 @@
 """Execute a historical price-feature replay and expose its datasets in Kedro-Viz."""
 from collections.abc import Callable
+from io import BytesIO
+from pathlib import Path
 from inspect import getsource
 from datetime import date, datetime, timedelta
 
@@ -8,6 +10,12 @@ from kedro.pipeline.preview_contract import TextPreview
 import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 import polars as pl
+import pyarrow as arrow
+
+from forecasts.inputs.input_types import Report
+from forecasts.inputs.sources import BASELINE_INPUTS, load_prices
+from forecasts.inputs.schemas import SCHEMAS, validate
+from forecasts.inputs.snapshot import price_revision_rows
 
 from .monthly import calibrate_reference, forecast_quarters, train_catboost, training_examples
 from forecasts.model.calendar import assemble_price_calendar
@@ -21,6 +29,9 @@ from forecasts.model.tables import Features
 def register_pipelines() -> dict[str, Pipeline]:
     day = 'params:delivery_date'
     return {'__default__': Pipeline([
+        Node(decode_smard_prices, 'smard_price_archive', 'decoded_prices'),
+        Node(build_price_snapshot, ['decoded_prices', 'archive_inventory'], 'price_snapshot',
+             preview_fn=schema_preview(PriceVersions)),
         Node(candidate_versions, ['price_snapshot', day], 'candidate_prices',
              preview_fn=schema_preview(PriceVersions)),
         Node(eligible_versions, ['candidate_prices', day], 'eligible_prices',
@@ -50,6 +61,26 @@ def schema_preview(model: type[pa.DataFrameModel]) -> Callable[[], TextPreview]:
             declarations.append(getsource(cls).rstrip())
         return TextPreview(content='\n\n'.join(declarations))
     return preview
+
+
+def decode_smard_prices(archive: bytes) -> pl.DataFrame:
+    """Decode and deduplicate the archived weekly JSON price series."""
+    prices = load_prices(BytesIO(archive))
+    return pl.DataFrame(list(prices.items()), orient='row', schema={
+        'valid_utc': pl.Datetime('us', 'UTC'), 'price_eur_mwh': pl.Float64})
+
+
+def build_price_snapshot(decoded: pl.DataFrame, inventory: Report) -> DataFrame[PriceVersions]:
+    """Assign the registered archive's revision IDs and historical timing evidence."""
+    source = BASELINE_INPUTS['prices']
+    # The registered snapshot uses the original archive name, even in renamed local copies.
+    original, = [entry for entry in inventory['payloads'] if entry['sha256'] == source['sha256']]
+    raw_key = f"raw/prices/{source['sha256']}/{Path(original['path']).name}"
+    evidence = {'source_update_utc': None, 'retrieved_at_utc': None,
+                'timing_evidence': 'assumed', 'raw_key': raw_key}
+    rows = price_revision_rows(decoded.select('valid_utc', 'price_eur_mwh').iter_rows(),
+                               source['sha256'], evidence)
+    return read_prices(validate('prices', arrow.Table.from_pylist(rows, schema=SCHEMAS['prices'])))
 
 
 def candidate_versions(snapshot: pl.DataFrame, delivery_date: str) -> DataFrame[PriceVersions]:

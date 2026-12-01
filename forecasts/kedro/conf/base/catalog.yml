@@ -1,3 +1,7 @@
+archive_inventory:
+  type: json.JSONDataset
+  filepath: ../evidence/payload-manifest.json
+
 run_settings:
   type: json.JSONDataset
   filepath: ../run-config.json
@@ -10,10 +14,9 @@ seasonal_reference:
   type: json.JSONDataset
   filepath: data/seasonal_reference.json
 
-price_snapshot:
-  type: price_flow.datasets.PriceTable
-  file_format: parquet
-  filepath: ${oc.env:FORECAST_PRICE_PARQUET}
+smard_price_archive:
+  type: price_flow.datasets.SmardArchive
+  filepath: ${oc.env:FORECAST_SMARD_ZIP}
 
 '{table}':
   type: price_flow.datasets.PriceTable
