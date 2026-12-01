@@ -9,8 +9,10 @@ pixi install --locked
 export FORECAST_SMARD_ZIP="$PWD/data/forecasts/inputs/prices.zip"
 cd forecasts/kedro
 pixi run --manifest-path ../../pyproject.toml kedro run
-pixi run --manifest-path ../../pyproject.toml kedro viz run
+pixi run --manifest-path ../../pyproject.toml uvicorn price_flow.viewer:create_app --factory --host 127.0.0.1 --port 18748
 ```
+
+Select **run_settings** to open the local file in PyCharm, view it at the checkout commit on GitHub, or copy its absolute path. Table statistics come from the saved Parquet files when the viewer starts.
 
 Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **model_inputs** and **final_forecast**. Each Parquet preview shows up to 100 rows and the stored column types. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
 

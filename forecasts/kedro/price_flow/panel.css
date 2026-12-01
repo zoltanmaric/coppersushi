@@ -1,0 +1,9 @@
+[data-label="File Path:"]:has(.forecast-settings) > .pipeline-metadata__value,
+[data-no-table-stats] > [data-label="Dataset statistics:"],
+[data-no-table-stats] > [data-label="Dataset statistics:"] + ul {
+  display: none;
+}
+.forecast-settings { display: flex; flex-wrap: wrap; gap: .4rem .8rem; }
+.forecast-settings > span { flex-basis: 100%; overflow-wrap: anywhere; }
+.forecast-settings a, .forecast-settings button { color: inherit; text-decoration: underline; }
+.forecast-settings button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
