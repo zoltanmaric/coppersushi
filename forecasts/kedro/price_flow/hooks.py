@@ -1,11 +1,12 @@
 """Supply stock Kedro-Viz with statistics for the currently selected catalog."""
 import json
+import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from kedro.framework.context import KedroContext
 from kedro.framework.hooks import hook_impl
-from kedro.io import DataCatalog
+from kedro.io import DataCatalog, DatasetError
 from kedro.io.core import VersionNotFoundError
 
 from forecasts.kedro.price_flow.datasets import FitPartitionedTable, PriceTable, PublishedFitDataset, VerifiedPriceSnapshot
@@ -30,13 +31,15 @@ class ReplayStatsHook:
         stats: dict[str, dict[str, int]] = {}
         for name in sorted(catalog.filter(by_type=[*table_types, PublishedFitDataset])):
             dataset = catalog[name]
-            if isinstance(dataset, table_types) and dataset.exists():
-                stats[name] = dataset.parquet_stats()
-            elif isinstance(dataset, PublishedFitDataset):
-                try:
+            try:
+                if isinstance(dataset, table_types) and dataset.exists():
+                    stats[name] = dataset.parquet_stats()
+                elif isinstance(dataset, PublishedFitDataset):
                     stats[name] = dataset.bundle_stats()
-                except (VersionNotFoundError, FileNotFoundError):
-                    continue
+            except (VersionNotFoundError, FileNotFoundError):
+                continue
+            except (OSError, ValueError, DatasetError) as error:
+                logging.getLogger(__name__).warning("Statistics unavailable for %s (%s): %s", name, dataset, error)
 
         self.stats_path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=self.stats_path.parent) as tmp:
