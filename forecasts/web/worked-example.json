@@ -44,7 +44,8 @@
           ]
         ]
       },
-      "key": "source"
+      "key": "source",
+      "name": "series"
     },
     {
       "title": "Decode and deduplicate",
@@ -69,7 +70,8 @@
           "price_eur_mwh": 189.19
         }
       ],
-      "key": "series"
+      "key": "series",
+      "name": "prices"
     },
     {
       "title": "Record version and timing evidence",
@@ -109,7 +111,8 @@
           "price_eur_mwh": 189.19
         }
       ],
-      "key": "versions"
+      "key": "versions",
+      "name": "read_prices()"
     },
     {
       "title": "Select revisions at the issue cutoff",
@@ -149,7 +152,8 @@
           "price_eur_mwh": 189.19
         }
       ],
-      "key": "eligible"
+      "key": "eligible",
+      "name": "select_history()"
     },
     {
       "title": "Read the price history",
@@ -174,7 +178,8 @@
           "price_eur_mwh": 189.19
         }
       ],
-      "key": "history"
+      "key": "history",
+      "name": "history"
     },
     {
       "title": "Align past quarters on the Berlin clock",
@@ -226,7 +231,8 @@
           "price_day_7_max": 385.35
         }
       ],
-      "key": "lags"
+      "key": "lags",
+      "name": "prices"
     },
     {
       "title": "Add calendar and availability fields",
@@ -338,7 +344,8 @@
           "price_lags_unavailable": 0
         }
       ],
-      "key": "features"
+      "key": "features",
+      "name": "build_day_features()"
     },
     {
       "title": "Select outcomes for monthly training",
@@ -363,7 +370,8 @@
           "target": 174.97
         }
       ],
-      "key": "labels"
+      "key": "labels",
+      "name": "labels"
     },
     {
       "title": "Pair historical inputs with eligible outcomes",
@@ -478,7 +486,8 @@
           "target": 174.97
         }
       ],
-      "key": "pairs"
+      "key": "pairs",
+      "name": "training"
     },
     {
       "title": "Project the training matrix",
@@ -569,11 +578,12 @@
           "price_day_7_max_missing": 0.0
         }
       ],
-      "key": "train-x"
+      "key": "train-x",
+      "name": "feature_matrix()"
     },
     {
       "title": "Calibrate the seasonal comparison",
-      "contract": "Calibration errors \u00b7 actual \u2212 seasonal estimate",
+      "contract": "list[float] \u00b7 actual \u2212 seasonal estimate",
       "description": "Average available D\u22121 and D\u22127 prices. When both are missing use an eligible same-quarter median. Take five quantiles of actual minus estimate. The saved fit has 96 quarter medians, 30,816 calibration errors and 0 exclusions. Its offsets are [-83.9006, -17.3362, 0.32, 16.8413, 80.4012] \u20ac/MWh.",
       "owner": "model/reference.py",
       "shape": [
@@ -600,7 +610,8 @@
           "error": 31.734999999999985
         }
       ],
-      "key": "errors"
+      "key": "errors",
+      "name": "errors"
     },
     {
       "title": "Project the delivery-day matrix",
@@ -691,7 +702,8 @@
           "price_day_7_max_missing": 0.0
         }
       ],
-      "key": "daily-x"
+      "key": "daily-x",
+      "name": "feature_matrix()"
     },
     {
       "title": "Predict five prices per quarter",
@@ -725,11 +737,12 @@
           "prices_raw_q0.975": 317.26542772826224
         }
       ],
-      "key": "raw"
+      "key": "raw",
+      "name": "forecast.raw[\"prices\"]"
     },
     {
       "title": "Order the model quantiles",
-      "contract": "DayForecast.ordered \u00b7 dict[str, FloatArray]",
+      "contract": "FloatArray",
       "description": "Sort each row from low to high. DayForecast retains raw and ordered arrays, selected model prices, empty failure diagnostics and 0 rows with crossed quantiles for this day.",
       "owner": "model/prediction.py",
       "shape": [
@@ -759,7 +772,8 @@
           "prices_q0.975": 317.26542772826224
         }
       ],
-      "key": "ordered"
+      "key": "ordered",
+      "name": "forecast.ordered[\"prices\"]"
     },
     {
       "title": "Apply the fitted reference offsets",
@@ -793,7 +807,8 @@
           "reference_q0.975": 269.28125
         }
       ],
-      "key": "reference-q"
+      "key": "reference-q",
+      "name": "forecast.ordered[\"reference\"]"
     },
     {
       "title": "Assemble predictions before scoring",
@@ -905,7 +920,8 @@
           "prices_raw_q0.975": 317.26542772826224
         }
       ],
-      "key": "predictions"
+      "key": "predictions",
+      "name": "predictions.rows"
     },
     {
       "title": "Attach the realised price",
@@ -1023,7 +1039,8 @@
           "target_missing": 0
         }
       ],
-      "key": "scored"
+      "key": "scored",
+      "name": "result.rows"
     },
     {
       "title": "Build historical features at each day\u2019s cutoff",
@@ -1135,7 +1152,8 @@
           "price_lags_unavailable": 0
         }
       ],
-      "key": "training"
+      "key": "training",
+      "name": "training.rows"
     },
     {
       "title": "Fit CatBoost on X and y",
@@ -1144,7 +1162,8 @@
       "owner": "model/training.py",
       "artifact": "prices.cbm \u00b7 1,286,576 bytes",
       "checksum": "f9978a3e68fab84464a8ad13cbc19c170e377b1c1c013201fe45556da305e494",
-      "key": "model"
+      "key": "model",
+      "name": "models[\"prices\"]"
     },
     {
       "title": "Save the calibrated reference",
@@ -1166,7 +1185,8 @@
           80.40125
         ]
       },
-      "key": "reference"
+      "key": "reference",
+      "name": "reference"
     },
     {
       "title": "Select the latest retained outcomes",
@@ -1191,7 +1211,8 @@
           "target": 101.44
         }
       ],
-      "key": "truth"
+      "key": "truth",
+      "name": "reader.realized_prices()"
     }
   ]
 }

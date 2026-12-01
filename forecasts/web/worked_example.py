@@ -126,7 +126,7 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
     ref = json.loads((fit_dir / 'reference.json').read_text())
     paired_errors = paired.select('delivery_utc', 'target', pl.mean_horizontal('price_lag_1','price_lag_7').alias('estimate')).with_columns(
         (pl.col('target') - pl.col('estimate')).alias('error'))
-    step('Calibrate the seasonal comparison', 'Calibration errors · actual − seasonal estimate',
+    step('Calibrate the seasonal comparison', 'list[float] · actual − seasonal estimate',
          f'Average available D−1 and D−7 prices. When both are missing use an eligible same-quarter median. Take five quantiles of actual minus estimate. The saved fit has {len(ref["medians"])} quarter medians, {ref["calibration_rows"]:,} calibration errors and {ref["excluded_rows"]} exclusions. Its offsets are {np.round(ref["offsets"], 4).tolist()} €/MWh.',
          'model/reference.py', paired_errors, paired_errors.filter(pl.col('delivery_utc').is_in(train_keys)))
     models = load_models(fit_dir, config)
@@ -139,7 +139,7 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
         raise ValueError('Saved predictions have a different delivery grid')
     for title, contract, description, values, prefix in [
         ('Predict five prices per quarter', 'Predictor.predict → FloatArray', 'Each column corresponds to one quantile of the CatBoost loss.', prediction.raw['prices'], 'prices_raw'),
-        ('Order the model quantiles', 'DayForecast.ordered · dict[str, FloatArray]', f'Sort each row from low to high. DayForecast retains raw and ordered arrays, selected model prices, empty failure diagnostics and {prediction.crossings["prices"]} rows with crossed quantiles for this day.', prediction.ordered['prices'], 'prices'),
+        ('Order the model quantiles', 'FloatArray', f'Sort each row from low to high. DayForecast retains raw and ordered arrays, selected model prices, empty failure diagnostics and {prediction.crossings["prices"]} rows with crossed quantiles for this day.', prediction.ordered['prices'], 'prices'),
         ('Apply the fitted reference offsets', 'Reference → FloatArray', 'Add the five training error offsets to today’s lag-based estimate. Both methods use the same quarters.', prediction.ordered['reference'], 'reference')]:
         columns = [f'{prefix}_q{q}' for q in config.quantiles]
         np.testing.assert_allclose(values, saved.select(columns).to_numpy(), rtol=1e-9, atol=1e-6)
@@ -172,11 +172,18 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
          'Evaluation reads the realised prices independently after prediction.',
          'inputs/selection.py', truth_frame, truth_frame.filter(pl.col('delivery_utc').is_in(daily['delivery_utc'].head(2).to_list())))
     # Stable graph keys identify data products independently of reading order.
-    keys = ('source', 'series', 'versions', 'eligible', 'history', 'lags', 'features',
-            'labels', 'pairs', 'train-x', 'errors', 'daily-x', 'raw', 'ordered',
-            'reference-q', 'predictions', 'scored', 'training', 'model', 'reference', 'truth')
-    for key, stage in zip(keys, stages, strict=True):
-        stage['key'] = key
+    products = (
+        ('source', 'series'), ('series', 'prices'), ('versions', 'read_prices()'),
+        ('eligible', 'select_history()'), ('history', 'history'), ('lags', 'prices'),
+        ('features', 'build_day_features()'), ('labels', 'labels'), ('pairs', 'training'),
+        ('train-x', 'feature_matrix()'), ('errors', 'errors'), ('daily-x', 'feature_matrix()'),
+        ('raw', 'forecast.raw["prices"]'), ('ordered', 'forecast.ordered["prices"]'),
+        ('reference-q', 'forecast.ordered["reference"]'), ('predictions', 'predictions.rows'),
+        ('scored', 'result.rows'), ('training', 'training.rows'), ('model', 'models["prices"]'),
+        ('reference', 'reference'), ('truth', 'reader.realized_prices()'),
+    )
+    for (key, name), stage in zip(products, stages, strict=True):
+        stage.update(key=key, name=name)
     return dict(run=manifest['run_id'], snapshot=config.snapshot_id, fit=str(fit_day), day=str(day),
                 training_day=str(train_date), stages=stages)
 

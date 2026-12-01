@@ -599,13 +599,25 @@
         source.target = "_blank";
         source.rel = "noopener";
         operation.append(el("summary", stage.title), el("p", stage.description), source);
-        const data = el("section", null, "graph-data");
-        data.append(el("h4", stage.contract));
-        if (stage.shape) data.append(el("small", `${stage.shape[0].toLocaleString()} × ${stage.shape[1]} · two records shown`));
+        const data = el("details", null, "graph-data");
+        data.open = true;
+        const summary = el("summary");
+        summary.append(el("code", stage.name), document.createTextNode(" · " + stage.contract));
+        const shape = stage.shape;
+        let dimensions;
+        if (id === "pairs") dimensions = `rows: ${shape[0].toLocaleString()} × ${shape[1] - 1} · targets: ${shape[0].toLocaleString()}`;
+        else if (["series", "labels", "truth"].includes(id)) dimensions = `${shape[0].toLocaleString()} entries`;
+        else if (id === "errors") dimensions = `${shape[0].toLocaleString()} errors`;
+        else if (id === "reference") dimensions = `${Object.keys(stage.json).length} fields`;
+        else if (stage.artifact) dimensions = stage.artifact;
+        else dimensions = `${shape[0].toLocaleString()} × ${shape[1]}`;
+        summary.append(el("small", dimensions));
+        data.append(summary);
+        if (shape) data.append(el("small", "Two sample records"));
         if (stage.json) {
           data.append(el("pre", JSON.stringify(stage.json, null, 2)));
         } else if (stage.artifact) {
-          data.append(el("p", stage.artifact), el("code", stage.checksum));
+          data.append(el("code", stage.checksum));
         } else if (["series", "labels", "truth"].includes(id)) {
           data.append(el("pre", stage.rows.map(row => Object.values(row).join(" → ")).join("\n")));
         } else if (["train-x", "daily-x", "raw", "ordered", "reference-q"].includes(id)) {
