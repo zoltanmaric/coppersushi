@@ -1,0 +1,11 @@
+[project]
+name = "forecast-kedro-trial"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["kedro==1.8.0", "kedro-viz==12.6.0", "kedro-datasets==10.0.0", "pandera[polars]", "pyarrow", "polars", "pandas"]
+
+[tool.kedro]
+package_name = "price_flow"
+project_name = "DE–LU historical price features"
+kedro_init_version = "1.8.0"
+source_dir = "."

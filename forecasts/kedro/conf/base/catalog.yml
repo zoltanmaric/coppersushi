@@ -1,0 +1,13 @@
+price_snapshot:
+  type: price_flow.datasets.PriceTable
+  file_format: parquet
+  filepath: ${oc.env:FORECAST_PRICE_PARQUET}
+
+'{table}':
+  type: price_flow.datasets.PriceTable
+  file_format: parquet
+  filepath: data/{table}.parquet
+  metadata:
+    kedro-viz:
+      preview_args:
+        nrows: 2

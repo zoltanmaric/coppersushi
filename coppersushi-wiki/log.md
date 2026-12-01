@@ -790,3 +790,7 @@ The [forecast design guide](forecasting-system-design.md#principles) links to Za
 ## [2026-11-30] adoption | Shared PR workflow
 
 Recorded [ownership of the pull-request skills and local workflow](agent-workflow-design.md).
+
+## [2026-12-01] verification | Price-feature replay
+
+Verified the [Kedro price-feature replay](price-forecasting.md#inspecting-price-features) against the registered September 30 output.

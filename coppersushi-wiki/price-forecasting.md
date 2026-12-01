@@ -20,3 +20,7 @@ Scientific contracts and decisions remain in the design pages linked above. The 
 ## Research
 
 The [research index](price-forecasting/research/index.md) owns proposals, relationships, status and the recommended next choice. The [baseline review](price-forecasting/research/baseline-review.md) records the retrospective evidence and links to actual MLflow executions. The [baseline result](price-forecasting/evaluation.md#result) records the selected comparison. [Research-record contract](price-forecasting/forecast-infrastructure.md#research-history).
+
+## Inspecting price features
+
+The [Kedro replay](../forecasts/kedro/README.md) exposes the revision IDs and historical timing evidence behind the first two lag prices in its September 30, 2026 preview. All 96 delivery quarters and ten price features matched the registered backtest within its numerical tolerance for that day.
