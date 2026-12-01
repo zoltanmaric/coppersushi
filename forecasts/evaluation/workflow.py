@@ -12,7 +12,7 @@ from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_issue_features, historical_issues
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_requests
 from forecasts.model.tables import Features
 
 
@@ -30,8 +30,8 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path,
 
 def prepare_features(reader: InputReader, config: RunConfig, output: Path) -> DataFrame[Features]:
     """Build point-in-time feature rows and save their audit fields."""
-    issues = historical_issues(config.history_start, config.end_exclusive, complete_from=config.train_start)
-    features = build_issue_features(reader, issues)
+    requests = historical_feature_requests(config.history_start, config.end_exclusive, complete_from=config.train_start)
+    features = build_day_ahead_price_features(reader, requests)
     output.mkdir(parents=True, exist_ok=True)
     features.write_parquet(output / "features.parquet", compression="zstd")
     return features

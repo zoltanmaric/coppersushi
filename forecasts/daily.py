@@ -31,7 +31,7 @@ from forecasts.inputs.input_types import Report
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_issue_features, live_issue, replay_issue
+from forecasts.model.features import build_day_ahead_price_features, live_feature_request, historical_feature_request
 from forecasts.model.training import load_models
 
 
@@ -194,8 +194,8 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         snapshot_manifest, tables = read_local(snapshot)
         input_evidence = {"snapshot_id": snapshot_manifest["snapshot_id"]}
         reader = InputReader(tables)
-    issue = replay_issue(day, require_complete=True) if replay else live_issue(day, input_cutoff, require_complete=True)
-    rows = build_issue_features(reader, (issue,))
+    request = historical_feature_request(day, require_complete=True) if replay else live_feature_request(day, input_cutoff, require_complete=True)
+    rows = build_day_ahead_price_features(reader, (request,))
     forecast = predict_day(rows, models, reference, config)
     created = datetime.now(timezone.utc)
     if not replay and created > deadline:

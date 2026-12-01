@@ -26,7 +26,7 @@ from forecasts.provenance import ROOT, digest
 from forecasts.market import BERLIN, cutoff, quarters
 from forecasts.model.calendar import CLOCK_COLUMNS, assemble_price_calendar, build_calendar_features
 from forecasts.config import CALENDAR_COLUMNS, PRICE_FEATURES, PRICE_UNAVAILABLE
-from forecasts.model.features import build_issue_features, replay_issue
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
 from forecasts.model.price_features import build_price_features
 from forecasts.model.tables import Features
 
@@ -99,7 +99,7 @@ def replay_snapshot(tables: Mapping[str, arrow.Table], start: date, end: date) -
         deadline = cutoff(day)
         selected = select_covariates({name: by_day[day] for name, by_day in daily.items()}, day, deadline, False)
         weather, demand = _covariate_inputs(selected, daily["demand"][day])
-        frames.append(_assemble_features(build_issue_features(reader, (replay_issue(day, False),)), weather, demand))
+        frames.append(_assemble_features(build_day_ahead_price_features(reader, (historical_feature_request(day, False),)), weather, demand))
     return _diagnostic_rows(DiagnosticFeatures.validate(pl.concat(frames)), reader.realized_prices(), WEATHER_TABLE_FIELDS)
 
 
@@ -165,7 +165,7 @@ def _assemble_features(price_calendar: pl.DataFrame, weather: WeatherSeries,
                        demand: DemandSeries) -> pl.DataFrame:
     """Join weather and demand for the historical source diagnostic."""
     rows = []
-    for timestamp, deadline in price_calendar.select("delivery_utc", "issue_cutoff_utc").iter_rows():
+    for timestamp, deadline in price_calendar.select("delivery_utc", "information_cutoff_utc").iter_rows():
         hour = timestamp.replace(minute=0)
         versions = demand.get(timestamp, [])
         value, updated, reason = select_demand(versions, deadline)
@@ -193,7 +193,7 @@ def _diagnostic_rows(features: DataFrame[DiagnosticFeatures], targets: PriceSeri
     rows = []
     for row in features.select(*CLOCK_COLUMNS, *_feature_columns(weather_fields)).to_dicts():
         target = targets.get(row["delivery_utc"])
-        for name in ("delivery_utc", "delivery_date", "issue_cutoff_utc", "demand_selected_update_utc",
+        for name in ("delivery_utc", "delivery_date", "information_cutoff_utc", "demand_selected_update_utc",
                      "demand_archived_latest_update_utc"):
             if row[name] is not None:
                 row[name] = row[name].isoformat()

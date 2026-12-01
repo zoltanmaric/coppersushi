@@ -21,9 +21,9 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import FeatureIssue, build_issue_features, day_feature_operation, replay_issue, select_issue_features
+from forecasts.model.features import FeatureRequest, build_day_ahead_price_features, day_feature_operation, historical_feature_request, select_delivery_features
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import model_training, training_issues
+from forecasts.model.training import model_training, training_feature_requests
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import table_node
 
@@ -39,7 +39,7 @@ def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchi
     return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
 
 
-def parse_delivery_date(value: str, config: RunConfig) -> date:
+def _delivery_day(value: str, config: RunConfig) -> date:
     """Read the local calendar date supplied through YAML or the CLI."""
     day = date.fromisoformat(value)
     if not config.evaluation_start <= day < config.end_exclusive:
@@ -47,8 +47,25 @@ def parse_delivery_date(value: str, config: RunConfig) -> date:
     return day
 
 
-def training_start(config: RunConfig) -> date:
-    return config.train_start
+def replay_training_window(config: RunConfig, delivery_date: str) -> TrainingWindow:
+    return required_training_window(_delivery_day(delivery_date, config), config.train_start)
+
+
+def delivery_feature_request(config: RunConfig, delivery_date: str, require_complete: bool) -> FeatureRequest:
+    return historical_feature_request(_delivery_day(delivery_date, config), require_complete)
+
+
+def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig, delivery_date: str) -> DataFrame[Features]:
+    window = replay_training_window(config, delivery_date)
+    return build_day_ahead_price_features(prices, training_feature_requests(window))
+
+
+def collect_feature_rows(history: DataFrame[Features], delivery: DataFrame[Features]) -> DataFrame[Features]:
+    return Features.validate(pl.concat([history, delivery]))
+
+
+def select_forecast_quarters(rows: DataFrame[Features], config: RunConfig, delivery_date: str) -> DataFrame[Features]:
+    return select_delivery_features(rows, historical_feature_request(_delivery_day(delivery_date, config), False))
 
 
 class IssuedPredictions(Predictions):
@@ -65,7 +82,7 @@ class ReplayForecast:
     config: RunConfig
 
 
-def validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
+def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
     if fit.window != window:
         raise ValueError(f"Fit {fit.fit_id} does not match the requested training window")
     requested = replace(config, evaluation_start=fit.config.evaluation_start, end_exclusive=fit.config.end_exclusive)
@@ -74,7 +91,9 @@ def validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -
     return fit
 
 
-def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit) -> ReplayForecast:
+def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig) -> ReplayForecast:
+    day = rows["delivery_date"].unique().item()
+    _validate_fit(fit, required_training_window(day, config.train_start), config)
     forecast = predict_day(rows, fit.models, fit.reference, fit.config)
     return ReplayForecast(forecast, fit.fit_id, fit.window.end_exclusive, fit.config)
 
@@ -84,52 +103,49 @@ def issued_predictions(rows: DataFrame[Features], issued: ReplayForecast) -> Dat
     return IssuedPredictions.validate(result.with_columns(pl.lit(issued.fit_id).alias("fit_id")))
 
 
-def include_forecast_issue(history: tuple[FeatureIssue, ...], issue: FeatureIssue) -> tuple[FeatureIssue, ...]:
-    return (*history, issue)
-
-
-def single_issue(issue: FeatureIssue) -> tuple[FeatureIssue, ...]:
-    return (issue,)
-
-
 def register_pipelines() -> dict[str, Pipeline]:
     snapshot = Pipeline([
         table_node(decode_smard_prices, "smard_archive", "decoded_prices"),
         table_node(archived_price_snapshot, ["decoded_prices", "smard_archive", "archive_inventory"], "price_snapshot"),
-    ], namespace="collect_price_snapshot", inputs={"smard_archive", "archive_inventory"}, outputs="price_snapshot")
-    settings = Pipeline([Node(RunConfig.from_dict, "run_settings", "forecast_run_config", name="parse_run_config")])
-    dates = Pipeline([
-        Node(parse_delivery_date, ["params:delivery_date", "forecast_run_config"], "delivery_day"),
-        Node(training_start, "forecast_run_config", "train_start"),
-        Node(required_training_window, ["delivery_day", "train_start"], "training_window"),
-    ], namespace="plan_replay", inputs="forecast_run_config", parameters="delivery_date",
-       outputs={"delivery_day", "training_window"})
-    inputs = snapshot + settings + dates
-    history = Pipeline([Node(training_issues, "training_window", "training_issues")])
-    requested = Pipeline([Node(replay_issue, ["delivery_day", "params:require_complete"], "forecast_issue")])
-    combine = Pipeline([Node(include_forecast_issue, ["training_issues", "forecast_issue"], "requested_issues")])
-    features = Pipeline([table_node(build_issue_features, ["price_snapshot", "requested_issues"], "issue_features")])
-    training = model_training()
-    training_inputs = {name: name for name in training.inputs()}
-    training_inputs["prices"] = "price_snapshot"
-    train = Pipeline(training, namespace="train_model", inputs=training_inputs, outputs="published_fit")
-    select = Pipeline([table_node(select_issue_features, ["issue_features", "forecast_issue"], "delivery_day_features")])
-    predict = select + Pipeline([
-        Node(validate_fit, ["published_fit", "training_window", "forecast_run_config"], "selected_fit"),
-        Node(forecast_with_fit, ["delivery_day_features", "selected_fit"], "day_forecast"),
-        table_node(issued_predictions, ["delivery_day_features", "day_forecast"], "final_forecast"),
-    ], namespace="forecast_delivery_day", inputs={"published_fit", "training_window", "forecast_run_config", "delivery_day_features"},
-       outputs="final_forecast")
-    training_features = Pipeline(features, inputs={"requested_issues": "training_issues"},
-                                 outputs={"issue_features": "training_issue_features"})
-    one = Pipeline([Node(single_issue, "forecast_issue", "requested_issues")])
-    # The detail view executes the very same per-issue operation used inside build_issue_features.
-    detail = Pipeline(day_feature_operation(), namespace="build_delivery_day_features",
-                      inputs={"prices": "price_snapshot", "issue": "forecast_issue"}, outputs="delivery_day_features")
+    ], namespace="prepare_price_history", inputs={"smard_archive", "archive_inventory"}, outputs="price_snapshot")
+    config = "forecast_run_config"
+    day = "params:delivery_date"
+    complete = "params:require_complete"
+    shared = "day_ahead_price_features"
+    history = table_node(historical_feature_rows, ["price_snapshot", config, day], "historical_features")
+    delivery = Pipeline([
+        Node(delivery_feature_request, [config, day, complete], "request"),
+        day_feature_operation(),
+    ], inputs={"prices": "price_snapshot"})
+
+    combined = Pipeline([
+        history, delivery,
+        table_node(collect_feature_rows, ["historical_features", "delivery_day_features"], shared),
+    ], namespace="build_day_ahead_price_features", inputs={"price_snapshot", config},
+       parameters={"delivery_date", "require_complete"}, outputs=shared)
+
+    training = Pipeline([
+        Node(replay_training_window, [config, day], "training_window"),
+        Pipeline(model_training(), inputs={"prices": "price_snapshot"}),
+    ], namespace="train_model", inputs={shared, "price_snapshot", config}, parameters="delivery_date",
+       outputs="published_fit")
+
+    forecast = Pipeline([
+        table_node(select_forecast_quarters, [shared, config, day], "forecast_quarters"),
+        Node(forecast_with_fit, ["forecast_quarters", "published_fit", config], "day_forecast"),
+        table_node(issued_predictions, ["forecast_quarters", "day_forecast"], "final_forecast"),
+    ], namespace="forecast_delivery_day", inputs={shared, "published_fit", config},
+       parameters="delivery_date", outputs="final_forecast")
+
+    training_features = Pipeline([history], namespace="build_day_ahead_price_features",
+                                 inputs={"price_snapshot", config}, parameters="delivery_date",
+                                 outputs={"historical_features": "historical_price_features"})
+    delivery_features = Pipeline(delivery, namespace="build_day_ahead_price_features",
+                                 inputs={"price_snapshot", config}, parameters={"delivery_date", "require_complete"},
+                                 outputs={"delivery_day_features": "requested_price_features"})
     return {
-        "__default__": inputs + history + requested + combine + features + train + predict,
-        "training": inputs + history + training_features + Pipeline(train, inputs={"issue_features": "training_issue_features"}),
-        "inference": (inputs + requested + one + Pipeline(features, outputs={"issue_features": "single_issue_features"})
-                      + Pipeline(predict, inputs={"issue_features": "single_issue_features"})),
-        "issue_detail": inputs + requested + detail,
+        "__default__": snapshot + combined + training + forecast,
+        "training": snapshot + training_features + Pipeline(training, inputs={shared: "historical_price_features"}),
+        "inference": snapshot + delivery_features + Pipeline(forecast, inputs={shared: "requested_price_features"}),
+        "issue_detail": snapshot + delivery_features,
     }

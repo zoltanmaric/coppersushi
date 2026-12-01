@@ -23,40 +23,40 @@ from forecasts.model.tables import Features, TrainingRows
 
 
 @dataclass(frozen=True)
-class FeatureIssue:
-    day: date
-    deadline: datetime
+class FeatureRequest:
+    delivery_day: date
+    information_cutoff_utc: datetime
     live: bool
     require_complete: bool
 
 
-def live_issue(day: date, issue_time: datetime, require_complete: bool) -> FeatureIssue:
-    return FeatureIssue(day, issue_deadline(day, True, issue_time), True, require_complete)
+def live_feature_request(day: date, issue_time: datetime, require_complete: bool) -> FeatureRequest:
+    return FeatureRequest(day, issue_deadline(day, True, issue_time), True, require_complete)
 
 
-def replay_issue(day: date, require_complete: bool) -> FeatureIssue:
-    return FeatureIssue(day, cutoff(day), False, require_complete)
+def historical_feature_request(day: date, require_complete: bool) -> FeatureRequest:
+    return FeatureRequest(day, cutoff(day), False, require_complete)
 
 
-def historical_issues(start: date, end: date, *, complete_from: date) -> tuple[FeatureIssue, ...]:
+def historical_feature_requests(start: date, end: date, *, complete_from: date) -> tuple[FeatureRequest, ...]:
     if start >= end:
         raise ValueError("Feature start must precede end")
     days = (start + timedelta(days=offset) for offset in range((end - start).days))
-    return tuple(replay_issue(day, day >= complete_from) for day in days)
+    return tuple(historical_feature_request(day, day >= complete_from) for day in days)
 
 
-def build_issue_features(prices: PriceSource, issues: Sequence[FeatureIssue]) -> DataFrame[Features]:
+def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[FeatureRequest]) -> DataFrame[Features]:
     """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
-    if not issues:
-        raise ValueError("At least one forecast issue is required")
-    frames = [cast(DataFrame[Features], execute(day_feature_operation(), prices=prices, issue=issue))
-              for issue in issues]
+    if not requests:
+        raise ValueError("At least one feature request is required")
+    frames = [cast(DataFrame[Features], execute(day_feature_operation(), prices=prices, request=request))
+              for request in requests]
     return Features.validate(pl.concat(frames))
 
 
-def select_issue_features(rows: DataFrame[Features], issue: FeatureIssue) -> DataFrame[Features]:
-    selected = rows.filter((pl.col("delivery_date") == issue.day) & (pl.col("issue_cutoff_utc") == issue.deadline))
-    require_quarters(selected["delivery_utc"], issue.day, issue.day + timedelta(days=1), "Requested issue features")
+def select_delivery_features(rows: DataFrame[Features], request: FeatureRequest) -> DataFrame[Features]:
+    selected = rows.filter((pl.col("delivery_date") == request.delivery_day) & (pl.col("information_cutoff_utc") == request.information_cutoff_utc))
+    require_quarters(selected["delivery_utc"], request.delivery_day, request.delivery_day + timedelta(days=1), "Requested delivery features")
     return cast(DataFrame[Features], selected)
 
 
@@ -65,43 +65,43 @@ def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: 
     return rows.select(fields).to_numpy().astype(np.float64, copy=False)
 
 
-def delivery_quarters(issue: FeatureIssue) -> list[datetime]:
+def delivery_quarters(request: FeatureRequest) -> list[datetime]:
     """Physical UTC intervals belonging to the local delivery day."""
-    return list(quarters(issue.day, issue.day + timedelta(days=1)))
+    return list(quarters(request.delivery_day, request.delivery_day + timedelta(days=1)))
 
 
-def select_observations(prices: PriceSource, issue: FeatureIssue) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
+def select_observations(prices: PriceSource, request: FeatureRequest) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
     """Keep the original revision evidence supplied by the snapshot reader."""
-    earliest = issue.day - timedelta(days=max(LAGS))
-    observations = eligible_prices(prices, issue.day, issue.deadline, live=issue.live, earliest_day=earliest)
-    if issue.require_complete:
-        require_lag_coverage(observations, issue.day, issue.deadline)
+    earliest = request.delivery_day - timedelta(days=max(LAGS))
+    observations = eligible_prices(prices, request.delivery_day, request.information_cutoff_utc, live=request.live, earliest_day=earliest)
+    if request.require_complete:
+        require_lag_coverage(observations, request.delivery_day, request.information_cutoff_utc)
     return observations
 
 
-def validate_day_features(rows: DataFrame[Features], issue: FeatureIssue) -> DataFrame[Features]:
-    if issue.live:
-        rows = Features.validate(rows.with_columns(pl.lit(issue.deadline).alias("issue_cutoff_utc")))
-    if issue.require_complete:
-        require_static_features(rows, issue.day, issue.day + timedelta(days=1))
+def validate_day_features(rows: DataFrame[Features], request: FeatureRequest) -> DataFrame[Features]:
+    if request.live:
+        rows = Features.validate(rows.with_columns(pl.lit(request.information_cutoff_utc).alias("information_cutoff_utc")))
+    if request.require_complete:
+        require_static_features(rows, request.delivery_day, request.delivery_day + timedelta(days=1))
     return rows
 
 
 @cache
 def day_feature_operation() -> Pipeline:
     price_lags = Pipeline([
-        table_node(select_observations, ["prices", "issue"], "selected_price_revisions"),
+        table_node(select_observations, ["prices", "request"], "selected_price_revisions"),
         table_node(match_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
         table_node(assemble_lag_features, ["selected_price_revisions", "delivery_quarters", "lag_revisions"], "price_features"),
-    ], namespace="price_lags", inputs={"prices", "issue", "delivery_quarters"}, outputs="price_features")
+    ], namespace="price_lags", inputs={"prices", "request", "delivery_quarters"}, outputs="price_features")
     calendar = Pipeline([
         table_node(build_calendar_features, "delivery_quarters", "calendar_features"),
     ], namespace="calendar", inputs="delivery_quarters", outputs="calendar_features")
     return Pipeline([
-        Node(delivery_quarters, "issue", "delivery_quarters"),
+        Node(delivery_quarters, "request", "delivery_quarters"),
         price_lags, calendar,
         table_node(assemble_price_calendar, ["price_features", "calendar_features"], "joined_features"),
-        table_node(validate_day_features, ["joined_features", "issue"], "delivery_day_features"),
+        table_node(validate_day_features, ["joined_features", "request"], "delivery_day_features"),
     ])
 
 

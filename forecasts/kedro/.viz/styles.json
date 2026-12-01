@@ -9,7 +9,7 @@
       }
     }
   },
-  "delivery_day_features": {
+  "forecast_delivery_day.forecast_quarters": {
     "themes": {
       "light": {
         "stroke": "#996100"

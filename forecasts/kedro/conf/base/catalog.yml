@@ -12,8 +12,8 @@ archive_inventory:
     kedro-viz:
       layer: Source evidence
 
-run_settings:
-  type: json.JSONDataset
+forecast_run_config:
+  type: price_flow.datasets.RunConfigDataset
   filepath: ${forecast_path:run-config.json}
 
 published_fit: &fit
@@ -35,16 +35,16 @@ price_snapshot: &table
     kedro-viz:
       layer: Standardized prices
 
-collect_price_snapshot.decoded_prices:
+prepare_price_history.decoded_prices:
   <<: *table
   filepath: data/decoded_prices.parquet
   metadata:
     kedro-viz:
       layer: Standardized prices
 
-issue_features:
+day_ahead_price_features:
   <<: *table
-  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/issue_features.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/day_ahead_price_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
@@ -63,37 +63,44 @@ train_model.training_rows:
     kedro-viz:
       layer: Model inputs
 
-build_delivery_day_features.price_lags.selected_price_revisions:
+build_day_ahead_price_features.price_lags.selected_price_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
   metadata:
     kedro-viz:
       layer: Standardized prices
 
-build_delivery_day_features.price_lags.lag_revisions:
+build_day_ahead_price_features.price_lags.lag_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/lag_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-build_delivery_day_features.price_features:
+build_day_ahead_price_features.price_features:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/price_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-build_delivery_day_features.calendar_features:
+build_day_ahead_price_features.calendar_features:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/calendar_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-delivery_day_features:
+forecast_delivery_day.forecast_quarters:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/model_inputs.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+requested_price_features:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/requested_price_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs

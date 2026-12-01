@@ -1,6 +1,6 @@
 # Follow a historical forecast in Kedro-Viz
 
-The default graph takes the registered SMARD ZIP through snapshot collection, one monthly fit and one Berlin delivery day. Click **smard_archive** for the ZIP directory. Its loader uses the same verified archive type as the snapshot collector. **decode_smard_prices** calls the collector's decoder.
+The default graph takes the registered SMARD ZIP through snapshot collection, one scheduled fit and one Berlin delivery day. Click **smard_archive** for the ZIP directory. Its loader uses the same verified archive type as the snapshot collector. **decode_smard_prices** calls the collector's decoder.
 
 From the repository root, install the locked Pixi environment, then enter the Kedro project:
 
@@ -12,11 +12,11 @@ pixi run --manifest-path ../../pyproject.toml kedro run
 pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
 ```
 
-The **delivery_day** is the Berlin calendar date whose quarter-hour prices are being forecast. The monthly schedule maps that day to a **training_window**. Its exclusive end is the first delivery served by the fit, and its label cutoff is the issue deadline for that first delivery. Evaluation can start or stop mid-month. Each scored day uses the fit scheduled for the first of its calendar month. The default replay requests each training day and the forecast issue, and builds one **issue_features** table. **train_model** takes rows inside the training window and joins eligible price labels. **select_issue_features** takes the requested date and issue cutoff from the same table and passes those rows to the fitted model.
+The **delivery_day** is the Berlin calendar date whose quarter-hour prices are being forecast. The monthly schedule maps that day to a **training_window**. Its exclusive end is the first delivery served by the fit, and its label cutoff is the issue deadline for that first delivery. Evaluation can start or stop mid-month. Each scored day uses the fit scheduled for the first of its calendar month. The default replay requests each training day and the forecast issue, and builds one **day_ahead_price_features** table. **train_model** takes rows inside the training window and joins eligible price labels. **select_forecast_quarters** takes the requested date and information cutoff from the same table and passes those rows to the fitted model.
 
 Turn on **Show layers** to see **published_fit** and **final_forecast** together in **Models and forecasts**. The forecast records the version of the fit it used.
 
-Standalone training requests only the training window. Standalone inference requests one issue. For a detailed trace, run `kedro run --pipeline issue_detail` with the same delivery date and select **issue_detail** in Viz. It executes the shared per-issue operation and persists its price revisions, lag matches, and calendar rows. Expand **build_delivery_day_features** there to inspect the join on `delivery_utc`.
+The collapsed graph shows **prepare_price_history**, **build_day_ahead_price_features**, **train_model** and **forecast_delivery_day**. Expand the feature operation in the default run to inspect the requested delivery day’s price revisions, lag matches and calendar rows. The historical dates execute the same per-day feature operation. Standalone training builds only the historical rows. Standalone inference builds only the requested day.
 
 Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **delivery_day_features** and **final_forecast**. Each Parquet preview shows up to 100 rows and the stored column types. After a successful run, `.viz/stats.json` supplies the full row count, column count and file size for the Parquet tables in that run. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
 

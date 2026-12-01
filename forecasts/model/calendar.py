@@ -10,7 +10,7 @@ from forecasts.config import CALENDAR_COLUMNS, LAGS, PRICE_FEATURES, PRICE_UNAVA
 from forecasts.model.price_features import PriceFeatures
 from forecasts.model.tables import CalendarFeatures, Features
 
-CLOCK_COLUMNS = ("delivery_utc", "delivery_date", "issue_cutoff_utc", "utc_offset_minutes", "clock_fold")
+CLOCK_COLUMNS = ("delivery_utc", "delivery_date", "information_cutoff_utc", "utc_offset_minutes", "clock_fold")
 
 
 def build_calendar_features(timestamps: Sequence[datetime]) -> DataFrame[CalendarFeatures]:
@@ -25,7 +25,7 @@ def build_calendar_features(timestamps: Sequence[datetime]) -> DataFrame[Calenda
         offset = local.utcoffset()
         assert offset is not None  # local is explicitly Europe/Berlin-aware.
         rows.append({
-            "delivery_utc": timestamp, "delivery_date": day, "issue_cutoff_utc": deadline, "utc_offset_minutes": int(offset.total_seconds() / 60),
+            "delivery_utc": timestamp, "delivery_date": day, "information_cutoff_utc": deadline, "utc_offset_minutes": int(offset.total_seconds() / 60),
             "clock_fold": local.fold, "quarter_of_day": local.hour * 4 + local.minute // 15,
             "day_of_week": local.weekday(), "month": local.month, "public_holiday": int(day in holiday_dates),
         })

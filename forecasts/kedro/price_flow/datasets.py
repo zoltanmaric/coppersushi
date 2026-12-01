@@ -23,6 +23,25 @@ from kedro_datasets._typing import JSONPreview, TablePreview
 from kedro_datasets.polars import EagerPolarsDataset
 
 
+class RunConfigDataset(AbstractDataset[RunConfig, RunConfig]):
+    """Read the forecast configuration at the catalog boundary."""
+
+    def __init__(self, filepath: str) -> None:
+        self.filepath = Path(filepath)
+
+    def load(self) -> RunConfig:
+        return RunConfig.from_dict(json.loads(self.filepath.read_bytes()))
+
+    def save(self, data: RunConfig) -> None:
+        raise DatasetError("The forecast configuration is read-only")
+
+    def preview(self) -> JSONPreview:
+        return JSONPreview(json.dumps(self.load().to_dict()))
+
+    def _describe(self) -> dict[str, str]:
+        return {"filepath": str(self.filepath)}
+
+
 class PriceTable(EagerPolarsDataset):
     """Preserve null timestamps as JSON null when previewing a price revision."""
 

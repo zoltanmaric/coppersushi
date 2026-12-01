@@ -18,7 +18,7 @@ import numpy as np
 from coppersushi.pipelines.market_data.resolution import (
     FORECAST_POLICY, ConflictingPrices, Evidence, PriceUnavailable, PublishedPrice,
 )
-from forecasts.model.features import live_issue, replay_issue
+from forecasts.model.features import live_feature_request, historical_feature_request
 from forecasts.config import QUANTILES
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.model.contracts import DayForecast
@@ -160,7 +160,7 @@ class SavedArtifactTests(unittest.TestCase):
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.read_local", return_value=({"snapshot_id": "unused"}, {}),
         ), patch("forecasts.daily.InputReader") as reader, patch("forecasts.daily.ArchiveHistory") as archive, patch(
-            "forecasts.daily.build_issue_features",
+            "forecasts.daily.build_day_ahead_price_features",
         ) as features:
             clock.now.return_value = cutoff(day) - timedelta(minutes=1)
             archive.return_value.missing.return_value = []
@@ -171,7 +171,7 @@ class SavedArtifactTests(unittest.TestCase):
                               self.saved_run / "output.json", replay=replay, archive_bucket=None if replay else "market")
                 features.assert_called_with(
                     reader.return_value if replay else archive.return_value,
-                    (replay_issue(day, True) if replay else live_issue(day, clock.now.return_value, True),),
+                    (historical_feature_request(day, True) if replay else live_feature_request(day, clock.now.return_value, True),),
                 )
                 self.assertFalse((self.saved_run / "output.json").exists())
 
@@ -184,7 +184,7 @@ class SavedArtifactTests(unittest.TestCase):
         dump, link = json.dump, os.link
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.ArchiveHistory",
-        ) as archive, patch("forecasts.daily.build_issue_features") as features:
+        ) as archive, patch("forecasts.daily.build_day_ahead_price_features") as features:
             archive.return_value.missing.return_value = []
             archive.return_value.input_manifest.return_value = {}
             features.return_value = {"delivery_utc": [next(quarters(day, day + timedelta(days=1)))]}
@@ -301,14 +301,14 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_issue_features", side_effect=ValueError("Reached features")) as features,
+            patch("forecasts.daily.build_day_ahead_price_features", side_effect=ValueError("Reached features")) as features,
         ):
             clock.now.side_effect = [deadline - timedelta(seconds=1), deadline, deadline]
             archive.return_value.missing.side_effect = [[object()], []]
             with self.assertRaisesRegex(ValueError, "Reached features"):
                 self.issue_from_cli(day, self.saved_run / "output.json")
             archive.assert_called_with("market", day, deadline)
-            features.assert_called_once_with(archive.return_value, (live_issue(day, deadline, True),))
+            features.assert_called_once_with(archive.return_value, (live_feature_request(day, deadline, True),))
 
     def test_required_prices_missing_at_cutoff_with_later_publication_deadline(self) -> None:
         day = date(2026, 1, 1)
@@ -357,7 +357,7 @@ class SavedArtifactTests(unittest.TestCase):
                 self.subTest(final_read=final_read),
                 patch("forecasts.daily.datetime", wraps=datetime) as clock,
                 patch("forecasts.daily.ArchiveHistory") as archive,
-                patch("forecasts.daily.build_issue_features") as features,
+                patch("forecasts.daily.build_day_ahead_price_features") as features,
             ):
                 output = self.saved_run / f"conflict-{final_read}.json"
                 clock.now.return_value = started
@@ -579,7 +579,7 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_issue_features") as features,
+            patch("forecasts.daily.build_day_ahead_price_features") as features,
             patch("forecasts.daily.predict_day", return_value=forecast),
         ):
             clock.now.return_value = started_at if started_at is not None else selected_at

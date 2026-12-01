@@ -12,7 +12,7 @@ from forecasts.model.price_features import PriceFeatures, QuarterFeatures
 class CalendarFeatures(QuarterFeatures):
     """One deterministic Berlin calendar row per physical delivery quarter."""
     delivery_date: pl.Date
-    issue_cutoff_utc: UTC
+    information_cutoff_utc: UTC
     utc_offset_minutes: int
     clock_fold: int = pa.Field(isin=[0, 1])
     quarter_of_day: int = pa.Field(ge=0, le=95)

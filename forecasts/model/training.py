@@ -19,7 +19,7 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions
 from forecasts.market import require_quarters
 from forecasts.model.contracts import FitResult, Predictor, Reference
 from forecasts.model.coverage import require_static_features
-from forecasts.model.features import FeatureIssue, historical_issues, feature_matrix
+from forecasts.model.features import FeatureRequest, historical_feature_requests, feature_matrix
 from forecasts.model.window import TrainingWindow
 from forecasts.model.labels import select_labels
 from forecasts.model.operations import execute, table_node
@@ -44,8 +44,8 @@ class TrainedFit(ModelFit):
     training_rows: int
 
 
-def training_issues(window: TrainingWindow) -> tuple[FeatureIssue, ...]:
-    return historical_issues(window.start, window.end_exclusive, complete_from=window.start)
+def training_feature_requests(window: TrainingWindow) -> tuple[FeatureRequest, ...]:
+    return historical_feature_requests(window.start, window.end_exclusive, complete_from=window.start)
 
 
 def training_window_labels(prices: PriceSource, window: TrainingWindow) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
@@ -61,7 +61,7 @@ def assemble_fit(models: dict[str, CatBoostRegressor], reference: Reference, win
 def model_training() -> Pipeline:
     return Pipeline([
         table_node(training_window_labels, ["prices", "training_window"], "fit_labels"),
-        table_node(pair_training_labels, ["fit_labels", "issue_features", "training_window"], "training_rows"),
+        table_node(pair_training_labels, ["fit_labels", "day_ahead_price_features", "training_window"], "training_rows"),
         Node(fit_models, ["training_rows", "forecast_run_config", "training_window"], "fitted_models"),
         Node(fit_reference, ["prices", "training_rows", "fit_labels", "forecast_run_config"], "seasonal_reference"),
         Node(assemble_fit, ["fitted_models", "seasonal_reference", "training_window", "forecast_run_config", "training_rows"], "published_fit"),
@@ -77,7 +77,7 @@ def train_model(reader: PriceSource, features: DataFrame[Features], window: Trai
     loads the fixed models and recalibrates the reference from eligible history.
     """
     if restore_models is None:
-        fitted = cast(TrainedFit, execute(model_training(), prices=reader, issue_features=features,
+        fitted = cast(TrainedFit, execute(model_training(), prices=reader, day_ahead_price_features=features,
                                             training_window=window, forecast_run_config=config))
         save_models(directory, fitted.models)
         models: dict[str, Predictor] = dict(fitted.models)
