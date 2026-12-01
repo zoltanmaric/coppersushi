@@ -34,7 +34,7 @@ def build_price_features(prices: DataFrame[PriceHistory], delivery: Sequence[dat
     Repeated clock quarters are averaged; nonexistent quarters remain missing.
     Daily summaries count both physical quarters on an autumn clock change.
     """
-    matches = LagValues.validate(_lag_matches(prices, delivery).select("delivery_utc", "lag_days", "valid_utc", "price_eur_mwh"))
+    matches = match_lags(prices, delivery)
     return assemble_lag_features(prices, delivery, matches)
 
 
@@ -56,18 +56,16 @@ class LagRevisions(LagValues):
     raw_key: str
 
 
-def lag_revisions(prices: DataFrame[PriceVersions], delivery: Sequence[datetime]) -> DataFrame[LagRevisions]:
-    matches = _lag_matches(prices, delivery)
-    return LagRevisions.validate(matches.select("delivery_utc", "lag_days", "valid_utc", "version_id",
-                                                "raw_key", "price_eur_mwh").sort("delivery_utc", "lag_days", "valid_utc"))
-
-
-def _lag_matches(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory],
-                 delivery: Sequence[datetime]) -> pl.DataFrame:
+def match_lags(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory],
+               delivery: Sequence[datetime]) -> DataFrame[LagRevisions] | DataFrame[LagValues]:
+    """Match physical quarters, retaining source identifiers when the reader provides them."""
     history = _local_clock(prices.filter(pl.col("price_eur_mwh").is_not_null()), "valid_utc")
     grid = _delivery_grid(delivery).join(pl.DataFrame({"lag_days": list(LAGS)}), how="cross")
     grid = grid.with_columns((pl.col("_day") - pl.duration(days=pl.col("lag_days"))).cast(pl.Date))
-    return grid.join(history, on=["_day", "_quarter"], how="inner")
+    matches = grid.join(history, on=["_day", "_quarter"], how="inner").sort("delivery_utc", "lag_days", "valid_utc")
+    if "version_id" in prices.columns:
+        return LagRevisions.validate(matches.select(*LagRevisions.to_schema().columns))
+    return LagValues.validate(matches.select(*LagValues.to_schema().columns))
 
 
 def _delivery_grid(delivery: Sequence[datetime]) -> pl.DataFrame:

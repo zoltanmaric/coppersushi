@@ -1,12 +1,14 @@
 """Fit the prices and calendar model and benchmark for a single month."""
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import date
+from functools import cache
 import json
 from pathlib import Path
 from typing import Annotated, cast
 
 from catboost import CatBoostError, CatBoostRegressor
+from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 import polars as pl
 from pydantic import StringConstraints, TypeAdapter
@@ -14,15 +16,45 @@ from pydantic import StringConstraints, TypeAdapter
 from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceHistoryReader
 from forecasts.market import cutoff, require_quarters
-from forecasts.model.contracts import FittedMonth, Predictor
+from forecasts.model.contracts import FittedMonth, Predictor, Reference
 from forecasts.model.coverage import require_static_features
 from forecasts.model.features import feature_matrix
 from forecasts.model.labels import select_labels
+from forecasts.model.operations import execute, table_node
 from forecasts.model.reference import fit_reference
 from forecasts.model.tables import Features, TrainingRows
 
 
 _FAILURES = TypeAdapter(dict[str, Annotated[str, StringConstraints(pattern=r"\S")]])
+
+
+@dataclass
+class MonthlyFit:
+    """A model and its calibrated reference trained together under one config."""
+    models: dict[str, CatBoostRegressor]
+    reference: Reference
+    fit_day: date
+    config: RunConfig
+
+
+@dataclass
+class TrainedMonth(MonthlyFit):
+    training_rows: int
+
+
+def trained_month(models: dict[str, CatBoostRegressor], reference: Reference, fit_day: date,
+                  config: RunConfig, rows: DataFrame[TrainingRows]) -> TrainedMonth:
+    return TrainedMonth(models, reference, fit_day, config, len(rows))
+
+
+@cache
+def monthly_training() -> Pipeline:
+    return Pipeline([
+        table_node(select_training_data, ["reader", "historical_features", "fit_day", "train_start"], "training_rows"),
+        Node(fit_models, ["training_rows", "config", "fit_day"], "monthly_models"),
+        Node(fit_reference, ["reader", "training_rows", "fit_day", "config"], "seasonal_reference"),
+        Node(trained_month, ["monthly_models", "seasonal_reference", "fit_day", "config", "training_rows"], "monthly_fit"),
+    ])
 
 
 def fit_month(reader: PriceHistoryReader, features: DataFrame[Features], fit_day: date,
@@ -33,18 +65,21 @@ def fit_month(reader: PriceHistoryReader, features: DataFrame[Features], fit_day
     Require complete eligible price labels and inputs before fitting. Reproduction
     loads the fixed models and recalibrates the reference from eligible history.
     """
-    training = select_training_data(reader, features, fit_day, config.train_start)
-    reference = fit_reference(reader, training, fit_day, config)
     if restore_models is None:
-        trained = fit_models(training, config, fit_day)
-        save_models(directory, trained)
-        models: dict[str, Predictor] = dict(trained)
+        fitted = cast(TrainedMonth, execute(monthly_training(), reader=reader, historical_features=features,
+                                            fit_day=fit_day, train_start=config.train_start, config=config))
+        save_models(directory, fitted.models)
+        models: dict[str, Predictor] = dict(fitted.models)
+        reference, training_count = fitted.reference, fitted.training_rows
     else:
+        training = select_training_data(reader, features, fit_day, config.train_start)
+        reference = fit_reference(reader, training, fit_day, config)
+        training_count = len(training)
         models = load_models(restore_models, config)
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "failures.json").write_text("{}")
     (directory / "reference.json").write_text(json.dumps(reference, sort_keys=True))
-    return FittedMonth(models, reference, len(training), {})
+    return FittedMonth(models, reference, training_count, {})
 
 
 def select_training_data(reader: PriceHistoryReader, features: DataFrame[Features],

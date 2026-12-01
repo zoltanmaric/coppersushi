@@ -20,7 +20,7 @@ price_snapshot: &table
   file_format: parquet
   filepath: data/price_snapshot.parquet
 
-decoded_prices:
+collect_price_snapshot.decoded_prices:
   <<: *table
   filepath: data/decoded_prices.parquet
 
@@ -28,19 +28,19 @@ historical_features:
   <<: *table
   filepath: data/historical_features.parquet
 
-training_rows:
+fit_month.training_rows:
   <<: *table
   filepath: data/training_rows.parquet
 
-selected_price_revisions:
+build_day_features.selected_price_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
 
-lag_revisions:
+build_day_features.lag_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/lag_revisions.parquet
 
-price_features:
+build_day_features.price_features:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/price_features.parquet
 

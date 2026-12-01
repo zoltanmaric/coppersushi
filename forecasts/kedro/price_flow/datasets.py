@@ -15,7 +15,7 @@ from catboost import CatBoostRegressor
 from forecasts.config import RunConfig
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
-from forecasts.model.training import read_model_files, save_models
+from forecasts.model.training import MonthlyFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import TablePreview
@@ -58,15 +58,6 @@ class SmardArchiveDataset(AbstractDataset[SmardArchive, SmardArchive]):
             members = sorted(archive.infolist(), key=lambda entry: entry.filename)
             return TablePreview({"index": list(range(len(members))), "columns": ["ZIP member", "Bytes"],
                                  "data": [[entry.filename, entry.file_size] for entry in members]})
-
-
-@dataclass
-class MonthlyFit:
-    """A model and its calibrated reference trained together under one config."""
-    models: dict[str, CatBoostRegressor]
-    reference: Reference
-    fit_day: date
-    config: RunConfig
 
 
 @dataclass
