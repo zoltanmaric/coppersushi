@@ -59,7 +59,7 @@ class ReplayDates(BaseModel):
     fit_day: date
     train_start: date
 
-    def as_datasets(self: "ReplayDates") -> dict[str, date]:
+    def as_datasets(self) -> dict[str, date]:
         """Expose the named dates to downstream Kedro nodes."""
         return self.model_dump(mode="python")
 
