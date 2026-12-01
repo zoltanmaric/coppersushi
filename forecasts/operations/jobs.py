@@ -75,7 +75,7 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
         try:
             pointer, authority, _ = _resolve_fit(store, settings, fit_day)
         except MissingArtifact as error:
-            if error.key != store.key(_fit_path(fit_day)):
+            if error.key != store.key(fit_record_path(fit_day)):
                 raise
         else:
             report.update(_fit_report(pointer, authority))
@@ -114,7 +114,7 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                                  revision=manifest.code_revision, image_digest=settings.image_digest,
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
-        store.create(_fit_path(fit_day), canonical(authority.model_dump(mode="json")))
+        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json")))
         winner, accepted, _ = _resolve_fit(store, settings, fit_day)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
         return report
@@ -214,8 +214,9 @@ def _store(settings: Settings) -> Artifacts:
     return Artifacts(boto3.client("s3"), settings.bucket, settings.replay)
 
 
-def _fit_path(day: date) -> str:
-    return f"fits/{day:%Y-%m}.json"
+def fit_record_path(fit_day: date) -> str:
+    """Relative authority key for the scheduled fit date, in live or replay storage."""
+    return f"fits/{fit_day.isoformat()}.json"
 
 
 def _issue_path(day: date) -> str:
@@ -241,7 +242,16 @@ def _snapshot(store: Artifacts, settings: Settings, directory: Path) -> Path:
 
 
 def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[StoredObject, FitAuthority, StoredObject]:
-    pointer = store.get(_fit_path(fit_day))
+    try:
+        pointer = store.get(fit_record_path(fit_day))
+    except MissingArtifact as missing_dated_record:
+        if fit_day.day != 1:
+            raise
+        # Older publishers used a month key only for fits dated the first.
+        try:
+            pointer = store.get(f"fits/{fit_day:%Y-%m}.json")
+        except MissingArtifact:
+            raise missing_dated_record from None
     authority = FitAuthority.model_validate_json(pointer.data)
     if (authority.fit_day != fit_day or authority.fit_cutoff != cutoff(fit_day)
             or authority.snapshot_id != settings.snapshot_id or authority.snapshot_files != settings.snapshot_files
