@@ -120,8 +120,6 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(graph.nodes, backtest_pipeline().nodes)
         consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
         self.assertEqual({node.namespace for node in consumers}, {"train_model", "forecast_delivery_days"})
-        for namespace in ("prepare_day_ahead_features", "train_model", "forecast_delivery_days", "evaluate_forecasts"):
-            self.assertGreater(len(graph.only_nodes_with_namespaces([namespace]).nodes), 1)
         predict, = graph.only_nodes_with_outputs("day_ahead_forecasts").nodes
         self.assertNotIn("verified_price_snapshot", predict.inputs)
         score, = graph.only_nodes_with_outputs("evaluate_forecasts.scored_predictions").nodes

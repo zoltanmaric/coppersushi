@@ -97,32 +97,33 @@ def _filenames(config: RunConfig) -> list[str]:
 
 @dataclass(frozen=True)
 class ModelFit:
-    """Trained CatBoost models or exact verified native bytes from a preserved fit."""
-    models: dict[str, CatBoostRegressor | bytes]
+    """Newly fitted CatBoost models and the number of examples used."""
+    models: dict[str, CatBoostRegressor]
     training_rows: int
+
+
+@dataclass(frozen=True)
+class LoadedFit:
+    record: FitRecord
+    files: dict[str, bytes]
+
+    @cached_property
+    def models(self) -> dict[str, CatBoostRegressor]:
+        """Decode each verified native model once when this fit serves predictions."""
+        return {Path(name).stem: CatBoostRegressor().load_model(blob=payload)
+                for name, payload in self.files.items() if name.endswith(".cbm")}
+
+    @property
+    def reference(self) -> Reference:
+        return self.record.reference
 
 
 @dataclass(frozen=True)
 class FitBatch:
     config: RunConfig
     schedule: dict[date, ScheduledFit]
-    models: dict[date, ModelFit]
+    models: dict[date, ModelFit | LoadedFit]
     references: dict[date, Reference]
-
-
-@dataclass(frozen=True)
-class LoadedFit:
-    record: FitRecord
-    native_models: dict[str, bytes]
-
-    @cached_property
-    def models(self) -> dict[str, CatBoostRegressor]:
-        """Decode each verified native model once when this fit serves predictions."""
-        return {name: CatBoostRegressor().load_model(blob=payload) for name, payload in self.native_models.items()}
-
-    @property
-    def reference(self) -> Reference:
-        return self.record.reference
 
 
 @dataclass(frozen=True)
@@ -209,8 +210,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                 reference = TypeAdapter(Reference).validate_json(files["reference.json"], strict=True)
                 if reference != record.reference or json.loads(files["failures.json"]) != {}:
                     raise ValueError(f"Fit {record.first_delivery_day} reference or failures disagree with its manifest")
-                native = {name: files[f"{name}.cbm"] for name in config.features}
-                fits[record.first_delivery_day] = LoadedFit(record, native)
+                fits[record.first_delivery_day] = LoadedFit(record, files)
         return FitBundle(config, fits)
 
     def save(self, data: FitBatch) -> None:
@@ -225,22 +225,26 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
             records = []
             for day, plan in data.schedule.items():
                 model = data.models[day]
-                if model.models.keys() != data.config.features.keys():
-                    raise ValueError(f"Missing or unexpected trained model for {day}")
                 directory = staging / "models" / day.isoformat()
                 directory.mkdir(parents=True)
-                for name, result in model.models.items():
-                    path = directory / f"{name}.cbm"
-                    if isinstance(result, bytes):
-                        path.write_bytes(result)
-                    else:
-                        result.save_model(str(path))
-                (directory / "reference.json").write_bytes(canonical(data.references[day]))
-                (directory / "failures.json").write_bytes(b"{}")
+                if isinstance(model, LoadedFit):
+                    if model.reference != data.references[day]:
+                        raise ValueError(f"Restored reference for {day} differs from its fitted artifact")
+                    for name in _filenames(data.config):
+                        (directory / name).write_bytes(model.files[name])
+                    training_rows = model.record.training_rows
+                else:
+                    if model.models.keys() != data.config.features.keys():
+                        raise ValueError(f"Missing or unexpected trained model for {day}")
+                    for name, trained in model.models.items():
+                        trained.save_model(str(directory / f"{name}.cbm"))
+                    (directory / "reference.json").write_bytes(canonical(data.references[day]))
+                    (directory / "failures.json").write_bytes(b"{}")
+                    training_rows = model.training_rows
                 records.append(FitRecord(train_start=plan.window.start, first_delivery_day=day,
                     end_exclusive=plan.forecast_end_exclusive, fit_cutoff=plan.window.label_cutoff_utc,
                     snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
-                    training_rows=model.training_rows, reference=data.references[day], fit_failures={},
+                    training_rows=training_rows, reference=data.references[day], fit_failures={},
                     files_sha256={name: digest(directory / name) for name in _filenames(data.config)}))
             (staging / "fit_diagnostics.json").write_bytes(TypeAdapter(list[FitRecord]).dump_json(records, indent=2))
             with _locked(self.output, fcntl.LOCK_EX):

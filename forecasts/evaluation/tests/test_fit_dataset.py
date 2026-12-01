@@ -83,6 +83,9 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
     assert not dataset.exists()
     with pytest.raises(DatasetError, match="no tracked manifest"):
         dataset.load()
+    reference = saved / "models/2026-04-01/reference.json"
+    reference.write_text(json.dumps(json.loads(reference.read_text()), indent=2))
+    (reference.parent / "failures.json").write_text("{}\n")
     artifacts = {str(f.relative_to(saved)): digest(f) for f in saved.rglob("*") if f.is_file()}
     manifest = {"config": settings_for_april().to_dict(), "artifacts": artifacts}
     (saved / "manifest.json").write_text(json.dumps(manifest))
@@ -90,8 +93,13 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
     restored = dataset.load()
     assert restored.fits.keys() == fresh.fits.keys()
     for day, fit in restored.fits.items():
-        assert fit.record == fresh.fits[day].record
-        assert fit.native_models == fresh.fits[day].native_models
+        assert fit.reference == fresh.fits[day].reference
+    republished = FitBundleDataset(saved / "republished")
+    republished.save(FitBatch(restored.config, plan_training_windows(restored.config),
+                              dict(restored.fits), {day: fit.reference for day, fit in restored.fits.items()}))
+    for day, fit in republished.load().fits.items():
+        assert fit.files == restored.fits[day].files
+        assert fit.record.fit_id == restored.fits[day].record.fit_id
     (saved / "models/2026-04-01/prices.cbm").write_bytes(b"wrong fold")
     with pytest.raises(DatasetError, match="checksum mismatch"):
         dataset.load()

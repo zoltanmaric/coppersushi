@@ -8,7 +8,7 @@ from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_dataset import FitBatch, FitBundle, ModelFit, ScheduledFit, plan_training_windows
+from forecasts.evaluation.fit_dataset import FitBatch, FitBundle, LoadedFit, ModelFit, ScheduledFit, plan_training_windows
 from forecasts.inputs.prices import PriceVersions
 from forecasts.model.contracts import Reference
 from forecasts.model.operations import schema_preview
@@ -40,11 +40,11 @@ def build_training_examples(labels: LabelPartitions, features: DataFrame[Feature
 
 
 def fit_price_models(examples: TrainingPartitions, schedule: dict[date, ScheduledFit],
-                     config: RunConfig, restore: FitBundle | None) -> dict[date, ModelFit]:
+                     config: RunConfig, restore: FitBundle | None) -> dict[date, ModelFit | LoadedFit]:
     """Fit the native models, or use a verified fit for the same configuration and training cutoff."""
     if restore is not None:
         restore.require_config(config, allow_evaluation_slice=True)
-    result = {}
+    result: dict[date, ModelFit | LoadedFit] = {}
     for day, fit in schedule.items():
         rows = examples[day.isoformat()]()
         if restore is None:
@@ -53,7 +53,7 @@ def fit_price_models(examples: TrainingPartitions, schedule: dict[date, Schedule
             saved = restore.fits[day]
             if saved.record.training_rows != len(rows):
                 raise ValueError(f"Fit {day} training row count differs from restored fit")
-            result[day] = ModelFit(dict(saved.native_models), len(rows))
+            result[day] = saved
     return result
 
 
@@ -67,7 +67,7 @@ def calibrate_references(prices: DataFrame[PriceVersions], examples: TrainingPar
             for key, read_examples in examples.items()}
 
 
-def assemble_fit_bundle(schedule: dict[date, ScheduledFit], models: dict[date, ModelFit],
+def assemble_fit_bundle(schedule: dict[date, ScheduledFit], models: dict[date, ModelFit | LoadedFit],
                         references: dict[date, Reference], config: RunConfig) -> FitBatch:
     return FitBatch(config, schedule, models, references)
 

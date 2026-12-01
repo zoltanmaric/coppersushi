@@ -9,7 +9,7 @@ Use the verified snapshot named in [run-config.json](../run-config.json). The de
 export FORECAST_BACKTEST_OUTPUT="$PWD/data/forecasts/evaluations/my-backtest"
 cd forecasts/kedro
 pixi run --manifest-path ../../pyproject.toml kedro run
-pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
+pixi run --manifest-path ../../pyproject.toml kedro viz run --include-hooks --host 127.0.0.1 --port 18748
 ```
 
 Use one Viz server for this forecast project. The pipeline selector switches between the backtest, individual jobs and the saved-quarter inspector.
@@ -21,7 +21,7 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 | **forecast_delivery_days** | See which quarters were selected for prediction and which verified fit served them. **day_ahead_forecasts** contains the fixed quantiles before scoring. |
 | **evaluate_forecasts** | Open **scored_predictions** to see those quantiles alongside the realised price. **evaluation_report** compares the model and reference on the same quarters. |
 
-**published_fits** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
+**published_fits** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_quarter` pipeline records a new execution.
 
 ## Backtest with a new snapshot
 
@@ -66,7 +66,9 @@ In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads th
 
 ## Standalone training and inference
 
-The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They use the registered SMARD ZIP. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. The **issue_detail** pipeline stops at **requested_price_features**, the saved inputs that standalone inference passes directly to the fitted model. A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
+The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They use the registered SMARD ZIP. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. The **issue_detail** pipeline stops at **requested_price_features**, the saved inputs that standalone inference passes directly to the fitted model. After standalone training finishes, open **train_archive_fit.training_rows** for the saved feature values and labels used by that fit.
+
+A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
 
 ```sh
 # From forecasts/kedro, with FORECAST_SMARD_ZIP set
