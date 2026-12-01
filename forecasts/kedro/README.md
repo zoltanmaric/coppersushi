@@ -2,11 +2,15 @@
 
 The default graph takes the registered SMARD ZIP through snapshot collection, one scheduled fit and one Berlin delivery day. Click **smard_archive** for the ZIP directory. Its loader uses the same verified archive type as the snapshot collector. **decode_smard_prices** calls the collector's decoder.
 
-From the repository root, install the locked Pixi environment, then enter the Kedro project:
+A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
+
+From the repository root, verify the archive before running:
 
 ```sh
 pixi install --locked
-export FORECAST_SMARD_ZIP="$PWD/data/forecasts/inputs/prices.zip"
+export FORECAST_SMARD_ZIP="${FORECAST_SMARD_ZIP:-$PWD/data/forecasts/inputs/prices.zip}"
+expected=$(jq -er '.payloads[] | select(.path | endswith("/inputs.zip")) | .sha256' forecasts/evidence/payload-manifest.json)
+printf '%s  %s\n' "$expected" "$FORECAST_SMARD_ZIP" | shasum -a 256 -c - || exit 1
 cd forecasts/kedro
 pixi run --manifest-path ../../pyproject.toml kedro run
 pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
@@ -18,7 +22,7 @@ Turn on **Show layers** to see **published_fit** and **final_forecast** together
 
 The collapsed graph shows **prepare_price_history**, **build_day_ahead_price_features**, **train_model** and **forecast_delivery_day**. Expand the feature operation in the default run. **delivery_quarters** shows each physical UTC quarter and the information cutoff used to select price revisions. **price_lags** traces the matching observations, and **assemble_delivery_features** checks coverage when it joins prices to the calendar. The historical dates execute the same per-day feature operation. Standalone training builds only the historical rows. Standalone inference builds only the requested day.
 
-Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **delivery_day_features** and **final_forecast**. Each Parquet preview shows up to 100 rows and the stored column types. After a successful run, `.viz/stats.json` supplies the full row count, column count and file size for the Parquet tables in that run. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
+Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **forecast_delivery_day.forecast_quarters** (saved in `model_inputs.parquet`) and **final_forecast**. All three are available after the run exits. Each Parquet preview shows up to 100 rows and the stored column types. After a successful run, `.viz/stats.json` supplies the full row count, column count and file size for the Parquet tables in that run. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
 
 Open **lag_revisions** and pick a delivery UTC quarter and lag in days. Each row gives the physical source quarter, eligible revision ID, SMARD archive key and price used in that lag. Two matching source quarters on a repeated Berlin clock hour both contribute to the mean. A missing match leaves that lag null. **selected_price_revisions** includes the issue-time selection from which those matches came.
 
