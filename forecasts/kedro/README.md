@@ -66,23 +66,25 @@ In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads th
 
 ## Standalone training and inference
 
-The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They use the registered SMARD ZIP. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. The **issue_detail** pipeline stops at **requested_price_features**, the saved inputs that standalone inference passes directly to the fitted model. After standalone training finishes, open **train_archive_fit.training_rows** for the saved feature values and labels used by that fit.
+The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They read the same verified snapshot as the backtest. The published fit records the checksum of the exact price table used for training. Inference checks it against its snapshot before serving predictions. Standalone feature and training Parquets record their producing snapshot ID. A selective restart with older unmarked rows or rows from a different snapshot must regenerate those inputs. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. The **issue_detail** pipeline stops at **requested_price_features**, the saved inputs that standalone inference passes directly to the fitted model. After standalone training finishes, open **train_archive_fit.training_rows** for the saved feature values and labels used by that fit.
 
 ```mermaid
 flowchart LR
-    train["Train on archived prices"] --> tables[("Training tables by fit version")]
+    snapshot[("Verified price snapshot")] --> train["Train on price revisions"]
+    snapshot --> infer["Forecast a delivery day"]
+    train --> tables[("Training tables by fit version")]
     train --> fit[("Published model and reference by fit version")]
-    fit --> infer["Forecast a delivery day"]
+    fit --> infer
     infer --> forecast[("Forecast quarters with issuing fit ID")]
     tables --> viz["Inspect selected fit in Kedro-Viz"]
     fit --> viz
     forecast --> viz
 ```
 
-A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
+Use `FORECAST_SNAPSHOT` and `FORECAST_RUN_CONFIG` to select the snapshot and its bound settings. An older standalone fit can be loaded when its configured snapshot contains the [audited original price table](../source_audit/verified-snapshot.json).
 
 ```sh
-# From forecasts/kedro, with FORECAST_SMARD_ZIP set
+# From forecasts/kedro, with the verified snapshot and its config selected
 pixi run --manifest-path ../../pyproject.toml kedro run --pipeline training --params delivery_date=2026-09-30
 # Set fit_id to the version printed after Published fit.
 export FORECAST_PUBLISHED_FIT="$fit_id"

@@ -81,13 +81,9 @@ class EvaluationTests(unittest.TestCase):
 
     def test_training_and_inference_features_match_for_same_delivery_day(self) -> None:
         pipelines = register_pipelines()
-        def through(pipeline: str, output: str) -> Pipeline:
-            graph = pipelines[pipeline]
-            return (graph - graph.only_nodes_with_namespaces(["prepare_price_history"])).to_outputs(output)
-
-        training = through("training", "train_archive_fit.training_rows")
-        inference = through("inference", "requested_price_features")
-        detail = through("issue_detail", "requested_price_features")
+        training = pipelines["training"].to_outputs("train_archive_fit.training_rows")
+        inference = pipelines["inference"].to_outputs("requested_price_features")
+        detail = pipelines["issue_detail"].to_outputs("requested_price_features")
         self.assertEqual(inference.nodes, detail.nodes)
         from forecasts.model.features import period_feature_operation
         feature_functions = {node.func for node in period_feature_operation().nodes}
@@ -100,7 +96,7 @@ class EvaluationTests(unittest.TestCase):
                                    train_start=day.replace(day=1) - timedelta(days=1), evaluation_start=day,
                                    end_exclusive=next_fit + timedelta(days=1))
                 prices = reader(history(settings.history_start, settings.end_exclusive))
-                inputs = dict(price_snapshot=prices.price_snapshot, forecast_run_config=settings)
+                inputs = dict(verified_price_snapshot=prices.price_snapshot, forecast_run_config=settings)
                 window = execute(training, **inputs, **{"params:delivery_date": next_fit})
                 issued = execute(inference, **inputs, **{"params:delivery_date": day,
                                                          "params:require_complete": True})
@@ -247,8 +243,7 @@ class EvaluationTests(unittest.TestCase):
             fit = FitBundleDataset(original).load().fits[window.end_exclusive]
             published = PublishedFit(fit.models, fit.reference, window, c, fit.record.fit_id)
             named = register_pipelines()["inference"]
-            issued = execute(named - named.only_nodes_with_namespaces(["prepare_price_history"]),
-                             price_snapshot=r.price_snapshot, forecast_run_config=c, published_fit=published,
+            issued = execute(named, verified_price_snapshot=r.price_snapshot, forecast_run_config=c, published_fit=published,
                              **{"params:delivery_date": day, "params:require_complete": True})
             assert isinstance(issued, pl.DataFrame)
             assert_frame_equal(issued, unscored.filter(pl.col("delivery_date") == day), check_exact=True)

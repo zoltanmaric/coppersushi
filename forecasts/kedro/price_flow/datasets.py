@@ -1,29 +1,28 @@
 """Polars table previews for the Kedro-Viz metadata panel."""
 from dataclasses import dataclass, replace
 from datetime import date
-from io import BytesIO
 import json
 from tempfile import TemporaryDirectory
 import logging
 import os
 
+import pyarrow as arrow
 import pyarrow.parquet as pq
 import polars as pl
 from pathlib import Path, PurePosixPath
-from zipfile import ZipFile
 
 from catboost import CatBoostRegressor
 from pandera.typing.polars import DataFrame
 from forecasts.config import RunConfig
+from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, read_prices
-from forecasts.inputs.snapshot import read_local
+from forecasts.inputs.snapshot import read_local, read_manifest
 from forecasts.provenance import digest
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
 from forecasts.model.training import ModelFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, MemoryDataset, Version
-from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import JSONPreview, TablePreview
 from kedro_datasets.json import JSONDataset
 from kedro_datasets.partitions import PartitionedDataset
@@ -49,6 +48,13 @@ class RunConfigDataset(AbstractDataset[RunConfig, RunConfig]):
         return {"filepath": str(self.filepath)}
 
 
+def _verified_snapshot(directory: Path, config: RunConfig) -> tuple[Report, dict[str, arrow.Table]]:
+    manifest, tables = read_local(directory)
+    if manifest["snapshot_id"] != config.snapshot_id:
+        raise DatasetError("Forecast requires its configured input snapshot")
+    return manifest, tables
+
+
 class VerifiedPriceSnapshot(AbstractDataset[DataFrame[PriceVersions], DataFrame[PriceVersions]]):
     """Use the verified local backtest snapshot selected by the run config."""
 
@@ -57,9 +63,7 @@ class VerifiedPriceSnapshot(AbstractDataset[DataFrame[PriceVersions], DataFrame[
         self.config = RunConfigDataset(config_path)
 
     def load(self) -> DataFrame[PriceVersions]:
-        manifest, tables = read_local(self.directory)
-        if manifest["snapshot_id"] != self.config.load().snapshot_id:
-            raise DatasetError("Evaluation requires its configured input snapshot")
+        _, tables = _verified_snapshot(self.directory, self.config.load())
         return read_prices(tables["prices"])
 
     def save(self, data: DataFrame[PriceVersions]) -> None:
@@ -146,29 +150,6 @@ class PriceTable(EagerPolarsDataset):
 
 
 
-class SmardArchiveDataset(AbstractDataset[SmardArchive, SmardArchive]):
-    """Open the registered archive using the collector's verification boundary."""
-
-    def __init__(self, filepath: str, metadata: dict | None = None) -> None:
-        self.metadata = metadata
-        self.filepath = Path(filepath)
-
-    def load(self) -> SmardArchive:
-        return SmardArchive.read(self.filepath, BASELINE_INPUTS["prices"]["sha256"])
-
-    def save(self, data: SmardArchive) -> None:
-        raise DatasetError("The registered SMARD archive is read-only")
-
-    def _describe(self) -> dict[str, str]:
-        return {"filepath": str(self.filepath)}
-
-    def preview(self) -> TablePreview:
-        with ZipFile(BytesIO(self.load().payload)) as archive:
-            members = sorted(archive.infolist(), key=lambda entry: entry.filename)
-            return TablePreview({"index": list(range(len(members))), "columns": ["ZIP member", "Bytes"],
-                                 "data": [[entry.filename, entry.file_size] for entry in members]})
-
-
 @dataclass
 class PublishedFit(ModelFit):
     """A monthly fit reloaded from an immutable catalog version."""
@@ -178,13 +159,25 @@ class PublishedFit(ModelFit):
 class StandaloneFitSelection:
     """Resolve the selected immutable bundle for this delivery date and forecast configuration."""
 
-    def __init__(self, filepath: str, delivery_date: str, config_path: str, fit_version: str | None) -> None:
+    def __init__(self, filepath: str, delivery_date: str, config_path: str, snapshot_path: str, fit_version: str | None) -> None:
         self.store = Path(filepath)
+        self.snapshot = Path(snapshot_path)
         if fit_version is not None and (not fit_version or fit_version in {".", ".."} or Path(fit_version).name != fit_version):
             raise ValueError("A published fit version must be one catalog version name")
         self.day = date.fromisoformat(delivery_date)
         self.config = RunConfigDataset(config_path)
         self.version = fit_version
+
+    def verify_prices(self, manifest: Report, config: RunConfig, snapshot: Report) -> None:
+        if snapshot["snapshot_id"] != config.snapshot_id:
+            raise DatasetError("Published fit requires its configured input snapshot")
+        expected = manifest.get("training_prices_sha256")
+        if expected is None:
+            # Legacy standalone fits always decoded the original registered archive.
+            audit = Path(__file__).resolve().parents[2] / "source_audit/verified-snapshot.json"
+            expected = json.loads(audit.read_bytes())["snapshot"]["tables"]["prices"]["sha256"]
+        if snapshot["files"]["prices"]["sha256"] != expected:
+            raise DatasetError("Published fit training prices differ from the verified snapshot")
 
     def bundle(self) -> Path:
         config = self.config.load()
@@ -201,6 +194,12 @@ class StandaloneFitSelection:
             if _fit_window(manifest, saved) == window and replace(
                 saved, evaluation_start=config.evaluation_start, end_exclusive=config.end_exclusive
             ) == config:
+                try:
+                    self.verify_prices(manifest, saved, read_manifest(self.snapshot))
+                except DatasetError:
+                    if self.version is not None:
+                        raise
+                    continue
                 return path
         raise FileNotFoundError(f"No matching published fit {self.version or '(latest)'} for {self.day}")
 
@@ -211,12 +210,57 @@ def _fit_window(manifest: dict, config: RunConfig) -> TrainingWindow:
     return TrainingWindow(start=config.train_start, end_exclusive=date.fromisoformat(manifest["fit_day"]))
 
 
-class StandaloneTrainingTable(PriceTable):
+class SnapshotBoundTable(PriceTable):
+    """Keep the producing snapshot in the Parquet footer so selective reruns verify retained inputs."""
+
+    def __init__(self, filepath: str, file_format: str, config_path: str, metadata: dict,
+                 version: Version | None = None) -> None:
+        super().__init__(filepath=filepath, file_format=file_format, version=version, metadata=metadata)
+        self.run_config = RunConfigDataset(config_path)
+
+    def _provenance(self) -> dict[str, str]:
+        return {"forecast.snapshot_id": self.run_config.load().snapshot_id}
+
+    def save(self, data: pl.DataFrame) -> None:
+        path = Path(self._get_save_path())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as tmp:
+            staged = Path(tmp) / path.name
+            data.write_parquet(staged, metadata=self._provenance())
+            staged.replace(path)
+
+    def _check_footer(self, metadata: pq.FileMetaData, path: Path) -> None:
+        fields = metadata.metadata or {}
+        for name, value in self._provenance().items():
+            if fields.get(name.encode()) != value.encode():
+                raise DatasetError(f"Retained {path.name} does not match {name}={value}; regenerate its producer")
+
+    def load(self) -> pl.DataFrame:
+        path = Path(self._get_load_path())
+        with path.open("rb") as source:
+            self._check_footer(pq.read_metadata(source), path)
+            source.seek(0)
+            return pl.read_parquet(source)
+
+    def parquet_stats(self) -> dict[str, int]:
+        path = Path(self._get_load_path())
+        self._check_footer(pq.read_metadata(path), path)
+        return super().parquet_stats()
+
+
+class StandaloneTrainingTable(SnapshotBoundTable):
     """Preview the Parquet partition saved under the selected training session's native Kedro version."""
 
     def __init__(self, filepath: str, file_format: str, version: Version, selection: dict, metadata: dict) -> None:
-        super().__init__(filepath=filepath, file_format=file_format, version=version, metadata=metadata)
+        super().__init__(filepath=filepath, file_format=file_format, version=version, metadata=metadata,
+                         config_path=selection["config_path"])
         self.selection = StandaloneFitSelection(**selection)
+
+    def _provenance(self) -> dict[str, str]:
+        config = self.run_config.load()
+        window = required_training_window(self.selection.day, config.train_start)
+        return {"forecast.snapshot_id": config.snapshot_id, "training.start": window.start.isoformat(),
+                "training.end_exclusive": window.end_exclusive.isoformat()}
 
     def resolve_load_version(self) -> str | None:
         # A concurrent trainer may already have saved a newer table.
@@ -302,12 +346,15 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
             raise DatasetError("Select the trained fit with --load-versions published_fit:<fit_id>")
         manifest = json.loads((path / "manifest.json").read_bytes())
         config = RunConfig.from_dict(manifest["config"])
+        snapshot, _ = _verified_snapshot(self.selection.snapshot, config)
+        self.selection.verify_prices(manifest, config, snapshot)
         window = _fit_window(manifest, config)
         models = read_model_files(path, config.features.keys())
         reference = TypeAdapter(Reference).validate_json((path / "reference.json").read_bytes())
         return PublishedFit(models, reference, window, config, path.parent.name)
 
     def save(self, data: ModelFit) -> None:
+        snapshot, _ = _verified_snapshot(self.selection.snapshot, data.config)
         path = Path(self._get_save_path())
         path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=path.parent) as tmp:
@@ -315,7 +362,8 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
             save_models(staging, data.models)
             (staging / "reference.json").write_text(json.dumps(data.reference))
             (staging / "manifest.json").write_text(json.dumps(
-                {"training_window": data.window.model_dump(mode="json"), "config": data.config.to_dict()}))
+                {"training_window": data.window.model_dump(mode="json"), "config": data.config.to_dict(),
+                 "training_prices_sha256": snapshot["files"]["prices"]["sha256"]}))
             staging.rename(path)
         self.published_path = path
         logging.getLogger(__name__).info("Published fit %s", path.parent.name)
@@ -338,6 +386,7 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
                 "start": manifest["config"]["train_start"], "end_exclusive": manifest["fit_day"]},
             "files_bytes": files,
             "config": manifest["config"],
+            **({"training_prices_sha256": manifest["training_prices_sha256"]} if "training_prices_sha256" in manifest else {}),
             "reference": json.loads((path / "reference.json").read_bytes()),
             "failures": json.loads((path / "failures.json").read_bytes()),
         }))

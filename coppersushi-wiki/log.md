@@ -810,3 +810,7 @@ The [forecast graph](price-forecasting.md#inspecting-price-features) now describ
 ## [2026-12-01] decision | Forecast attribution
 
 [Backtest quarters](price-forecasting.md#inspecting-price-features) retain the issuing fit identity across scoring and later inspection.
+
+## [2026-12-02] review | Standalone forecast input provenance
+
+Standalone training accepted a snapshot ID unrelated to its registered archive. The named jobs now read the backtest’s verified price snapshot. [Forecast infrastructure](price-forecasting/forecast-infrastructure.md)
