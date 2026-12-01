@@ -22,6 +22,8 @@ from pathlib import Path
 import sys
 from typing import TypedDict
 
+from reset_projection import ResetPlan, plan_weekly_resets
+
 
 class UsageWindow(TypedDict):
     """Usage and reset time for one available quota window."""
@@ -45,7 +47,16 @@ class BurnShape(TypedDict):
     laterRatePercentagePointsPerHour: float
 
 
-class WindowSummary(TypedDict):
+class WeeklyProjection(ResetPlan):
+    paceSince: str | None
+    pointsPerHour: float | None
+
+
+class ProjectionFields(TypedDict, total=False):
+    weeklyProjection: WeeklyProjection
+
+
+class WindowSummary(ProjectionFields):
     """Quota headroom and observed rates for an agent to judge model affordability."""
 
     remainingPercent: int | float
@@ -200,9 +211,41 @@ def collect_observation(
         observations.append(TimedUsage(at, reading["usedPercent"]))
 
 
+def credit_expiries(value: object) -> list[int]:
+    """Read available Codex reset deadlines without retaining credit identifiers."""
+    if not isinstance(value, dict) or value.get("rateLimitResetCredits") is None:
+        return []
+    inventory = value["rateLimitResetCredits"]
+    if not isinstance(inventory, dict) or not isinstance(inventory.get("credits"), list):
+        raise ValueError("rateLimitResetCredits.credits must be a list")
+    expiries = []
+    for credit in inventory["credits"]:
+        if not isinstance(credit, dict):
+            raise ValueError("Reset credit must be an object")
+        if credit.get("status") != "available" or credit.get("resetType") != "codexRateLimits":
+            continue
+        expiry = credit.get("expiresAt")
+        if type(expiry) is not int or not 0 < expiry <= 253402300799:
+            raise ValueError("Reset credit expiresAt must be a Unix timestamp in seconds")
+        expiries.append(expiry)
+    return expiries
+
+
+def recent_pace(run: list[TimedUsage]) -> tuple[datetime | None, float | None]:
+    """Estimate pace from the interval closest to one hour in a chronological usage run."""
+    if len(run) < 2:
+        return None, None
+    last = run[-1]
+    target = last.at - timedelta(hours=1)
+    start = min(run[:-1], key=lambda sample: abs(sample.at - target))
+    return start.at, start.rate_to(last)
+
+
 def summarize_window(
-    current: UsageWindow, observed_at: datetime, observations: list[TimedUsage],
+    current: UsageWindow, observed_at: datetime, observations: list[TimedUsage], expiries: list[int] | None = None,
+    sibling: UsageWindow | None = None,
 ) -> WindowSummary:
+    observations = observations.copy()
     collect_observation(observations, observed_at, current, current)
     run: list[TimedUsage] = []
     for observation in sorted(observations, key=lambda sample: sample.at):
@@ -238,7 +281,7 @@ def summarize_window(
     elapsed_seconds = min(duration_seconds, max(0, observed_epoch - starts_at))
     seconds_until_reset = max(0.0, round(current["resetsAt"] - observed_epoch, 6))
     sustainable_rate = remaining * 3600 / seconds_until_reset if seconds_until_reset else None
-    return WindowSummary(
+    summary = WindowSummary(
         remainingPercent=remaining,
         resetsAt=current["resetsAt"],
         windowElapsedPercent=100 * elapsed_seconds / duration_seconds,
@@ -251,10 +294,25 @@ def summarize_window(
         sustainableRatePercentagePointsPerHour=sustainable_rate,
         shape=shape,
     )
+    if expiries is not None and seconds_until_reset:
+        since, pace = recent_pace(run)
+        plan = plan_weekly_resets(
+            now=observed_epoch, remaining=remaining, refresh_at=current["resetsAt"],
+            points_per_hour=pace, expiries=expiries,
+            short_window_eligible_until=(
+                sibling["resetsAt"] if sibling and sibling["windowDurationMins"] == 300
+                and sibling["usedPercent"] > 20 else None
+            ),
+        )
+        summary["weeklyProjection"] = WeeklyProjection(
+            **plan, paceSince=since.isoformat() if since else None, pointsPerHour=pace,
+        )
+    return summary
 
 
 def record(value: object, log_path: Path) -> dict[str, dict[str, WindowSummary | None]]:
     account, windows = parse_reading(value)
+    expiries = credit_expiries(value)
     if not windows:
         return {}
 
@@ -307,8 +365,12 @@ def record(value: object, log_path: Path) -> dict[str, dict[str, WindowSummary |
             writer.writerows(new_rows)
     return {
         bucket: {
-            name: summarize_window(current, observed_at, samples) if current is not None else None
-            for name, current, samples in zip(("primary", "secondary"), pair, observations[bucket])
+            name: summarize_window(
+                current, observed_at, samples,
+                expiries if bucket == "codex" and current["windowDurationMins"] == 7 * 24 * 60 else None,
+                sibling,
+            ) if current is not None else None
+            for name, current, sibling, samples in zip(("primary", "secondary"), pair, reversed(pair), observations[bucket])
         }
         for bucket, pair in windows.items()
     }

@@ -37,23 +37,28 @@ For follow-up reviews of specific fixes, default to the lightest suitable model.
 Match reasoning effort to difficulty. Do not launch duplicate attempts by default.
 
 Use all applicable quota windows: remaining capacity, time until reset and task scope.
-Use the recorder's sustainable rate as the weekly baseline. For the main Codex
-weekly allowance, plan to use available, unexpired `codexRateLimits` full resets
-from `rateLimitResetCredits.credits` earliest first. For each expiry before the
-live scheduled refresh, calculate (remaining weekly points + 100 per earlier
-credit) / hours to expiry. Use the highest of these rates until the next redemption.
-This lets nearby expiries share a pace while giving an urgent first expiry its
-own faster interval. With no qualifying expiry, use the baseline.
+For the main Codex weekly allowance, read `weeklyProjection`. It extrapolates
+the observed rate nearest a one-hour interval and shows its start. Suggest the
+first credit at estimated depletion, or before the listed expiry if that comes
+first and the user is eligible. Expiry is an exclusive deadline. Give times in the user's timezone. Later entries
+assume eligible manual redemptions and continued usage at that pace. With no
+measured rate, report the expiry and leave the depletion time unknown.
 
-Plan for the user to redeem on depletion or just before expiry if eligible.
-If work could outlast the live balance, give the estimated redemption time.
-Size uninterrupted work to the live balance unless the user can redeem in time.
-For work that can pause, resume once the refill appears. After each redemption, check the restored balance, credits and
-new refresh time, then recalculate. See [Codex reset eligibility and timing](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex).
+Use the scheduled-refresh rate as a baseline. To estimate a steady pace through
+nearby expiries, divide remaining points plus 100 per earlier credit by hours
+to each expiry before the scheduled refresh and take the highest rate. Faster usage can simply bring
+redemption forward. Suggest slowing down when the projected timing conflicts
+with the user's availability or work that must continue uninterrupted. Recheck
+the live balance, credits and refresh time after redemption or a change in pace.
+The planner uses known 5-hour eligibility until that window refreshes.
+For `checkEligibility`, recheck the covered allowances: any one below
+80% remaining can qualify for manual redemption. The projection skips that
+uncertain refill. Treat `depletionWithoutFurtherResetAt` as conditional on
+those skips. At that time, a credit listed in `reserveCreditExpiresAt` could
+bridge the gap; tell the user before suggesting a slowdown.
+Check short observation spans and other applicable windows before relying on it.
+See [Codex reset eligibility and timing](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex).
 
-Compare the planned pace with observed consumption. The recorder's early/late rates describe
-observations, not a forecast or per-model cost. Sparse or brief coverage does not
-establish a full-window trend. Do not infer spare capacity in one bucket from another.
 Respect live availability flags and retry delays even if a percentage suggests room.
 
 If quota data is unavailable, keep concurrency modest and use task difficulty to
@@ -65,9 +70,8 @@ observation when checked, while each summary includes the live reading.
 ## Apply the choice at launch
 
 Before each launch, choose the effective model and concurrency from the task and the
-latest quota evidence. When remaining capacity is tight and recent consumption is
-materially above the planned pace, default to one delegated agent at a time.
-Treat a brief spike as a reason for caution.
+latest quota evidence. If uninterrupted work could exhaust an allowance before the
+user can redeem or the allowance refreshes, default to one agent at a time.
 
 If continuing at the current pace is likely to exhaust a live allowance before its next planned refill, tell
 the user before launching. Give the remaining quota, reset time, the lighter
