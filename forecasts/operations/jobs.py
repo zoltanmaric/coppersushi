@@ -216,7 +216,9 @@ def _store(settings: Settings) -> Artifacts:
 
 def fit_record_path(fit_day: date) -> str:
     """Relative authority key for the scheduled fit date, in live or replay storage."""
-    return f"fits/{fit_day.isoformat()}.json"
+    # First-day publishers and rollback readers must contend on the existing monthly key.
+    key = fit_day.strftime("%Y-%m") if fit_day.day == 1 else fit_day.isoformat()
+    return f"fits/{key}.json"
 
 
 def _issue_path(day: date) -> str:
@@ -242,16 +244,7 @@ def _snapshot(store: Artifacts, settings: Settings, directory: Path) -> Path:
 
 
 def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[StoredObject, FitAuthority, StoredObject]:
-    try:
-        pointer = store.get(fit_record_path(fit_day))
-    except MissingArtifact as missing_dated_record:
-        if fit_day.day != 1:
-            raise
-        # Older publishers used a month key only for fits dated the first.
-        try:
-            pointer = store.get(f"fits/{fit_day:%Y-%m}.json")
-        except MissingArtifact:
-            raise missing_dated_record from None
+    pointer = store.get(fit_record_path(fit_day))
     authority = FitAuthority.model_validate_json(pointer.data)
     if (authority.fit_day != fit_day or authority.fit_cutoff != cutoff(fit_day)
             or authority.snapshot_id != settings.snapshot_id or authority.snapshot_files != settings.snapshot_files

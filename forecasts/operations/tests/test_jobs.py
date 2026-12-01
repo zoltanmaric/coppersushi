@@ -166,27 +166,27 @@ class TestOperations(TestCase):
         scientific_fit.assert_called_once()
         self.assertEqual(first["fit"], second["fit"])
         self.assertEqual(first["model_hashes"], second["model_hashes"])
-        key = self.bucket, f"fits/{day.isoformat()}.json"
+        key = self.bucket, f"fits/{day:%Y-%m}.json"
         authority = jobs.FitAuthority.model_validate_json(self.s3.objects[key][0][1])
         self.assertEqual(authority.snapshot_files["prices.parquet"].version_id, prices.version_id)
         self.assertEqual(authority.run_id, first["run_id"])
         self.assertTrue(all(self.store.pinned(pin).pin == pin for pin in authority.files.values()))
 
-    def test_legacy_record_only_serves_the_first_and_dated_record_takes_precedence(self) -> None:
+    def test_first_day_writers_contend_on_one_key_and_later_fits_are_distinct(self) -> None:
         first = self.day
         second = first + timedelta(days=1)
         legacy = jobs.fit(self.settings, first, self.trace)
         self.assertEqual(legacy["fit"]["key"], f"fits/{first:%Y-%m}.json")
-        self.assertNotIn((self.bucket, jobs.fit_record_path(first)), self.s3.objects)
+        self.assertEqual(jobs.fit_record_path(first), legacy["fit"]["key"])
         with self.assertRaises(MissingArtifact) as absent:
             jobs._resolve_fit(self.store, self.settings, second)
         self.assertEqual(absent.exception.key, f"fits/{second.isoformat()}.json")
 
-        self.store.create(jobs.fit_record_path(first), canonical(self.authority.model_dump(mode="json")))
+        self.assertIsNone(self.store.create(jobs.fit_record_path(first), b"competing first-day fit"))
         second_fit = self._publish_fit_pointer(self.settings, fit_day=second)
         for day, expected in [(first, self.authority), (second, second_fit)]:
             pointer, authority, _ = jobs._resolve_fit(self.store, self.settings, day)
-            self.assertEqual(pointer.pin.key, f"fits/{day.isoformat()}.json")
+            self.assertEqual(pointer.pin.key, jobs.fit_record_path(day))
             self.assertEqual(authority, expected)
 
     def test_fit_artifacts_resolve_pinned_versions_during_issue(self) -> None:
