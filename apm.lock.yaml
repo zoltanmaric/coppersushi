@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 03ebeda798f899e4ed1c8817ac777b7bb111838a
+  resolved_commit: a140384f0543ad70e10b31673e6d83369a6e14a7
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -20,6 +20,9 @@ dependencies:
   - .agents/skills/html-explainer
   - .agents/skills/html-explainer/LICENSE
   - .agents/skills/html-explainer/SKILL.md
+  - .agents/skills/kedro
+  - .agents/skills/kedro/LICENSE
+  - .agents/skills/kedro/SKILL.md
   - .agents/skills/llm-wiki
   - .agents/skills/llm-wiki/LICENSE
   - .agents/skills/llm-wiki/SKILL.md
@@ -53,12 +56,14 @@ dependencies:
     .agents/skills/goldfish/SKILL.md: sha256:fa289af21b64fc97c5031e0f326fb8a584f3eb07deaac8702e94b0b5aab5cbf8
     .agents/skills/html-explainer/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/html-explainer/SKILL.md: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
+    .agents/skills/kedro/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+    .agents/skills/kedro/SKILL.md: sha256:390f08202b147482a8c45bc3bd717956bcc0f23af4166b2276392667c90637b5
     .agents/skills/llm-wiki/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/llm-wiki/SKILL.md: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
     .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/mermaid/SKILL.md: sha256:ea2cd15671405c0b0acf13fd8d16a16db774a40d41bd4a9280dbb9f49f208080
     .agents/skills/model-selection/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/model-selection/SKILL.md: sha256:12e35432bcd46d9b2af0f9393b2b79d076e2eafd506c1c2e725100312c56adbe
+    .agents/skills/model-selection/SKILL.md: sha256:0351cdbcb4c1170707d7830ec7d53cde98a720d3962b0688d0c5f9db98d31544
     .agents/skills/model-selection/scripts/quota.py: sha256:b90d029136c6c1812ff40544ab82e43c5d453e928b451113cdf3092e471b6573
     .agents/skills/model-selection/tests/test_quota.py: sha256:6210d08c23dbc2cba3d9ad46b63f899ede626ca5d513a27d5fab7d314f7d0385
     .agents/skills/pull-request/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -72,7 +77,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:aa4b0bdaf91179bf35ecbb11acb09c75a00b15bae16b94691b4e809d2e3e235b
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:6a44e290d7be83a2302a18e0d31fa63f0c93d8b2ee8e5c2c1b9da2ebe831d075
+  content_hash: sha256:bf576463a915759b0cc095ae05a6adcd873b58d3759a3d8966d7a53503bfd731
   package_targets:
   - claude
   - codex
@@ -84,6 +89,9 @@ dependencies:
     source: LICENSE
     hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
   - path: .apm/skills/html-explainer/LICENSE
+    source: LICENSE
+    hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+  - path: .apm/skills/kedro/LICENSE
     source: LICENSE
     hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
   - path: .apm/skills/llm-wiki/LICENSE
@@ -191,6 +199,33 @@ deployments:
   content_hash: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
 - kind: project-relative
   target: codex
+  value: .agents/skills/kedro
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/kedro/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
+- kind: project-relative
+  target: codex
+  value: .agents/skills/kedro/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:390f08202b147482a8c45bc3bd717956bcc0f23af4166b2276392667c90637b5
+- kind: project-relative
+  target: codex
   value: .agents/skills/llm-wiki
   runtime: null
   scope: project
@@ -269,7 +304,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:12e35432bcd46d9b2af0f9393b2b79d076e2eafd506c1c2e725100312c56adbe
+  content_hash: sha256:0351cdbcb4c1170707d7830ec7d53cde98a720d3962b0688d0c5f9db98d31544
 - kind: project-relative
   target: codex
   value: .agents/skills/model-selection/scripts/quota.py
