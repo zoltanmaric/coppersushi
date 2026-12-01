@@ -18,7 +18,9 @@ from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import require_static_features
 from forecasts.config import LAGS
 from forecasts.model.operations import execute, table_node
-from forecasts.model.price_features import DeliveryQuarters, PriceFeatures, assemble_lag_features, match_lags
+from forecasts.model.price_features import (CutoffPriceRevisions, CutoffPriceValues, DeliveryQuarters, PriceFeatures,
+                                           RequestedQuarters, assemble_lag_features, match_cutoff_lags, match_lags,
+                                           summarize_cutoff_prices)
 from forecasts.model.tables import CalendarFeatures, Features, TrainingRows
 
 
@@ -51,13 +53,6 @@ def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[Featu
     return cast(DataFrame[Features], execute(period_feature_operation(), delivery_quarters=grid, prices=prices))
 
 
-class RequestedQuarters(DeliveryQuarters):
-    """Physical quarters with the cutoff and coverage policy for their delivery day."""
-    delivery_date: pl.Date
-    live: bool
-    require_complete: bool
-
-
 def requested_quarters(requests: Sequence[FeatureRequest]) -> DataFrame[RequestedQuarters]:
     if not requests:
         raise ValueError("At least one feature request is required")
@@ -68,16 +63,21 @@ def requested_quarters(requests: Sequence[FeatureRequest]) -> DataFrame[Requeste
     return RequestedQuarters.validate(pl.concat(grids))
 
 
-def build_as_of_price_features(prices: PriceSource, quarters: DataFrame[RequestedQuarters]) -> DataFrame[PriceFeatures]:
-    """Select eligible revisions separately at each cutoff before computing local-clock lags."""
+def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedQuarters]
+                             ) -> DataFrame[CutoffPriceRevisions] | DataFrame[CutoffPriceValues]:
+    """Select prices separately for each delivery day and keep the cutoff that admitted them."""
     frames = []
     for day in quarters.partition_by("delivery_date", maintain_order=True):
         grid = cast(DataFrame[DeliveryQuarters], day.select("delivery_utc", "information_cutoff_utc"))
         selected = select_observations(prices, grid, day["require_complete"].unique().item(),
                                        live=day["live"].unique().item())
-        frames.append(cast(DataFrame[PriceFeatures], execute(price_lag_operation(),
-                           delivery_quarters=grid, selected_price_revisions=selected)))
-    return PriceFeatures.validate(pl.concat(frames))
+        frames.append(selected.with_columns(
+            pl.lit(day["delivery_date"].item(0)).alias("delivery_date"),
+            pl.lit(day["information_cutoff_utc"].item(0)).alias("information_cutoff_utc")))
+    selected_prices = pl.concat(frames)
+    if "version_id" in selected_prices.columns:
+        return CutoffPriceRevisions.validate(selected_prices)
+    return CutoffPriceValues.validate(selected_prices)
 
 
 def assemble_period_features(prices: DataFrame[PriceFeatures], calendar: DataFrame[CalendarFeatures],
@@ -94,7 +94,10 @@ def assemble_period_features(prices: DataFrame[PriceFeatures], calendar: DataFra
 @cache
 def period_feature_operation() -> Pipeline:
     return Pipeline([
-        table_node(build_as_of_price_features, ["prices", "delivery_quarters"], "as_of_price_features"),
+        table_node(select_prices_at_cutoffs, ["prices", "delivery_quarters"], "selected_price_revisions"),
+        table_node(match_cutoff_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
+        table_node(summarize_cutoff_prices, ["selected_price_revisions", "delivery_quarters", "lag_revisions"],
+                   "as_of_price_features"),
         table_node(build_calendar_features, "delivery_quarters", "calendar_features"),
         table_node(assemble_period_features, ["as_of_price_features", "calendar_features", "delivery_quarters"],
                    "day_ahead_price_features"),

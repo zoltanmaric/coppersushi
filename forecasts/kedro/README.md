@@ -21,7 +21,30 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 | **forecast_delivery_days** | See which quarters were selected for prediction and which verified fit served them. **day_ahead_forecasts** contains the fixed quantiles before scoring. |
 | **evaluate_forecasts** | Open **scored_predictions** to see those quantiles alongside the realised price. **evaluation_report** compares the model and reference on the same quarters. |
 
-**published_fit_records** lists each fit’s effective dates and file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
+**published_fits** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
+
+## Backtest with a new snapshot
+
+Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
+
+From `forecasts/kedro`, choose fresh snapshot and result directories. The checked-in [declaration](snapshot-declaration.json) uses the three [registered archives](../inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
+
+```sh
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/new-evaluation"
+export FORECAST_SNAPSHOT="$PWD/data/new-snapshot"
+pixi run --manifest-path ../../pyproject.toml kedro run --pipeline backtest_from_sources \
+  --params="snapshot_path=$FORECAST_SNAPSHOT"
+```
+
+For another source, supply a JSON file with `--params="snapshot_path=$FORECAST_SNAPSHOT,snapshot_declaration=/absolute/path/to/source.json"`. Relative archive roots resolve from the declaration file.
+
+| Source | Required declaration fields |
+|---|---|
+| `registered_archives` | `archive_root` containing the three checksum-pinned archives |
+| `receipted_prices` | `archive_root` containing `inputs/prices.zip` with its retrieval receipt, plus `start` and `end_exclusive` |
+| `download_prices` | `start` and `end_exclusive`. Kedro retrieves prices from SMARD and retains the original download under the snapshot’s `raw/` directory. |
+
+Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. For a retry after successful collection, run the default pipeline with the saved snapshot and its bound run config.
 
 ## Follow one quarter
 
@@ -31,7 +54,7 @@ Keep the same snapshot and output directory. Supply the physical start of a quar
 pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inspect_quarter --params delivery_utc=2026-09-29T22:00:00Z
 ```
 
-In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads the saved feature row, forecast, score and fit evidence for that quarter. Its lag revisions are recovered from the verified snapshot using the feature cutoff. Historical SMARD publication times can be assumed. The trace reports the available evidence.
+In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads the saved feature row, forecast, score and fit evidence for that quarter. It reads the retained lag matches and eligible revisions, verifies them against the snapshot, and follows a later training label to its saved training example when one exists. Historical SMARD publication times can be assumed. The trace reports the available evidence.
 
 ## Standalone training and inference
 

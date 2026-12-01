@@ -29,7 +29,7 @@
       }
     }
   },
-  "published_fit_records": {
+  "published_fits": {
     "themes": {
       "light": {
         "stroke": "#2167A8"

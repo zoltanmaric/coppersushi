@@ -1,33 +1,18 @@
 """Issue fixed, unscored predictions with the fits published by this backtest."""
-from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import cast
 
 from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 import polars as pl
-from pydantic import TypeAdapter
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import BacktestArtifacts, FitRecord, prediction_table
+from forecasts.evaluation.backtest import forecast_day_ahead_prices
+from forecasts.evaluation.fit_dataset import FitBundle, LoadedFit
 from forecasts.evaluation.contracts import Predictions
-from forecasts.model.contracts import Predictor, Reference
 from forecasts.model.coverage import require_static_features
 from forecasts.model.operations import table_node
-from forecasts.model.prediction import predict_day
 from forecasts.model.tables import Features
-from forecasts.model.training import load_models
-from forecasts.provenance import digest
-
-
-@dataclass(frozen=True)
-class ScheduledFit:
-    """The verified models and reference serving a recorded range of delivery dates."""
-
-    first_delivery_day: date
-    end_exclusive: date
-    models: dict[str, Predictor]
-    reference: Reference
 
 
 def select_forecast_quarters(features: DataFrame[Features], config: RunConfig) -> DataFrame[Features]:
@@ -38,31 +23,21 @@ def select_forecast_quarters(features: DataFrame[Features], config: RunConfig) -
     return rows
 
 
-def load_scheduled_fits(records: list[FitRecord], config: RunConfig, artifacts: BacktestArtifacts) -> list[ScheduledFit]:
-    """Reload each native fit and its calibrated reference after verifying their fingerprints."""
-    fits = []
-    for record in records:
-        fold = date.fromisoformat(record["first_delivery_day"])
-        directory = artifacts.output / "models" / fold.isoformat()
-        for filename, expected in record["files_sha256"].items():
-            if digest(directory / filename) != expected:
-                raise ValueError(f"Fit {fold} artifact checksum mismatch: {filename}")
-        models = load_models(directory, config)
-        reference = TypeAdapter(Reference).validate_json((directory / "reference.json").read_bytes())
-        fits.append(ScheduledFit(fold, date.fromisoformat(record["end_exclusive"]), models, reference))
-    return fits
+def select_scheduled_fits(bundle: FitBundle, config: RunConfig) -> list[LoadedFit]:
+    """Require the fitted configuration and all scheduled cutoffs before issuing forecasts."""
+    bundle.require_config(config)
+    return list(bundle.fits.values())
 
 
-def predict_delivery_days(quarters: DataFrame[Features], fits: list[ScheduledFit], config: RunConfig) -> DataFrame[Predictions]:
+def predict_delivery_days(quarters: DataFrame[Features], fits: list[LoadedFit], config: RunConfig) -> DataFrame[Predictions]:
     """Apply the serving fit to each complete day and retain its date on every forecast."""
     by_day = quarters.partition_by("delivery_date", as_dict=True, maintain_order=True)
     predictions: list[pl.DataFrame] = []
     for fit in fits:
-        day = max(config.evaluation_start, fit.first_delivery_day)
-        while day < fit.end_exclusive:
+        day = max(config.evaluation_start, fit.record.first_delivery_day)
+        while day < fit.record.end_exclusive:
             rows = cast(DataFrame[Features], by_day[(day,)])
-            forecast = predict_day(rows, fit.models, fit.reference, config)
-            predictions.append(prediction_table(rows, forecast, fit.first_delivery_day, config))
+            predictions.append(forecast_day_ahead_prices(rows, fit.models, fit.reference, fit.record.first_delivery_day, config))
             day += timedelta(days=1)
     return Predictions.validate(pl.concat(predictions))
 
@@ -70,9 +45,9 @@ def predict_delivery_days(quarters: DataFrame[Features], fits: list[ScheduledFit
 def forecast_pipeline() -> Pipeline:
     return Pipeline([
         table_node(select_forecast_quarters, ["day_ahead_price_features", "forecast_run_config"], "forecast_quarters"),
-        Node(load_scheduled_fits, ["published_fit_records", "forecast_run_config", "params:fit_storage"], "scheduled_fits"),
+        Node(select_scheduled_fits, ["published_fits", "forecast_run_config"], "scheduled_fits"),
         table_node(predict_delivery_days, ["forecast_quarters", "scheduled_fits", "forecast_run_config"],
              "day_ahead_forecasts"),
     ], namespace="forecast_delivery_days",
-       inputs={"day_ahead_price_features", "published_fit_records", "forecast_run_config"}, parameters="fit_storage",
+       inputs={"day_ahead_price_features", "published_fits", "forecast_run_config"},
        outputs="day_ahead_forecasts")

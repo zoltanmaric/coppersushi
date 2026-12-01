@@ -1,5 +1,5 @@
 """Scores and the complete selection, fit and prediction boundaries."""
-from forecasts.evaluation.contracts import BacktestPredictions, Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import Predictions, ScoredPredictions
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
@@ -32,7 +32,8 @@ from forecasts.model.features import build_day_ahead_price_features, historical_
 from forecasts.model.prediction import predict_day
 from forecasts.model.training import train_model, select_training_data
 from forecasts.inputs.schemas import SCHEMAS, validate
-from forecasts.evaluation.scoring import metrics, paired_blocks, score_forecasts, wis
+from forecasts.evaluation.score_pipeline import join_realised_prices
+from forecasts.evaluation.scoring import metrics, paired_blocks, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -259,20 +260,18 @@ class EvaluationTests(unittest.TestCase):
             assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
             ScoredPredictions.validate(scored)
             rows = Predictions.validate(scored.drop("target", "target_missing"))
-            backtest = BacktestPredictions(rows, [], [], {})
-            incomplete_truth = dict(r.realized_prices())
-            incomplete_truth.pop(rows["delivery_utc"][-1])
+            incomplete_truth = r.price_snapshot.filter(pl.col("valid_utc") != rows["delivery_utc"][-1])
             with self.assertRaisesRegex(ValueError, "Realised SMARD prices.*1 missing quarter"):
-                score_forecasts(backtest, incomplete_truth, c)
+                join_realised_prices(rows, incomplete_truth, c)
             fallback = Predictions.validate(rows.with_columns(pl.lit("reference").alias("selected_model")))
             with self.assertRaisesRegex(ValueError, "rejects a fallback on 2026-03-01"):
-                score_forecasts(replace(backtest, rows=fallback), r.realized_prices(), c)
+                join_realised_prices(fallback, r.price_snapshot, c)
             missing_input = Predictions.validate(rows.with_columns(
                 pl.when(pl.int_range(0, pl.len()) == 0).then(1).otherwise(pl.col("price_lag_1_missing"))
                 .alias("price_lag_1_missing")
             ))
             with self.assertRaisesRegex(ValueError, "missing input price_lag_1 on 2026-03-01"):
-                score_forecasts(replace(backtest, rows=missing_input), r.realized_prices(), c)
+                join_realised_prices(missing_input, r.price_snapshot, c)
             with self.assertRaises(SchemaError):
                 ScoredPredictions.validate(scored.with_columns(pl.lit(1).cast(pl.Int64).alias('target_missing')))
             with self.assertRaises(SchemaError):

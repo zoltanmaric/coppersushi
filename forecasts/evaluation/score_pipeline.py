@@ -3,7 +3,7 @@ from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import FitRecord
+from forecasts.evaluation.fit_dataset import FitBundle
 from forecasts.evaluation.contracts import Predictions, ScoredPredictions
 from forecasts.evaluation.scoring import evaluation_summary, match_realised_prices
 from forecasts.inputs.input_types import Report
@@ -26,17 +26,18 @@ def count_raw_crossings(forecasts: DataFrame[Predictions], config: RunConfig) ->
         for name in config.features}
 
 
-def compare_forecasts(scored: DataFrame[ScoredPredictions], fits: list[FitRecord],
+def compare_forecasts(scored: DataFrame[ScoredPredictions], fits: FitBundle,
                       crossings: dict[str, int], config: RunConfig) -> Report:
     """Report skill against the seasonal reference for the same scored quarters."""
-    folds = [{k: v for k, v in fit.items() if k != "files_sha256"} for fit in fits]
+    fits.require_config(config)
+    folds = [fit.record.scoring_record() for fit in fits.fits.values()]
     return evaluation_summary(scored, folds, crossings, config)
 
 
 def scoring_pipeline() -> Pipeline:
     """Score only after forecasts and their fit records have been published."""
     forecasts, prices = "day_ahead_forecasts", "verified_price_snapshot"
-    config, fits = "forecast_run_config", "published_fit_records"
+    config, fits = "forecast_run_config", "published_fits"
     return Pipeline([
         table_node(join_realised_prices, [forecasts, prices, config], "scored_predictions"),
         Node(count_raw_crossings, [forecasts, config], "raw_crossings"),

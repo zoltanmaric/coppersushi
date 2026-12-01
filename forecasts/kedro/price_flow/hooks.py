@@ -8,7 +8,7 @@ from kedro.framework.hooks import hook_impl
 from kedro.io import DataCatalog
 from kedro.pipeline import Pipeline
 
-from .datasets import FitPartitionedTable, PriceTable, PublishedFitDataset, VerifiedPriceSnapshot
+from forecasts.kedro.price_flow.datasets import FitPartitionedTable, PriceTable, PublishedFitDataset, VerifiedPriceSnapshot
 
 
 class ReplayStatsHook:

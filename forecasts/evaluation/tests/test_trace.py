@@ -4,6 +4,8 @@ from datetime import date, datetime, timedelta, UTC
 from pathlib import Path
 from unittest.mock import patch
 
+from kedro.io import DatasetError
+import polars as pl
 import pytest
 
 from forecasts.config import SnapshotId
@@ -40,6 +42,25 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
     assert lag.price_eur_mwh == trace.model_inputs["price_lag_1"]
     assert lag.valid_utc == delivery - timedelta(days=1)
 
+    # Keep upstream evidence intact and replace one record at each persisted handoff.
+    changes = [
+        ("forecast_quarters.parquet", "delivery_utc", "price_lag_1", -991., "Inference inputs"),
+        ("selected_price_revisions.parquet", "valid_utc", "version_id", "unseen", "Selected price revisions"),
+        ("lag_revisions.parquet", "delivery_utc", "version_id", "unseen", "Saved lag revisions"),
+        ("fit_labels/2026-05-01.parquet", "valid_utc", "version_id", "unseen", "Saved label"),
+        ("training_rows/2026-05-01.parquet", "delivery_utc", "target", -991., "Training example"),
+    ]
+    for filename, key, column, replacement, reason in changes:
+        path = output / filename
+        saved = path.read_bytes()
+        source_time = lag.valid_utc if filename == "selected_price_revisions.parquet" else delivery
+        changed = pl.read_parquet(path).with_columns(
+            pl.when(pl.col(key) == source_time).then(pl.lit(replacement)).otherwise(pl.col(column)).alias(column))
+        changed.write_parquet(path)
+        with pytest.raises(ValueError, match=reason):
+            inspect_forecast_quarter(output, snapshot, delivery)
+        path.write_bytes(saved)
+
     (output / trace.model_file).write_bytes(b"replaced model")
-    with pytest.raises(ValueError, match="checksum mismatch"):
+    with pytest.raises((DatasetError, ValueError), match="checksum mismatch"):
         inspect_forecast_quarter(output, snapshot, delivery)

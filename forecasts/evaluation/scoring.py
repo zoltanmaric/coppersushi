@@ -10,7 +10,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
-from forecasts.evaluation.contracts import BacktestPredictions, EvaluationResult, Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import Predictions, ScoredPredictions
 from forecasts.inputs.input_types import PriceSeries, Report
 from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters
@@ -19,20 +19,6 @@ from forecasts.model.coverage import structural_lag_gap
 
 
 QUANTILES = np.array(FIXED_QUANTILES)
-
-
-def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
-                    config: RunConfig) -> EvaluationResult:
-    """Join realised prices only after prediction, then score common target rows.
-
-    Require the complete registered grid, baseline and benchmark forecasts and realised
-    prices before calculating any score.
-    """
-    if backtest.failures:
-        raise ValueError(f"Static scoring rejects prediction failures: {backtest.failures[0]}")
-    rows = match_realised_prices(backtest.rows, truth, config)
-    report = evaluation_summary(rows, backtest.folds, backtest.crossing_rows, config)
-    return EvaluationResult(rows, report)
 
 
 def match_realised_prices(rows: DataFrame[Predictions], truth: PriceSeries,

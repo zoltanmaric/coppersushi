@@ -1,5 +1,5 @@
 smard_archive:
-  type: price_flow.datasets.SmardArchiveDataset
+  type: forecasts.kedro.price_flow.datasets.SmardArchiveDataset
   filepath: ${oc.env:FORECAST_SMARD_ZIP,${forecast_path:../data/forecasts/inputs/prices.zip}}
   metadata:
     kedro-viz:
@@ -13,11 +13,11 @@ archive_inventory:
       layer: Source evidence
 
 forecast_run_config:
-  type: price_flow.datasets.RunConfigDataset
-  filepath: ${globals:config_path}
+  type: forecasts.kedro.price_flow.datasets.RunConfigDataset
+  filepath: ${runtime_params:config_path,${globals:config_path}}
 
 published_fit:
-  type: price_flow.datasets.PublishedFitDataset
+  type: forecasts.kedro.price_flow.datasets.PublishedFitDataset
   filepath: data/fits/monthly_fit
   versioned: true
   metadata:
@@ -25,7 +25,7 @@ published_fit:
       layer: Models and forecasts
 
 price_snapshot: &table
-  type: price_flow.datasets.PriceTable
+  type: forecasts.kedro.price_flow.datasets.PriceTable
   file_format: parquet
   filepath: data/price_snapshot.parquet
   metadata:
@@ -117,9 +117,9 @@ final_forecast:
       layer: Models and forecasts
 
 verified_price_snapshot:
-  type: price_flow.datasets.VerifiedPriceSnapshot
-  filepath: ${globals:snapshot_path}
-  config_path: ${globals:config_path}
+  type: forecasts.kedro.price_flow.datasets.VerifiedPriceSnapshot
+  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}
+  config_path: ${runtime_params:config_path,${globals:config_path}}
 
 day_ahead_forecasts:
   <<: *table
@@ -139,9 +139,13 @@ evaluate_forecasts.raw_crossings:
   type: json.JSONDataset
   filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/raw_crossings.json
 
-published_fit_records:
-  type: json.JSONDataset
-  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/fit_diagnostics.json
+restore_fit_source:
+  type: forecasts.evaluation.fit_dataset.RestoreFitDataset
+  filepath: ${runtime_params:restore_models,${globals:restore_models}}
+
+published_fits:
+  type: forecasts.evaluation.fit_dataset.FitBundleDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}
   metadata:
     kedro-viz:
       layer: Models and forecasts
@@ -159,7 +163,7 @@ quarter_trace:
   copy_mode: assign
 
 train_model.fit_labels: &fit_partitions
-  type: price_flow.datasets.FitPartitionedTable
+  type: forecasts.kedro.price_flow.datasets.FitPartitionedTable
   path: ${runtime_params:backtest_output,${globals:backtest_output}}/fit_labels
   dataset:
     type: polars.EagerPolarsDataset
@@ -200,3 +204,25 @@ prepare_day_ahead_features.calendar_features:
   metadata:
     kedro-viz:
       layer: Model inputs
+
+prepare_day_ahead_features.selected_price_revisions:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.lag_revisions:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+snapshot_declaration:
+  type: forecasts.kedro.price_flow.snapshot_pipeline.SnapshotDeclarationDataset
+  filepath: ${runtime_params:snapshot_declaration,${forecast_path:kedro/snapshot-declaration.json}}
+
+backtest_settings:
+  type: json.JSONDataset
+  filepath: ${runtime_params:config_path,${globals:config_path}}

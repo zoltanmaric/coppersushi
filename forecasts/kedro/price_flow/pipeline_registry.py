@@ -8,15 +8,16 @@ from pandera.typing.polars import DataFrame
 import pyarrow as arrow
 import polars as pl
 
+from forecasts.kedro.price_flow.snapshot_pipeline import declared_snapshot_pipeline
 from forecasts.evaluation.trace import trace_as_json
 from forecasts.evaluation.workflow import backtest_pipeline
 from forecasts.evaluation.contracts import Predictions
 from forecasts.model.price_features import DeliveryQuarters
 from forecasts.model.tables import Features
-from .datasets import PublishedFit
+from forecasts.kedro.price_flow.datasets import PublishedFit
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import prediction_table
+from forecasts.evaluation.backtest import forecast_day_ahead_prices
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
@@ -24,7 +25,6 @@ from forecasts.inputs.snapshot import archive_key, archived_revision_evidence, p
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
 from forecasts.model.features import (build_day_ahead_price_features, day_feature_operation, delivery_quarters,
                                       historical_feature_request, select_delivery_features, select_observations)
-from forecasts.model.prediction import predict_day
 from forecasts.model.training import model_training, training_feature_requests
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import table_node
@@ -82,8 +82,7 @@ def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) 
 def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig) -> DataFrame[IssuedPredictions]:
     day = rows["delivery_date"].unique().item()
     _validate_fit(fit, required_training_window(day, config.train_start), config)
-    forecast = predict_day(rows, fit.models, fit.reference, fit.config)
-    result = prediction_table(rows, forecast, fit.window.end_exclusive, fit.config)
+    result = forecast_day_ahead_prices(rows, fit.models, fit.reference, fit.window.end_exclusive, fit.config)
     return IssuedPredictions.validate(result.with_columns(pl.lit(fit.fit_id).alias("fit_id")))
 
 
@@ -121,8 +120,10 @@ def register_pipelines() -> dict[str, Pipeline]:
     delivery_features = Pipeline(delivery, namespace="build_day_ahead_price_features",
                                  inputs={"price_snapshot", config}, parameters={"delivery_date", "require_complete"},
                                  outputs={"delivery_day_features": "requested_price_features"})
+    backtest = backtest_pipeline()
     return {
-        "__default__": backtest_pipeline(),
+        "__default__": backtest,
+        "backtest_from_sources": declared_snapshot_pipeline(backtest),
         "inspect_quarter": Pipeline([
             Node(trace_as_json, ["params:backtest_output", "params:snapshot_path", "params:delivery_utc"],
                  "quarter_trace", name="inspect_forecast_quarter"),

@@ -4,22 +4,21 @@ import json
 from pathlib import Path
 from typing import cast
 
-from kedro.io import AbstractDataset, DataCatalog, MemoryDataset
+from kedro.io import MemoryDataset
 from kedro.pipeline import Pipeline
 from kedro.runner import SequentialRunner
-from kedro_datasets.json import JSONDataset
-from kedro_datasets.polars import EagerPolarsDataset
 from pandera.typing.polars import DataFrame
 
+from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import BacktestArtifacts
-from forecasts.evaluation.fit_pipeline import training_partitions_catalog, training_pipeline
+from forecasts.evaluation.fit_pipeline import training_pipeline
 from forecasts.evaluation.forecast_pipeline import forecast_pipeline
 from forecasts.evaluation.score_pipeline import scoring_pipeline
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import RequestedQuarters, historical_feature_requests, period_feature_operation, requested_quarters
+from forecasts.model.price_features import RequestedQuarters
+from forecasts.model.features import historical_feature_requests, period_feature_operation, requested_quarters
 from forecasts.model.operations import table_node
 
 
@@ -42,43 +41,13 @@ def backtest_pipeline() -> Pipeline:
     ])
 
 
-BACKTEST_RESULT_FILES = {
-    "prepare_day_ahead_features.delivery_quarters": "delivery_quarters.parquet",
-    "prepare_day_ahead_features.as_of_price_features": "as_of_price_features.parquet",
-    "prepare_day_ahead_features.calendar_features": "calendar_features.parquet",
-    "day_ahead_price_features": "features.parquet",
-    "published_fit_records": "fit_diagnostics.json",
-    "forecast_delivery_days.forecast_quarters": "forecast_quarters.parquet",
-    "day_ahead_forecasts": "evaluation_predictions.parquet",
-    "evaluate_forecasts.raw_crossings": "raw_crossings.json",
-    "evaluate_forecasts.scored_predictions": "predictions.parquet",
-    "evaluation_report": "report.json",
-}
-
-
-def backtest_results_catalog(output: Path) -> dict[str, AbstractDataset]:
-    """Bind the conventional saved evaluation outputs to the runner."""
-    datasets: dict[str, AbstractDataset] = {}
-    for name, filename in BACKTEST_RESULT_FILES.items():
-        path = str(output / filename)
-        if filename.endswith(".parquet"):
-            datasets[name] = EagerPolarsDataset(filepath=path, file_format="parquet", save_args={"compression": "zstd"})
-        else:
-            datasets[name] = JSONDataset(filepath=path, save_args={"indent": 2, "allow_nan": False})
-    return {**datasets, **training_partitions_catalog(output)}
-
-
 def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_models: Path | None = None) -> Report:
     """Run the registered evaluation on a verified snapshot and persist its scored outputs."""
-    graph = backtest_pipeline()
-    catalog = DataCatalog({
-        **{name: MemoryDataset(copy_mode="assign") for name in graph.datasets()},
-        **backtest_results_catalog(output),
-        "verified_price_snapshot": MemoryDataset(data=reader.price_snapshot, copy_mode="assign"),
-        "forecast_run_config": MemoryDataset(data=config, copy_mode="assign"),
-        "params:fit_storage": MemoryDataset(data=BacktestArtifacts(output, restore_models), copy_mode="assign"),
-    })
-    SequentialRunner().run(graph, catalog)
+    catalog = forecast_catalog({"backtest_output": str(output.resolve()),
+                                "restore_models": str(restore_models.resolve()) if restore_models else None})
+    catalog["verified_price_snapshot"] = MemoryDataset(data=reader.price_snapshot, copy_mode="assign")
+    catalog["forecast_run_config"] = MemoryDataset(data=config, copy_mode="assign")
+    SequentialRunner().run(backtest_pipeline(), catalog)
     return cast(Report, catalog.load("evaluation_report"))
 
 

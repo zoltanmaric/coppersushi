@@ -2,3 +2,4 @@ delivery_date: '2026-09-30'
 config_path: ${oc.env:FORECAST_RUN_CONFIG,${forecast_path:run-config.json}}
 snapshot_path: ${oc.env:FORECAST_SNAPSHOT,${forecast_path:../data/forecasts/loaded-snapshot}}
 backtest_output: ${oc.env:FORECAST_BACKTEST_OUTPUT,${forecast_path:kedro/data/backtest}}
+restore_models: ${oc.env:FORECAST_RESTORE_MODELS,null}
