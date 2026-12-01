@@ -227,7 +227,11 @@ class SnapshotBoundTable(PriceTable):
         with TemporaryDirectory(dir=path.parent) as tmp:
             staged = Path(tmp) / path.name
             data.write_parquet(staged, metadata=self._provenance())
-            staged.replace(path)
+            if self._version:
+                # A session's published version is immutable, including if two writers race.
+                os.link(staged, path)
+            else:
+                staged.replace(path)
 
     def _check_footer(self, metadata: pq.FileMetaData, path: Path) -> None:
         fields = metadata.metadata or {}
