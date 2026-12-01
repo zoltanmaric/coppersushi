@@ -29,7 +29,8 @@ from forecasts.model.tables import Features
 def register_pipelines() -> dict[str, Pipeline]:
     day = 'params:delivery_date'
     return {'__default__': Pipeline([
-        Node(decode_smard_prices, 'smard_price_archive', 'decoded_prices'),
+        Node(decode_smard_prices, 'smard_price_archive', 'decoded_prices',
+             preview_fn=schema_preview(PriceHistory)),
         Node(build_price_snapshot, ['decoded_prices', 'archive_inventory'], 'price_snapshot',
              preview_fn=schema_preview(PriceVersions)),
         Node(candidate_versions, ['price_snapshot', day], 'candidate_prices',
@@ -63,14 +64,15 @@ def schema_preview(model: type[pa.DataFrameModel]) -> Callable[[], TextPreview]:
     return preview
 
 
-def decode_smard_prices(archive: bytes) -> pl.DataFrame:
+def decode_smard_prices(archive: bytes) -> DataFrame[PriceHistory]:
     """Decode and deduplicate the archived weekly JSON price series."""
     prices = load_prices(BytesIO(archive))
-    return pl.DataFrame(list(prices.items()), orient='row', schema={
-        'valid_utc': pl.Datetime('us', 'UTC'), 'price_eur_mwh': pl.Float64})
+    schema = {name: dtype.type for name, dtype in PriceHistory.to_schema().dtypes.items()}
+    frame = pl.DataFrame(list(prices.items()), orient='row', schema=schema)
+    return PriceHistory.validate(frame)
 
 
-def build_price_snapshot(decoded: pl.DataFrame, inventory: Report) -> DataFrame[PriceVersions]:
+def build_price_snapshot(decoded: DataFrame[PriceHistory], inventory: Report) -> DataFrame[PriceVersions]:
     """Assign the registered archive's revision IDs and historical timing evidence."""
     source = BASELINE_INPUTS['prices']
     # The registered snapshot uses the original archive name, even in renamed local copies.
