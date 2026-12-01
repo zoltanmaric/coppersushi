@@ -19,18 +19,17 @@ from forecasts.model.tables import Features, TrainingRows
 
 
 def build_features(reader: PriceHistoryReader, start: date, end: date, *,
-                   complete_from: date | None = None) -> DataFrame[Features]:
-    """Build historical features in [start, end) at each day's issue cutoff."""
+                   complete_from: date) -> DataFrame[Features]:
+    """Build features at each day's issue cutoff, requiring coverage from complete_from inclusive."""
     if start >= end:
         raise ValueError("Feature start must precede end")
     days = (start + timedelta(days=offset) for offset in range((end - start).days))
     rows = Features.validate(pl.concat([
-        _day_features(reader, day, cutoff(day), False, complete_from is not None and day >= complete_from)
+        _day_features(reader, day, cutoff(day), False, day >= complete_from)
         for day in days
     ]))
-    if complete_from is not None:
-        checked = cast(DataFrame[Features], rows.filter(pl.col("delivery_date") >= complete_from))
-        require_static_features(checked, max(start, complete_from), end)
+    checked = cast(DataFrame[Features], rows.filter(pl.col("delivery_date") >= complete_from))
+    require_static_features(checked, max(start, complete_from), end)
     return rows
 
 
