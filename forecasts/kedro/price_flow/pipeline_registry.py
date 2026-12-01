@@ -10,6 +10,7 @@ from kedro.pipeline.preview_contract import TextPreview
 import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 from catboost import CatBoostRegressor
+from pydantic import BaseModel, ConfigDict
 import pyarrow as arrow
 import polars as pl
 
@@ -50,11 +51,32 @@ def price_reader(snapshot: DataFrame[PriceVersions]) -> InputReader:
     return InputReader({"prices": snapshot.to_arrow()})
 
 
-def replay_dates(delivery_date: str, config: RunConfig) -> tuple[date, date, date]:
-    day = date.fromisoformat(delivery_date)
-    if not config.evaluation_start <= day < config.end_exclusive:
-        raise ValueError(f"{day} is outside the configured evaluation period")
-    return day, max(config.evaluation_start, day.replace(day=1)), config.train_start
+class ReplayDates(BaseModel):
+    """Berlin delivery day, first issue of its fit window, and first training day."""
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    delivery_day: date
+    fit_day: date
+    train_start: date
+
+    def as_datasets(self) -> dict[str, date]:
+        """Expose the named dates to downstream Kedro nodes."""
+        return self.model_dump(mode="python")
+
+
+def parse_delivery_date(value: str) -> date:
+    """Read the local calendar date supplied through YAML or the CLI."""
+    return date.fromisoformat(value)
+
+
+def replay_dates(delivery_date: date, config: RunConfig) -> ReplayDates:
+    if not config.evaluation_start <= delivery_date < config.end_exclusive:
+        raise ValueError(f"{delivery_date} is outside the configured evaluation period")
+    return ReplayDates(
+        delivery_day=delivery_date,
+        fit_day=max(config.evaluation_start, delivery_date.replace(day=1)),
+        train_start=config.train_start,
+    )
 
 
 class IssuedPredictions(Predictions):
@@ -82,7 +104,11 @@ def register_pipelines() -> dict[str, Pipeline]:
         table_node(archived_price_snapshot, ["decoded_prices", "smard_archive", "archive_inventory"], "price_snapshot"),
         Node(price_reader, "price_snapshot", "reader"),
         Node(RunConfig.from_dict, "run_settings", "config", name="parse_run_config"),
-        Node(replay_dates, ["params:delivery_date", "config"], ["day", "fit_day", "train_start"]),
+        Node(parse_delivery_date, "params:delivery_date", "delivery_date"),
+        Node(replay_dates, ["delivery_date", "config"], "replay_window"),
+        Node(ReplayDates.as_datasets, "replay_window",
+             {"delivery_day": "day", "fit_day": "fit_day", "train_start": "train_start"},
+             name="unpack_replay_dates"),
     ])
     train = Pipeline([
         table_node(build_features, {"reader": "reader", "start": "train_start", "end": "fit_day",
