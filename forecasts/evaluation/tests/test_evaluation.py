@@ -3,9 +3,13 @@ from forecasts.evaluation.contracts import BacktestPredictions, Predictions, Sco
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
+from kedro.pipeline import Pipeline
+from polars.testing import assert_frame_equal
+from forecasts.kedro.price_flow.pipeline_registry import register_pipelines
+from forecasts.model.window import TrainingWindow, required_training_window
+from forecasts.model.operations import execute
 from pandera.errors import SchemaError
 import polars as pl
-from polars.testing import assert_frame_equal
 from datetime import date, timedelta
 from dataclasses import replace
 
@@ -24,9 +28,9 @@ import scoringrules
 from forecasts.inputs.sources import COUNTRY, stamp
 from forecasts.market import cutoff, quarters
 from forecasts.evaluation.workflow import evaluate
-from forecasts.model.features import build_day_features, build_features, feature_matrix
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_requests, historical_feature_request, feature_matrix
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import fit_month, select_training_data
+from forecasts.model.training import train_model, select_training_data
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.evaluation.scoring import metrics, paired_blocks, score_forecasts, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
@@ -62,8 +66,81 @@ def reader(records: dict[str, list[Row]]) -> InputReader:
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_delivery_date_at_configuration_boundary(self) -> None:
+        from forecasts.kedro.price_flow.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS
+
+        for overrides, expected in [({}, date(2026, 9, 30)), ({"delivery_date": "2026-03-29"}, date(2026, 3, 29))]:
+            loader = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/kedro/conf"), runtime_params=overrides,
+                                         **CONFIG_LOADER_ARGS)
+            self.assertEqual(loader["parameters"]["delivery_date"], expected)
+        invalid = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/kedro/conf"), runtime_params={"delivery_date": "tomorrow"},
+                                      **CONFIG_LOADER_ARGS)
+        with self.assertRaises(ValueError):
+            invalid["parameters"]
+
+    def test_training_and_inference_features_match_for_same_delivery_day(self) -> None:
+        pipelines = register_pipelines()
+        def through(pipeline: str, output: str) -> Pipeline:
+            graph = pipelines[pipeline]
+            return (graph - graph.only_nodes_with_namespaces(["prepare_price_history"])).to_outputs(output)
+
+        training = through("training", "historical_price_features")
+        inference = through("inference", "forecast_delivery_day.forecast_quarters")
+        for day, expected_quarters in [(date(2026, 3, 29), 92), (date(2025, 10, 26), 100)]:
+            with self.subTest(day=day):
+                next_fit = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
+                settings = replace(config(), history_start=day.replace(day=1) - timedelta(days=15),
+                                   train_start=day.replace(day=1) - timedelta(days=1), evaluation_start=day,
+                                   end_exclusive=next_fit + timedelta(days=1))
+                prices = reader(history(settings.history_start, next_fit))
+                inputs = dict(price_snapshot=prices, forecast_run_config=settings)
+                window = execute(training, **inputs, **{"params:delivery_date": next_fit})
+                issued = execute(inference, **inputs, **{"params:delivery_date": day,
+                                                         "params:require_complete": True})
+                assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
+                same_day = window.filter(pl.col("delivery_date") == day)
+                self.assertEqual(same_day.height, expected_quarters)
+                assert_frame_equal(same_day, issued, rel_tol=1e-12, abs_tol=1e-12)
+
+    def test_shared_feature_rows_fork_before_labels_and_forecast(self) -> None:
+        graph = register_pipelines()["__default__"]
+        producer, = graph.only_nodes_with_outputs("day_ahead_price_features").nodes
+        consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
+        self.assertEqual(producer.namespace, "build_day_ahead_price_features")
+        self.assertEqual({node.func.__name__ for node in consumers}, {"pair_training_labels", "select_forecast_quarters"})
+
+        day = date(2026, 4, 1)
+        window = TrainingWindow(start=day - timedelta(days=1), end_exclusive=day)
+        prices = reader(history(window.start - timedelta(days=14), day + timedelta(days=1)))
+        inputs = dict(price_snapshot=prices, forecast_run_config=replace(config(), train_start=window.start),
+                      **{"params:delivery_date": day, "params:require_complete": True})
+        branch = graph - graph.only_nodes_with_namespaces(["prepare_price_history"])
+        rows = execute(branch.to_outputs("train_model.training_rows"), **inputs)
+        forecast = execute(branch.to_outputs("forecast_delivery_day.forecast_quarters"), **inputs)
+        assert isinstance(rows, pl.DataFrame) and isinstance(forecast, pl.DataFrame)
+        self.assertEqual(rows["delivery_date"].unique().to_list(), [window.start])
+        self.assertEqual(forecast["delivery_date"].unique().to_list(), [day])
+        self.assertEqual(rows.drop("target").schema, forecast.schema)
+
+    def test_replay_selects_fit_across_month_boundary(self) -> None:
+        from forecasts.kedro.price_flow.datasets import PublishedFit
+        from forecasts.kedro.price_flow.pipeline_registry import _validate_fit
+
+        settings = replace(config(), evaluation_start=date(2026, 9, 20), end_exclusive=date(2026, 10, 5))
+        window = required_training_window(date(2026, 9, 30), settings.train_start)
+        self.assertEqual(window.end_exclusive, date(2026, 9, 1))
+        self.assertEqual(window, required_training_window(date(2026, 9, 1), settings.train_start))
+        fit = PublishedFit({}, {}, window, config(), "september")
+        self.assertIs(_validate_fit(fit, window, settings), fit)
+        october = required_training_window(date(2026, 10, 1), settings.train_start)
+        self.assertEqual(october.end_exclusive, date(2026, 10, 1))
+        with self.assertRaisesRegex(ValueError, "training window"):
+            _validate_fit(fit, october, settings)
+        with self.assertRaisesRegex(ValueError, "configuration"):
+            _validate_fit(fit, window, replace(settings, reference_min_errors=192))
+
     def test_feature_contract_preserves_clocks_and_rejects_leaked_outcomes(self) -> None:
-        table = build_day_features(reader(history()), date(2026, 3, 29))
+        table = build_day_ahead_price_features(reader(history()), (historical_feature_request(date(2026, 3, 29), False),))
         self.assertEqual(table.height, 92)
         self.assertEqual(table.schema['delivery_date'], pl.Date)
         self.assertEqual(table.schema['delivery_utc'], pl.Datetime('us', 'UTC'))
@@ -126,12 +203,12 @@ class EvaluationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             for i, records in enumerate([before, after]):
                 r = reader(records)
-                features = build_features(r, c.history_start, fit_day, complete_from=c.train_start)
+                features = build_day_ahead_price_features(r, historical_feature_requests(c.history_start, fit_day, complete_from=c.train_start))
                 training = select_training_data(r, features, fit_day, date(2026, 3, 15))
-                fitted = fit_month(r, features, fit_day, c, Path(temporary) / str(i))
+                fitted = train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=fit_day), c, Path(temporary) / str(i))
                 self.assertFalse(fitted.failures)
-                outcomes.append((feature_matrix(training.rows, FEATURES['prices']), training.targets, fitted.reference,
-                                 predict_day(build_day_features(r, fit_day, require_complete=True), fitted.models, fitted.reference, c)))
+                outcomes.append((feature_matrix(training, FEATURES['prices']), training['target'].to_numpy(), fitted.reference,
+                                 predict_day(build_day_ahead_price_features(r, (historical_feature_request(fit_day, True),)), fitted.models, fitted.reference, c)))
         np.testing.assert_allclose(outcomes[0][0], outcomes[1][0], equal_nan=True)
         np.testing.assert_array_equal(outcomes[0][1], outcomes[1][1])
         self.assertEqual(outcomes[0][2], outcomes[1][2])
@@ -198,7 +275,7 @@ class EvaluationTests(unittest.TestCase):
         c = config()
         day = date(2026, 3, 29)
         records = history()
-        rows = build_day_features(reader(records), day, require_complete=True)
+        rows = build_day_ahead_price_features(reader(records), (historical_feature_request(day, True),))
         class Model:
             def predict(self, x: FloatArray) -> FloatArray:
                 return np.tile([2., -2., 0., -1., 1.], (len(x), 1))
@@ -222,24 +299,24 @@ class EvaluationTests(unittest.TestCase):
     def test_physical_price_gaps_fail_but_nonexistent_spring_lags_are_valid(self) -> None:
         day = date(2026, 3, 30)
         records = history(end=day)
-        rows = build_day_features(reader(records), day, require_complete=True)
+        rows = build_day_ahead_price_features(reader(records), (historical_feature_request(day, True),))
         self.assertEqual(rows["price_lag_1"].null_count(), 4)
         missing = stamp("2026-03-29T01:00:00Z")
         records["prices"] = [row for row in records["prices"] if row["valid_utc"] != missing]
         with self.assertRaisesRegex(ValueError, "Eligible prices.*2026-03-30.*1 missing quarter"):
-            build_day_features(reader(records), day, require_complete=True)
+            build_day_ahead_price_features(reader(records), (historical_feature_request(day, True),))
 
     def test_training_failure_never_writes_a_fitted_model(self) -> None:
         c = config()
         day = date(2026, 3, 29)
         records = history()
         r = reader(records)
-        features = build_features(r, c.history_start, day, complete_from=c.train_start)
+        features = build_day_ahead_price_features(r, historical_feature_requests(c.history_start, day, complete_from=c.train_start))
         with tempfile.TemporaryDirectory() as temporary, patch("forecasts.model.training.CatBoostRegressor.fit",
                                                                side_effect=ValueError("failed training")):
             out = Path(temporary) / "models"
             with self.assertRaisesRegex(ValueError, "prices CatBoost fit failed for 2026-03-29"):
-                fit_month(r, features, day, c, out)
+                train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=day), c, out)
             self.assertFalse(out.exists())
         with self.assertRaisesRegex(ValueError, "Eligible SMARD training labels.*1 missing quarter"):
             records["prices"].pop()

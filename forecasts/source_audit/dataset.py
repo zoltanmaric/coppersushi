@@ -20,13 +20,13 @@ from forecasts.inputs.prices import PriceHistory, UTC
 from forecasts.inputs.selection import InputReader, select_covariates, select_demand
 from forecasts.inputs.snapshot import read_local
 from forecasts.inputs.sources import (
-    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, load_prices, load_weather, verify_payloads,
+    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, SmardArchive, decode_smard_prices, load_weather, verify_payloads,
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.market import BERLIN, cutoff, quarters
-from forecasts.model.calendar import CLOCK_COLUMNS, assemble_price_calendar
+from forecasts.model.calendar import CLOCK_COLUMNS, assemble_price_calendar, build_calendar_features
 from forecasts.config import CALENDAR_COLUMNS, PRICE_FEATURES, PRICE_UNAVAILABLE
-from forecasts.model.features import build_day_features
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
 from forecasts.model.price_features import build_price_features
 from forecasts.model.tables import Features
 
@@ -53,7 +53,8 @@ def main() -> None:
     else:
         inputs = verify_payloads(args.data_root)
         print("Verified three input archives", flush=True)
-        prices = load_prices(args.data_root / PAYLOADS["prices"])
+        archive = SmardArchive.read(args.data_root / PAYLOADS["prices"], inputs["prices"]["sha256"])
+        prices = dict(decode_smard_prices(archive).iter_rows())
         weather, metadata = load_weather(args.data_root / PAYLOADS["weather"], WEATHER_LOCATIONS)
         demand = load_demand(args.data_root / PAYLOADS["demand"], START, END)
         rows = build_rows(prices, weather, demand)
@@ -98,7 +99,7 @@ def replay_snapshot(tables: Mapping[str, arrow.Table], start: date, end: date) -
         deadline = cutoff(day)
         selected = select_covariates({name: by_day[day] for name, by_day in daily.items()}, day, deadline, False)
         weather, demand = _covariate_inputs(selected, daily["demand"][day])
-        frames.append(_assemble_features(build_day_features(reader, day), weather, demand))
+        frames.append(_assemble_features(build_day_ahead_price_features(reader, (historical_feature_request(day, False),)), weather, demand))
     return _diagnostic_rows(DiagnosticFeatures.validate(pl.concat(frames)), reader.realized_prices(), WEATHER_TABLE_FIELDS)
 
 
@@ -107,8 +108,9 @@ def build_rows(prices: PriceSeries, weather: WeatherSeries, demand: DemandSeries
     history = PriceHistory.validate(pl.DataFrame(
         {"valid_utc": list(prices), "price_eur_mwh": list(prices.values())},
         schema={"valid_utc": pl.Datetime("us", "UTC"), "price_eur_mwh": pl.Float64}))
-    price_features = build_price_features(history, list(quarters(start, end)))
-    price_calendar = assemble_price_calendar(price_features)
+    delivery = list(quarters(start, end))
+    price_features = build_price_features(history, delivery)
+    price_calendar = assemble_price_calendar(price_features, build_calendar_features(delivery))
     features = DiagnosticFeatures.validate(_assemble_features(price_calendar, weather, demand))
     return _diagnostic_rows(features, prices if targets is None else targets, list(weather))
 
@@ -163,7 +165,7 @@ def _assemble_features(price_calendar: pl.DataFrame, weather: WeatherSeries,
                        demand: DemandSeries) -> pl.DataFrame:
     """Join weather and demand for the historical source diagnostic."""
     rows = []
-    for timestamp, deadline in price_calendar.select("delivery_utc", "issue_cutoff_utc").iter_rows():
+    for timestamp, deadline in price_calendar.select("delivery_utc", "information_cutoff_utc").iter_rows():
         hour = timestamp.replace(minute=0)
         versions = demand.get(timestamp, [])
         value, updated, reason = select_demand(versions, deadline)
@@ -191,7 +193,7 @@ def _diagnostic_rows(features: DataFrame[DiagnosticFeatures], targets: PriceSeri
     rows = []
     for row in features.select(*CLOCK_COLUMNS, *_feature_columns(weather_fields)).to_dicts():
         target = targets.get(row["delivery_utc"])
-        for name in ("delivery_utc", "delivery_date", "issue_cutoff_utc", "demand_selected_update_utc",
+        for name in ("delivery_utc", "delivery_date", "information_cutoff_utc", "demand_selected_update_utc",
                      "demand_archived_latest_update_utc"):
             if row[name] is not None:
                 row[name] = row[name].isoformat()

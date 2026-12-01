@@ -6,13 +6,13 @@ from pathlib import Path
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import forecast_months
+from forecasts.evaluation.backtest import forecast_delivery_days
 from forecasts.evaluation.contracts import BacktestPredictions
 from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_features
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_requests
 from forecasts.model.tables import Features
 
 
@@ -24,14 +24,14 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path,
     reproduction, restore_models selects preserved fits instead of retraining.
     """
     features = prepare_features(reader, config, output)
-    predictions = forecast_months(reader, features, config, output, restore_models)
+    predictions = forecast_delivery_days(reader, features, config, output, restore_models)
     return score_predictions(predictions, reader, config, output)
 
 
 def prepare_features(reader: InputReader, config: RunConfig, output: Path) -> DataFrame[Features]:
     """Build point-in-time feature rows and save their audit fields."""
-    features = build_features(reader, config.history_start, config.end_exclusive,
-                              complete_from=config.train_start)
+    requests = historical_feature_requests(config.history_start, config.end_exclusive, complete_from=config.train_start)
+    features = build_day_ahead_price_features(reader, requests)
     output.mkdir(parents=True, exist_ok=True)
     features.write_parquet(output / "features.parquet", compression="zstd")
     return features

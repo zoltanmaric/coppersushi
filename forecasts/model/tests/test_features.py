@@ -9,13 +9,13 @@ from polars.testing import assert_frame_equal
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.selection import InputReader, select_records
 from forecasts.inputs.tests.test_snapshot import history
-from forecasts.model.features import build_day_features
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
 from pandera.typing.polars import DataFrame
 
-from forecasts.inputs.prices import PriceHistory
+from forecasts.inputs.prices import PriceHistory, read_prices
 from forecasts.inputs.sources import stamp
-from forecasts.model.calendar import holidays
-from forecasts.model.price_features import build_price_features
+from forecasts.model.calendar import assemble_price_calendar, build_calendar_features, holidays
+from forecasts.model.price_features import assemble_lag_features, build_price_features, match_lags
 
 
 def price_history(values: Mapping[datetime, float | None]) -> DataFrame[PriceHistory]:
@@ -42,6 +42,20 @@ class PriceFeatureTests(unittest.TestCase):
         self.assertEqual(result["price_day_1_min"], 0.0)
         self.assertEqual(result["price_day_1_max"], 40.0)
 
+    def test_autumn_lag_traces_both_contributing_revisions(self) -> None:
+        observations = [
+            {"valid_utc": stamp(timestamp), "price_eur_mwh": price, "version_id": revision,
+             "raw_key": "raw/prices/archive", "timing_evidence": "assumed"}
+            for timestamp, price, revision in [
+                ("2025-10-26T00:00:00Z", 0.0, "first"),
+                ("2025-10-26T01:00:00Z", 20.0, "second"),
+                ("2025-10-26T02:00:00Z", 40.0, "later")]]
+        selected = read_prices(pa.Table.from_pylist(observations, schema=SCHEMAS["prices"]))
+        delivery = [stamp("2025-10-27T01:00:00Z")]
+        matches = match_lags(selected, delivery)
+        self.assertEqual(matches.select("lag_days", "version_id").rows(), [(1, "first"), (1, "second")])
+        self.assertEqual(assemble_lag_features(selected, delivery, matches)["price_lag_1"].item(), 10)
+
     def test_spring_lag_leaves_nonexistent_quarters_empty(self) -> None:
         delivery = [stamp("2026-03-30T00:00:00Z"), stamp("2026-03-30T01:00:00Z")]
         prices = {stamp("2026-03-29T01:00:00Z"): 50.0}
@@ -50,6 +64,15 @@ class PriceFeatureTests(unittest.TestCase):
 
 
 class CalendarTests(unittest.TestCase):
+    def test_join_matches_both_folds_by_physical_quarter(self) -> None:
+        delivery = [stamp("2025-10-26T00:00:00Z"), stamp("2025-10-26T01:00:00Z")]
+        prices = build_price_features(price_history({}), delivery)
+        calendar = build_calendar_features(list(reversed(delivery)))
+        rows = assemble_price_calendar(prices, calendar)
+        self.assertEqual(rows.select("clock_fold", "quarter_of_day").rows(), [(0, 8), (1, 8)])
+        with self.assertRaisesRegex(ValueError, "same delivery quarters"):
+            assemble_price_calendar(prices, calendar.head(1))
+
     def test_nationwide_holidays(self) -> None:
         days = holidays(2026)
         for day in ["2026-04-03", "2026-04-06", "2026-05-14", "2026-05-25", "2026-10-03"]:
@@ -70,8 +93,8 @@ class FeatureSelectionTests(unittest.TestCase):
         self.assertEqual(before["weather"][0]["version_id"], "weather-before-future-valid")
         original_tables = {n: validate(n, pa.Table.from_pylist(original[n], schema=SCHEMAS[n])) for n in SCHEMAS}
         enlarged_tables = {n: validate(n, pa.Table.from_pylist(enlarged[n], schema=SCHEMAS[n])) for n in SCHEMAS}
-        assert_frame_equal(build_day_features(InputReader(original_tables), day),
-                           build_day_features(InputReader(enlarged_tables), day))
+        assert_frame_equal(build_day_ahead_price_features(InputReader(original_tables), (historical_feature_request(day, False),)),
+                           build_day_ahead_price_features(InputReader(enlarged_tables), (historical_feature_request(day, False),)))
 
     def test_rejected_new_weather_location_does_not_expand_feature_inventory(self) -> None:
         records = history()
@@ -80,5 +103,5 @@ class FeatureSelectionTests(unittest.TestCase):
         enlarged = {n: records[n] + ([extra] if n == "weather" else []) for n in SCHEMAS}
         before = InputReader({n: pa.Table.from_pylist(original[n], schema=SCHEMAS[n]) for n in SCHEMAS})
         after = InputReader({n: pa.Table.from_pylist(enlarged[n], schema=SCHEMAS[n]) for n in SCHEMAS})
-        assert_frame_equal(build_day_features(before, date(2026, 3, 29)),
-                           build_day_features(after, date(2026, 3, 29)))
+        assert_frame_equal(build_day_ahead_price_features(before, (historical_feature_request(date(2026, 3, 29), False),)),
+                           build_day_ahead_price_features(after, (historical_feature_request(date(2026, 3, 29), False),)))

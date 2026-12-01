@@ -1,0 +1,121 @@
+smard_archive:
+  type: price_flow.datasets.SmardArchiveDataset
+  filepath: ${oc.env:FORECAST_SMARD_ZIP}
+  metadata:
+    kedro-viz:
+      layer: Source evidence
+
+archive_inventory:
+  type: json.JSONDataset
+  filepath: ${forecast_path:evidence/payload-manifest.json}
+  metadata:
+    kedro-viz:
+      layer: Source evidence
+
+forecast_run_config:
+  type: price_flow.datasets.RunConfigDataset
+  filepath: ${forecast_path:run-config.json}
+
+published_fit:
+  type: price_flow.datasets.PublishedFitDataset
+  filepath: data/fits/monthly_fit
+  versioned: true
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+price_snapshot: &table
+  type: price_flow.datasets.PriceTable
+  file_format: parquet
+  filepath: data/price_snapshot.parquet
+  metadata:
+    kedro-viz:
+      layer: Standardized prices
+
+prepare_price_history.decoded_prices:
+  <<: *table
+  filepath: data/decoded_prices.parquet
+  metadata:
+    kedro-viz:
+      layer: Standardized prices
+
+day_ahead_price_features:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/day_ahead_price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+train_model.fit_labels:
+  <<: *table
+  filepath: data/fit_labels.parquet
+  metadata:
+    kedro-viz:
+      layer: Standardized prices
+
+train_model.training_rows:
+  <<: *table
+  filepath: data/training_rows.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.delivery_quarters:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.selected_price_revisions:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.price_lags.lag_revisions:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.price_features:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.calendar_features:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/calendar_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+forecast_delivery_day.forecast_quarters:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/model_inputs.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+requested_price_features:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/requested_price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+final_forecast:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/final_forecast.parquet
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+'{intermediate}':
+  type: MemoryDataset
+  copy_mode: assign

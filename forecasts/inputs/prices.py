@@ -33,16 +33,17 @@ def read_prices(table: arrow.Table) -> DataFrame[PriceVersions]:
 
 
 def select_history(prices: DataFrame[PriceVersions], day: date, deadline: datetime,
-                   live: bool = False) -> DataFrame[PriceVersions]:
+                   live: bool = False, *, earliest_day: date | None = None) -> DataFrame[PriceVersions]:
     """Select earlier delivery dates and revisions available by the aware cutoff.
 
     Historical selection permits documented or assumed timing. Live selection
     also requires retrieval by the actual issue time. Unknown timing is excluded.
     """
-    eligible = prices.filter(
-        (pl.col("valid_utc").dt.convert_time_zone("Europe/Berlin").dt.date() < day)
-        & available_at(deadline, live=live)
-    )
+    local_day = pl.col("valid_utc").dt.convert_time_zone("Europe/Berlin").dt.date()
+    window = local_day < day
+    if earliest_day is not None:
+        window &= local_day >= earliest_day
+    eligible = prices.filter(window & available_at(deadline, live=live))
     return latest_versions(cast(DataFrame[PriceVersions], eligible))
 
 

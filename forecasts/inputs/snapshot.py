@@ -9,6 +9,9 @@ import subprocess
 import time
 from typing import cast
 
+from pandera.typing.polars import DataFrame
+from forecasts.inputs.prices import PriceHistory
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -17,7 +20,7 @@ from forecasts.inputs.input_config import FIELDS, WEATHER_LOCATIONS
 from forecasts.inputs.input_types import DemandSeries, Report, Row, WeatherSeries
 from forecasts.inputs.schemas import SCHEMAS, VERSION, describe, validate
 from forecasts.inputs.sources import (
-    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, load_prices, load_weather, stamp, verify_payloads,
+    COUNTRY, END, PAYLOADS, START, TIMING, SmardArchive, decode_smard_prices, load_demand, load_weather, stamp, verify_payloads,
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.inputs.storage import get_verified, put_verified, verify_bucket
@@ -33,6 +36,16 @@ def identity(value: object) -> str:
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
+def archive_key(source: str, checksum: str, filename: str) -> str:
+    return f"raw/{source}/{checksum}/{Path(filename).name}"
+
+
+def archived_revision_evidence(raw_key: str, retrieved_at_utc: str | None) -> Row:
+    """An archive receipt dates retrieval. Publication timing remains assumed."""
+    return {"source_update_utc": None, "retrieved_at_utc": stamp(retrieved_at_utc) if retrieved_at_utc else None,
+            "timing_evidence": "assumed", "raw_key": raw_key}
+
+
 def collect(data_root: Path, output: Path, *,
             period: tuple[date, date] | None = None, delivery_date: date | None = None) -> Report:
     """Validate archived sources and save typed snapshot tables and a manifest."""
@@ -43,7 +56,8 @@ def collect(data_root: Path, output: Path, *,
         period = min(lag_days), delivery_date
     start, end = period if period is not None else (START, END)
     inputs, receipts = source_receipts(data_root) if period is not None else (verify_payloads(data_root), {})
-    prices = load_prices(data_root / PAYLOADS["prices"])
+    archive = SmardArchive.read(data_root / PAYLOADS["prices"], inputs["prices"]["sha256"])
+    prices = decode_smard_prices(archive)
     weather: WeatherSeries = {}
     demand: DemandSeries = {}
     weather_metadata: Report = {}
@@ -51,15 +65,16 @@ def collect(data_root: Path, output: Path, *,
         weather, weather_metadata = load_weather(data_root / PAYLOADS["weather"], WEATHER_LOCATIONS)
         demand = load_demand(data_root / PAYLOADS["demand"], start, end)
     elif delivery_date is not None:
+        price_values = dict(prices.iter_rows())
         for day in lag_days:
-            require_coverage(day, day + timedelta(days=1), prices)
+            require_coverage(day, day + timedelta(days=1), price_values)
     else:
-        require_coverage(start, end, prices)
+        require_coverage(start, end, dict(prices.iter_rows()))
     output.mkdir(parents=True, exist_ok=period is None)
     raw, common = {}, {}
     for source, entry in inputs.items():
-        prefix = f"raw/{source}/{entry['sha256']}"
-        raw[source] = {**entry, "key": f"{prefix}/{Path(entry['path']).name}", "metadata_key": f"{prefix}/retrieval.json"}
+        key = archive_key(source, entry["sha256"], entry["path"])
+        raw[source] = {**entry, "key": key, "metadata_key": f"{key.rsplit('/', 1)[0]}/retrieval.json"}
         metadata = {"source": source, "source_archive_sha256": entry["sha256"],
                     "retrieved_at_utc": weather_metadata["retrieved_at_utc"] if source == "weather" else None,
                     "timing_evidence": "assumed", "assumption": TIMING[source]}
@@ -74,13 +89,9 @@ def collect(data_root: Path, output: Path, *,
         path = output / f"{source}-retrieval.json"
         path.write_bytes(canonical(metadata))
         raw[source]["metadata_sha256"] = digest(path)
-        common[source] = {"source_update_utc": None,
-                          "retrieved_at_utc": stamp(metadata["retrieved_at_utc"]) if metadata["retrieved_at_utc"] else None,
-                          "timing_evidence": "assumed", "raw_key": raw[source]["key"]}
+        common[source] = archived_revision_evidence(key, metadata["retrieved_at_utc"])
     records: dict[str, list[Row]] = {name: [] for name in inputs}
-    for valid, value in sorted(prices.items()):
-        records["prices"].append({**common["prices"], "valid_utc": valid, "price_eur_mwh": value,
-                                  "version_id": identity([inputs["prices"]["sha256"], valid.isoformat()])})
+    records["prices"] = price_revision_rows(prices, archive.checksum, common["prices"])
     for field, values in weather.items():
         variable, location = next((v, field.removeprefix(v + "_")) for v in FIELDS if field.startswith(v + "_"))
         for valid, value in sorted(values.items()):
@@ -121,6 +132,14 @@ def collect(data_root: Path, output: Path, *,
     manifest["snapshot_id"] = snapshot_id
     (output / "manifest.json").write_bytes(canonical(manifest))
     return manifest
+
+
+def price_revision_rows(prices: DataFrame[PriceHistory], archive_sha256: str,
+                        evidence: Row) -> list[Row]:
+    """Bind each decoded price to its archive, quarter and timing evidence."""
+    return [{**evidence, "valid_utc": valid, "price_eur_mwh": value,
+             "version_id": identity([archive_sha256, valid.isoformat()])}
+            for valid, value in prices.select("valid_utc", "price_eur_mwh").sort("valid_utc").iter_rows()]
 
 
 def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:
