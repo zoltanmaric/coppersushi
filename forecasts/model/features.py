@@ -22,8 +22,8 @@ from forecasts.model.price_features import assemble_lag_features, match_lags
 from forecasts.model.tables import Features, TrainingRows
 
 
-def build_feature_history(reader: PriceSource, start: date, end: date, *,
-                   complete_from: date) -> DataFrame[Features]:
+def build_features_for_delivery_days(reader: PriceSource, start: date, end: date, *,
+                                    complete_from: date) -> DataFrame[Features]:
     """Build features at each day's issue cutoff, requiring coverage from complete_from inclusive."""
     if start >= end:
         raise ValueError("Feature start must precede end")
@@ -41,7 +41,10 @@ def build_delivery_day_features(reader: PriceSource, day: date, live: bool = Fal
                        issue_time: datetime | None = None, *,
                        require_complete: bool = False) -> DataFrame[Features]:
     """Build one day from eligible prices, using the actual issue time in live mode."""
-    issue = FeatureIssue(day, issue_deadline(day, live, issue_time), live, require_complete)
+    if live:
+        issue = FeatureIssue(day, issue_deadline(day, True, issue_time), live=True, require_complete=require_complete)
+    else:
+        issue = replay_issue(day, require_complete)
     return cast(DataFrame[Features], execute(day_feature_operation(), prices=reader, issue=issue))
 
 

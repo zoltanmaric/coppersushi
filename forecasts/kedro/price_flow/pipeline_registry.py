@@ -22,7 +22,7 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import build_feature_history, day_feature_operation, replay_issue
+from forecasts.model.features import build_features_for_delivery_days, day_feature_operation, replay_issue
 from forecasts.model.prediction import predict_day
 from forecasts.model.training import monthly_training
 from forecasts.model.operations import table_node
@@ -102,8 +102,11 @@ def register_pipelines() -> dict[str, Pipeline]:
     ], namespace="resolve_replay_dates", inputs="forecast_run_config", parameters="delivery_date",
        outputs={"delivery_day", "fit_day", "train_start"})
     inputs = snapshot + settings + dates
-    history = Pipeline([table_node(build_feature_history, {"reader": "price_snapshot", "start": "train_start", "end": "fit_day",
-                                                  "complete_from": "train_start"}, "training_window_features")])
+    history = Pipeline([table_node(
+        build_features_for_delivery_days,
+        {"reader": "price_snapshot", "start": "train_start", "end": "fit_day", "complete_from": "train_start"},
+        "training_window_features",
+    )])
     training = monthly_training()
     training_inputs = {name: name for name in training.inputs()}
     training_inputs["prices"] = "price_snapshot"

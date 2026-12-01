@@ -17,7 +17,7 @@ from forecasts.config import RunConfig, SnapshotId
 from forecasts.provenance import ROOT, checkout_identity, digest, source_hashes
 from forecasts.market import cutoff
 from forecasts.model.coverage import STATIC_INPUT_POLICY
-from forecasts.model.features import build_feature_history
+from forecasts.model.features import build_features_for_delivery_days
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.training_editions import TrainingEditions
@@ -100,7 +100,7 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         "config": config.to_dict(),
     }
     print(f"Building training features for {fit_day}", flush=True)
-    features = build_feature_history(reader, config.train_start, fit_day, complete_from=config.train_start)
+    features = build_features_for_delivery_days(reader, config.train_start, fit_day, complete_from=config.train_start)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".forecast-fit-", dir=output.parent) as temporary:
         staging = Path(temporary) / "bundle"
