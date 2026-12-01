@@ -2,10 +2,10 @@
 
 [Forecasts](../README.md) · [Inputs](../inputs/README.md) · [Model](../model/README.md) · [Tracked execution](../execution/README.md)
 
-[evaluate()](workflow.py) builds point-in-time features, calls [forecast_delivery_days()](backtest.py) to fit and predict in expanding monthly windows, then passes fixed predictions and realised prices to [score_forecasts()](scoring.py). The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
+[The registered Kedro backtest](workflow.py) builds point-in-time features for the complete period. [Scheduled fitting and forecasting](backtest.py) expand the training history at each refit date, save a fit, then reload it once for all delivery days it serves. [Scoring](scoring.py) joins the fixed forecasts to realised prices. The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
 
 ```sh
 pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loaded-snapshot --output data/forecasts/evaluations/baseline
 ```
 
-Use a new output directory. `--config` defaults to the [registered run settings](../run-config.json), which specify the required snapshot ID and evaluation period. The command writes `features.parquet`, fitted models, `predictions.parquet`, and `report.json`. Missing eligible price history, fit labels, or scoring truth stops the run before it publishes a score. Use [tracked execution](../execution/README.md) to retain the run’s environment and register its outputs with MLflow.
+Use a new output directory. `--config` defaults to the [registered run settings](../run-config.json), which specify the required snapshot ID and evaluation period. Follow a quarter from `features.parquet` into `evaluation_predictions.parquet` (before scoring) and `predictions.parquet` (with the realised target). Its `fold` identifies the entry in `fit_diagnostics.json` and the model files under `models/<fold>/`. The aggregate scores are in `report.json`. Missing eligible price history, fit labels, or scoring truth stops the run before it publishes a score. Use [tracked execution](../execution/README.md) to retain the run’s environment and register its outputs with MLflow.

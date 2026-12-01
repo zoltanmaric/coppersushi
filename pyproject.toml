@@ -24,11 +24,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-forecast = ["kedro==1.8.0", "catboost==1.2.10", "metaflow==2.19.39", "mlflow==3.17.0"]
+forecast = ["kedro==1.8.0", "kedro-datasets==10.0.0", "catboost==1.2.10", "metaflow==2.19.39", "mlflow==3.17.0"]
 build = ["pypsa==1.2.4"]
 dev = [
     "kedro-viz==12.6.0",
-    "kedro-datasets==10.0.0",
     "scoringrules==0.11.0",
     "import-linter==2.17",
     "pytest==9.1.1",

@@ -1,36 +1,36 @@
-# Follow a historical forecast in Kedro-Viz
+# Inspect a historical backtest in Kedro-Viz
 
-The default graph takes the registered SMARD ZIP through snapshot collection, one scheduled fit and one Berlin delivery day. Click **smard_archive** for the ZIP directory. Its loader uses the same verified archive type as the snapshot collector. **decode_smard_prices** calls the collector's decoder.
+The default graph is the evaluation pipeline. It builds point-in-time features for the configured history, fits on the scheduled dates, predicts each evaluation day using its scheduled fit, and scores the fixed predictions against realised prices. The [backtest CLI](../evaluation/README.md) runs the same graph.
 
-A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
-
-From the repository root, verify the archive before running:
+Use the verified snapshot named in [run-config.json](../run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Choose a fresh output directory for each run. Keep these environment variables set when opening Viz in a separate process.
 
 ```sh
-pixi install --locked
-export FORECAST_SMARD_ZIP="${FORECAST_SMARD_ZIP:-$PWD/data/forecasts/inputs/prices.zip}"
-expected=$(jq -er '.payloads[] | select(.path | endswith("/inputs.zip")) | .sha256' forecasts/evidence/payload-manifest.json)
-printf '%s  %s\n' "$expected" "$FORECAST_SMARD_ZIP" | shasum -a 256 -c - || exit 1
+# From the repository root
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/forecasts/evaluations/my-backtest"
 cd forecasts/kedro
 pixi run --manifest-path ../../pyproject.toml kedro run
 pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
 ```
 
-The **delivery_day** is the Berlin calendar date whose quarter-hour prices are being forecast. The monthly schedule maps that day to a **training_window**. Its exclusive end is the first delivery served by the fit, and its label cutoff is the issue deadline for that first delivery. Evaluation can start or stop mid-month. Each scored day uses the fit scheduled for the first of its calendar month. The default replay requests each training day and the forecast issue, and builds one **day_ahead_price_features** table. **train_model** takes rows inside the training window and joins eligible price labels. **select_forecast_quarters** takes the requested date and information cutoff from the same table and passes those rows to the fitted model.
+Open **evaluation_predictions** for forecasts before scoring, **scored_predictions** for the same quarters with their realised outcomes, and **evaluation_report** for the aggregate result. **fit_diagnostics** identifies the fits reused across delivery days. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
 
-Turn on **Show layers** to see **published_fit** and **final_forecast** together in **Models and forecasts**. **forecast_with_fit** writes the forecast quantiles and the version of the fit that produced them together.
+## Follow one quarter
 
-The collapsed graph shows **prepare_price_history**, **build_day_ahead_price_features**, **train_model** and **forecast_delivery_day**. Expand the feature operation in the default run. **delivery_quarters** shows each physical UTC quarter and the information cutoff used to select price revisions. **price_lags** traces the matching observations, and **assemble_delivery_features** checks coverage when it joins prices to the calendar. The historical dates execute the same per-day feature operation. Standalone training builds only the historical rows. Standalone inference builds only the requested day.
-
-Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **forecast_delivery_day.forecast_quarters** (saved in `model_inputs.parquet`) and **final_forecast**. All three are available after the run exits. Each Parquet preview shows up to 100 rows and the stored column types. After a successful run, `.viz/stats.json` supplies the full row count, column count and file size for the Parquet tables in that run. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
-
-Open **lag_revisions** and pick a delivery UTC quarter and lag in days. Each row gives the physical source quarter, eligible revision ID, SMARD archive key and price used in that lag. Two matching source quarters on a repeated Berlin clock hour both contribute to the mean. A missing match leaves that lag null. **selected_price_revisions** includes the issue-time selection from which those matches came.
-
-Training publishes the native models, reference and fit settings together as a version of **published_fit**. Open **published_fit** to see the fit ID, training window, file sizes, settings, reference calibration and failures. The viewer previews the catalog’s resolved version, normally the latest published fit. Match its ID against the forecast row when inspecting a historical run. Copy the version printed after `Published fit`. In a fresh process, pass that version to issue any delivery day in its fit window. Each **final_forecast** row records the version it used. Retraining creates another version. The trace and forecast tables are saved under `data/issues/<delivery date>/`. Reissuing the same delivery day replaces those tables.
+Keep the same snapshot and output directory. Supply the physical start of a quarter with its UTC offset. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
 
 ```sh
+pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inspect_quarter --params delivery_utc=2026-09-29T22:00:00Z
+```
+
+In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads the saved feature row, forecast, score and fit evidence for that quarter. Its lag revisions are recovered from the verified snapshot using the feature cutoff. Historical SMARD publication times can be assumed. The trace reports the available evidence.
+
+## Standalone training and inference
+
+The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They use the registered SMARD ZIP. A fresh clone needs the registered SMARD ZIP from the evidence holder, or read access to a snapshot bucket where the collector published its raw archive. The snapshot manifest records the object key under `raw.prices.key`. Set `FORECAST_SMARD_ZIP` to the local file. The [payload manifest](../evidence/payload-manifest.json) records the original archive as `inputs.zip`. A fresh download from the provider can contain different bytes.
+
+```sh
+# From forecasts/kedro, with FORECAST_SMARD_ZIP set
 pixi run --manifest-path ../../pyproject.toml kedro run --pipeline training --params delivery_date=2026-09-30
-# Set fit_id to the version printed by training.
-pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-29 --load-versions "published_fit:$fit_id"
+# Use the version printed after Published fit.
 pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-30 --load-versions "published_fit:$fit_id"
 ```

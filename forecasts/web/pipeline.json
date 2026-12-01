@@ -35,7 +35,7 @@
     "input": "Eligible past examples with price and calendar inputs and realised auction prices.",
     "operation": "Fit the same model settings each month, expanding training with the newly eligible history. Each past day’s inputs keep its original information deadline.",
     "output": "One fitted CatBoost model reused for every forecast day in the month.",
-    "technical": "CatBoost combines decision trees and learns five percentiles by penalising over- and under-prediction differently for each percentile. Local Metaflow execution preserves the archived code, locked runtime and exact input snapshot."
+    "technical": "CatBoost combines decision trees and learns five percentiles by penalising over- and under-prediction differently for each percentile. The same Kedro backtest runs locally and under Metaflow. Tracked execution preserves the archived code, locked runtime and exact input snapshot."
   },
   "predict": {
     "title": "Estimate prices and uncertainty for each quarter-hour",

@@ -1,6 +1,6 @@
 smard_archive:
   type: price_flow.datasets.SmardArchiveDataset
-  filepath: ${oc.env:FORECAST_SMARD_ZIP}
+  filepath: ${oc.env:FORECAST_SMARD_ZIP,${forecast_path:../data/forecasts/inputs/prices.zip}}
   metadata:
     kedro-viz:
       layer: Source evidence
@@ -14,7 +14,7 @@ archive_inventory:
 
 forecast_run_config:
   type: price_flow.datasets.RunConfigDataset
-  filepath: ${forecast_path:run-config.json}
+  filepath: ${globals:config_path}
 
 published_fit:
   type: price_flow.datasets.PublishedFitDataset
@@ -41,7 +41,7 @@ prepare_price_history.decoded_prices:
 
 day_ahead_price_features:
   <<: *table
-  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/day_ahead_price_features.parquet
+  filepath: ${globals:backtest_output}/features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
@@ -115,6 +115,46 @@ final_forecast:
   metadata:
     kedro-viz:
       layer: Models and forecasts
+
+verified_price_snapshot:
+  type: price_flow.datasets.VerifiedPriceSnapshot
+  filepath: ${globals:snapshot_path}
+  config_path: ${globals:config_path}
+
+backtest_artifacts:
+  type: price_flow.datasets.BacktestArtifactPaths
+  output: ${globals:backtest_output}
+  restore_models: ${oc.env:FORECAST_RESTORE_MODELS,null}
+
+evaluation_predictions:
+  <<: *table
+  filepath: ${globals:backtest_output}/evaluation_predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+scored_predictions:
+  <<: *table
+  filepath: ${globals:backtest_output}/predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Evaluation
+
+raw_crossings:
+  type: json.JSONDataset
+  filepath: ${globals:backtest_output}/raw_crossings.json
+
+fit_diagnostics:
+  type: json.JSONDataset
+  filepath: ${globals:backtest_output}/fit_diagnostics.json
+
+evaluation_report:
+  type: json.JSONDataset
+  filepath: ${globals:backtest_output}/report.json
+
+quarter_trace:
+  type: json.JSONDataset
+  filepath: ${globals:backtest_output}/quarter_trace.json
 
 '{intermediate}':
   type: MemoryDataset

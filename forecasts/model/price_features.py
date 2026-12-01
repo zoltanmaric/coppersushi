@@ -90,7 +90,8 @@ def assemble_lag_features(prices: DataFrame[PriceVersions] | DataFrame[PriceHist
         for days in LAGS])
     history = _local_clock(prices.filter(pl.col("price_eur_mwh").is_not_null()), "valid_utc")
     daily = history.group_by("_day").agg(
-        pl.col("price_eur_mwh").mean().alias("mean"), pl.col("price_eur_mwh").min().alias("min"),
+        # Reduce each day in physical-quarter order across processes and worker counts.
+        pl.col("price_eur_mwh").sort_by("valid_utc").implode().list.mean().alias("mean"), pl.col("price_eur_mwh").min().alias("min"),
         pl.col("price_eur_mwh").max().alias("max"))
     result = _delivery_grid(delivery).join(clock, on="delivery_utc", how="left", maintain_order="left")
     for days in SUMMARY_DAYS:

@@ -2,9 +2,9 @@
 
 [Forecast overview](../README.md) · [Reproducibility contract](../../coppersushi-wiki/price-forecasting/forecast-infrastructure.md#promise)
 
-[Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) checkpoints the [shared evaluation stages](../evaluation/workflow.py) after feature construction and monthly forecasting. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
+[Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) runs the [registered Kedro backtest](../evaluation/workflow.py) in its backtest step and checkpoints the resulting report. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
 
-A direct Metaflow resume at scoring reuses saved predictions and the original MLflow run ID, even if the scoring code has changed. MLflow retains the original attempt’s status. Use direct resume for debugging in a disposable store. For a result you intend to retain, start a fresh tracked run through the forecast launcher.
+Resuming the backtest step reruns the evaluation. Resuming at tracking reuses the saved report and original MLflow run ID. Start a fresh tracked run for a result you intend to retain.
 
 ## Run and reproduce
 

@@ -8,11 +8,16 @@ import logging
 import os
 
 import pyarrow.parquet as pq
+import polars as pl
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 from catboost import CatBoostRegressor
+from pandera.typing.polars import DataFrame
 from forecasts.config import RunConfig
+from forecasts.evaluation.backtest import BacktestArtifacts
+from forecasts.inputs.prices import PriceVersions, read_prices
+from forecasts.inputs.snapshot import read_local
 from forecasts.model.window import TrainingWindow
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
@@ -42,6 +47,51 @@ class RunConfigDataset(AbstractDataset[RunConfig, RunConfig]):
         return {"filepath": str(self.filepath)}
 
 
+class VerifiedPriceSnapshot(AbstractDataset[DataFrame[PriceVersions], DataFrame[PriceVersions]]):
+    """Use the verified local backtest snapshot selected by the run config."""
+
+    def __init__(self, filepath: str, config_path: str) -> None:
+        self.directory = Path(filepath)
+        self.config = RunConfigDataset(config_path)
+
+    def load(self) -> DataFrame[PriceVersions]:
+        manifest, tables = read_local(self.directory)
+        if manifest["snapshot_id"] != self.config.load().snapshot_id:
+            raise DatasetError("Evaluation requires its configured input snapshot")
+        return read_prices(tables["prices"])
+
+    def save(self, data: DataFrame[PriceVersions]) -> None:
+        raise DatasetError("A verified input snapshot is read-only")
+
+    def _describe(self) -> dict[str, str]:
+        return {"filepath": str(self.directory / "prices.parquet")}
+
+    def preview(self, nrows: int = 100) -> TablePreview:
+        return preview_rows(self.load().head(nrows))
+
+
+class BacktestArtifactPaths(AbstractDataset[BacktestArtifacts, BacktestArtifacts]):
+    """Resolve the same model output and restore directories as the backtest CLI."""
+
+    def __init__(self, output: str, restore_models: str | None) -> None:
+        self.paths = BacktestArtifacts(Path(output), Path(restore_models) if restore_models else None)
+
+    def load(self) -> BacktestArtifacts:
+        return self.paths
+
+    def save(self, data: BacktestArtifacts) -> None:
+        raise DatasetError("Backtest paths are read-only")
+
+    def _describe(self) -> dict[str, str]:
+        return {"filepath": str(self.paths.output)}
+
+
+def preview_rows(sample: pl.DataFrame) -> TablePreview:
+    headers = [f'{name} · {dtype}' for name, dtype in sample.schema.items()]
+    return TablePreview({'index': list(range(sample.height)), 'columns': headers,
+                         'data': [list(row) for row in sample.iter_rows()]})
+
+
 class PriceTable(EagerPolarsDataset):
     """Preserve null timestamps as JSON null when previewing a price revision."""
 
@@ -52,10 +102,8 @@ class PriceTable(EagerPolarsDataset):
                     "file_size": os.fstat(source.fileno()).st_size}
 
     def preview(self, nrows: int = 100) -> TablePreview:
-        sample = self.load().head(nrows)
-        headers = [f'{name} · {dtype}' for name, dtype in sample.schema.items()]
-        return TablePreview({'index': list(range(sample.height)), 'columns': headers,
-                             'data': [list(row) for row in sample.iter_rows()]})
+        return preview_rows(self.load().head(nrows))
+
 
 
 class SmardArchiveDataset(AbstractDataset[SmardArchive, SmardArchive]):

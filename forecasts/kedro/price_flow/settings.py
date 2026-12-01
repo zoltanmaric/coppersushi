@@ -1,5 +1,5 @@
 """The replay uses a single configuration with an explicit input path."""
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,13 @@ class ReplayConfigLoader(OmegaConfigLoader):
                 values["delivery_date"] = date.fromisoformat(raw)
             elif type(raw) is not date:
                 raise ValueError("delivery_date must be an ISO calendar date")
+            quarter = values["delivery_utc"]
+            instant = datetime.fromisoformat(quarter) if isinstance(quarter, str) else quarter
+            if not isinstance(instant, datetime) or instant.utcoffset() is None:
+                raise ValueError("delivery_utc requires a timestamp with a UTC offset")
+            values["delivery_utc"] = instant.astimezone(UTC)
+            for name in ("backtest_output", "snapshot_path"):
+                values[name] = Path(values[name]).resolve()
         return values
 
 

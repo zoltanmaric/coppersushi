@@ -1,0 +1,45 @@
+"""Follow a real forecast across a refit while the scoring truth changes."""
+from dataclasses import replace
+from datetime import date, datetime, timedelta, UTC
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from forecasts.config import SnapshotId
+from forecasts.evaluation.tests.test_evaluation import config, history, reader
+from forecasts.evaluation.trace import inspect_forecast_quarter
+from forecasts.evaluation.workflow import evaluate
+from forecasts.inputs.tests.test_snapshot import write_snapshot
+from forecasts.market import cutoff
+
+
+def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: Path) -> None:
+    settings = replace(config(), evaluation_start=date(2026, 4, 30), end_exclusive=date(2026, 5, 2))
+    records = history(settings.history_start, settings.end_exclusive)
+    delivery = datetime(2026, 4, 29, 22, tzinfo=UTC)
+    original, = [r for r in records["prices"] if r["valid_utc"] == delivery]
+    late = dict(original, version_id="corrected-after-refit", price_eur_mwh=10001.,
+                source_update_utc=cutoff(date(2026, 5, 1)) + timedelta(hours=1))
+    records["prices"].append(late)
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    with patch("forecasts.inputs.tests.test_snapshot.history", return_value=records):
+        manifest = write_snapshot(snapshot)
+    settings = replace(settings, snapshot_id=SnapshotId(manifest["snapshot_id"]))
+    output = tmp_path / "backtest"
+    evaluate(reader(records), settings, output)
+
+    trace = inspect_forecast_quarter(output, snapshot, delivery)
+    assert trace.training_window.end_exclusive == date(2026, 4, 1)
+    assert trace.scoring_truth.version_id == late["version_id"]
+    assert trace.later_training_label is not None
+    assert trace.later_training_label.first_fit_using_quarter == date(2026, 5, 1)
+    assert trace.later_training_label.revision.version_id == original["version_id"]
+    lag, = [r for r in trace.lag_revisions if r.lag_days == 1]
+    assert lag.price_eur_mwh == trace.model_inputs["price_lag_1"]
+    assert lag.valid_utc == delivery - timedelta(days=1)
+
+    (output / trace.model_file).write_bytes(b"replaced model")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        inspect_forecast_quarter(output, snapshot, delivery)

@@ -1,2 +1,5 @@
 delivery_date: ${globals:delivery_date}
 require_complete: true
+backtest_output: ${globals:backtest_output}
+snapshot_path: ${globals:snapshot_path}
+delivery_utc: '2026-09-29T22:00:00Z'

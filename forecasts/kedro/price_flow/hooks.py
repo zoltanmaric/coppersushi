@@ -18,9 +18,10 @@ class ReplayStatsHook:
         stats_file = project / ".viz" / "stats.json"
         # Viz writes its own dataset statistics first.
         stats = json.loads(stats_file.read_text()) if stats_file.exists() else {}
-        for name in sorted(pipeline.datasets() & set(catalog.filter(by_type=PriceTable))):
+        # Inspect the current catalog so a quarter-only run retains the full backtest statistics.
+        for name in sorted(catalog.filter(by_type=PriceTable)):
             dataset = catalog.get(name)
-            if isinstance(dataset, PriceTable):
+            if isinstance(dataset, PriceTable) and dataset.exists():
                 stats[name] = dataset.parquet_stats()
 
         for name in sorted(pipeline.datasets() & set(catalog.filter(by_type=PublishedFitDataset))):

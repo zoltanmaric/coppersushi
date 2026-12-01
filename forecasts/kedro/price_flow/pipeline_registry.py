@@ -8,6 +8,8 @@ from pandera.typing.polars import DataFrame
 import pyarrow as arrow
 import polars as pl
 
+from forecasts.evaluation.trace import trace_as_json
+from forecasts.evaluation.workflow import backtest_pipeline
 from forecasts.evaluation.contracts import Predictions
 from forecasts.model.price_features import DeliveryQuarters
 from forecasts.model.tables import Features
@@ -59,10 +61,6 @@ def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig,
     return build_day_ahead_price_features(prices, training_feature_requests(window))
 
 
-def collect_feature_rows(history: DataFrame[Features], delivery: DataFrame[Features]) -> DataFrame[Features]:
-    return Features.validate(pl.concat([history, delivery]))
-
-
 def select_forecast_quarters(rows: DataFrame[Features], config: RunConfig, delivery_date: date) -> DataFrame[Features]:
     return select_delivery_features(rows, historical_feature_request(_delivery_day(delivery_date, config), False))
 
@@ -105,12 +103,6 @@ def register_pipelines() -> dict[str, Pipeline]:
         day_feature_operation(),
     ], inputs={"prices": "price_snapshot"})
 
-    combined = Pipeline([
-        history, delivery,
-        table_node(collect_feature_rows, ["historical_features", "delivery_day_features"], shared),
-    ], namespace="build_day_ahead_price_features", inputs={"price_snapshot", config},
-       parameters={"delivery_date", "require_complete"}, outputs=shared)
-
     training = Pipeline([
         Node(resolve_training_window, [config, day], "training_window"),
         Pipeline(model_training(), inputs={"prices": "price_snapshot"}),
@@ -130,7 +122,11 @@ def register_pipelines() -> dict[str, Pipeline]:
                                  inputs={"price_snapshot", config}, parameters={"delivery_date", "require_complete"},
                                  outputs={"delivery_day_features": "requested_price_features"})
     return {
-        "__default__": snapshot + combined + training + forecast,
+        "__default__": backtest_pipeline(),
+        "inspect_quarter": Pipeline([
+            Node(trace_as_json, ["params:backtest_output", "params:snapshot_path", "params:delivery_utc"],
+                 "quarter_trace", name="inspect_forecast_quarter"),
+        ]),
         "training": snapshot + training_features + Pipeline(training, inputs={shared: "historical_price_features"}),
         "inference": snapshot + delivery_features + Pipeline(forecast, inputs={shared: "requested_price_features"}),
         "issue_detail": snapshot + delivery_features,

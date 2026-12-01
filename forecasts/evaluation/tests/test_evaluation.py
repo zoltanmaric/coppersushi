@@ -102,25 +102,17 @@ class EvaluationTests(unittest.TestCase):
                 self.assertEqual(same_day.height, expected_quarters)
                 assert_frame_equal(same_day, issued, rel_tol=1e-12, abs_tol=1e-12)
 
-    def test_shared_feature_rows_fork_before_labels_and_forecast(self) -> None:
+    def test_default_graph_shares_features_and_scores_fixed_predictions(self) -> None:
+        from forecasts.evaluation.workflow import backtest_pipeline
         graph = register_pipelines()["__default__"]
-        producer, = graph.only_nodes_with_outputs("day_ahead_price_features").nodes
+        self.assertEqual(graph.nodes, backtest_pipeline().nodes)
         consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
-        self.assertEqual(producer.namespace, "build_day_ahead_price_features")
-        self.assertEqual({node.func.__name__ for node in consumers}, {"pair_training_labels", "select_forecast_quarters"})
-
-        day = date(2026, 4, 1)
-        window = TrainingWindow(start=day - timedelta(days=1), end_exclusive=day)
-        prices = reader(history(window.start - timedelta(days=14), day + timedelta(days=1)))
-        inputs = dict(price_snapshot=prices, forecast_run_config=replace(config(), train_start=window.start),
-                      **{"params:delivery_date": day, "params:require_complete": True})
-        branch = graph - graph.only_nodes_with_namespaces(["prepare_price_history"])
-        rows = execute(branch.to_outputs("train_model.training_rows"), **inputs)
-        forecast = execute(branch.to_outputs("forecast_delivery_day.forecast_quarters"), **inputs)
-        assert isinstance(rows, pl.DataFrame) and isinstance(forecast, pl.DataFrame)
-        self.assertEqual(rows["delivery_date"].unique().to_list(), [window.start])
-        self.assertEqual(forecast["delivery_date"].unique().to_list(), [day])
-        self.assertEqual(rows.drop("target").schema, forecast.schema)
+        self.assertEqual({node.func.__name__ for node in consumers}, {"fit_scheduled_models", "forecast_delivery_days"})
+        predict, = graph.only_nodes_with_outputs("evaluation_predictions").nodes
+        self.assertNotIn("verified_price_snapshot", predict.inputs)
+        score, = graph.only_nodes_with_outputs("evaluation_report").nodes
+        self.assertIn("verified_price_snapshot", score.inputs)
+        self.assertIn("evaluation_predictions", score.inputs)
 
     def test_replay_selects_fit_across_month_boundary(self) -> None:
         from forecasts.kedro.price_flow.datasets import PublishedFit
@@ -232,6 +224,14 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(set(report["comparison"]), {"prices"})
             self.assertEqual(report["fallback_rows"], {})
             self.assertEqual({path.name for path in (original / "models").rglob("*.cbm")}, {"prices.cbm"})
+            unscored = pl.read_parquet(original / "evaluation_predictions.parquet")
+            self.assertNotIn("target", unscored.columns)
+            self.assertEqual(unscored["fold"].unique().to_list(), [date(2026, 3, 1)])
+            fresh_fit, = json.loads((original / "fit_diagnostics.json").read_bytes())
+            restored_fit, = json.loads((restored / "fit_diagnostics.json").read_bytes())
+            self.assertEqual(fresh_fit, restored_fit)
+            self.assertEqual((restored / "models/2026-03-01/prices.cbm").read_bytes(),
+                             (original / "models/2026-03-01/prices.cbm").read_bytes())
             before = pq.read_table(original / 'predictions.parquet').to_pydict()
             self.assertEqual(before, pq.read_table(restored / 'predictions.parquet').to_pydict())
             self.assertEqual(len(before['target']), 2972)

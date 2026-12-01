@@ -2,48 +2,94 @@
 import argparse
 import json
 from pathlib import Path
+from typing import TypedDict, cast
 
+from kedro.io import AbstractDataset, DataCatalog, MemoryDataset
+from kedro.pipeline import Node, Pipeline
+from kedro.runner import SequentialRunner
+from kedro_datasets.json import JSONDataset
+from kedro_datasets.polars import EagerPolarsDataset
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import forecast_delivery_days
-from forecasts.evaluation.contracts import BacktestPredictions
+from forecasts.evaluation.backtest import BacktestArtifacts, FitRecord, fit_scheduled_models, forecast_delivery_days
+from forecasts.evaluation.contracts import BacktestPredictions, Predictions, ScoredPredictions
 from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
-from forecasts.inputs.selection import InputReader
+from forecasts.inputs.prices import PriceVersions
+from forecasts.inputs.selection import InputReader, realized_prices
 from forecasts.inputs.snapshot import read_local
 from forecasts.model.features import build_day_ahead_price_features, historical_feature_requests
+from forecasts.model.operations import table_node
 from forecasts.model.tables import Features
 
 
-def evaluate(reader: InputReader, config: RunConfig, output: Path,
-             restore_models: Path | None = None) -> Report:
-    """Build historical inputs, forecast monthly windows, then score fixed outputs.
-
-    Save feature rows, models, predictions and the report in output. For accepted
-    reproduction, restore_models selects preserved fits instead of retraining.
-    """
-    features = prepare_features(reader, config, output)
-    predictions = forecast_delivery_days(reader, features, config, output, restore_models)
-    return score_predictions(predictions, reader, config, output)
+class ScoredEvaluation(TypedDict):
+    scored_predictions: DataFrame[ScoredPredictions]
+    evaluation_report: Report
 
 
-def prepare_features(reader: InputReader, config: RunConfig, output: Path) -> DataFrame[Features]:
-    """Build point-in-time feature rows and save their audit fields."""
+def prepare_features(prices: DataFrame[PriceVersions], config: RunConfig) -> DataFrame[Features]:
+    """Build the training history and scored delivery days at their original cutoffs."""
     requests = historical_feature_requests(config.history_start, config.end_exclusive, complete_from=config.train_start)
-    features = build_day_ahead_price_features(reader, requests)
-    output.mkdir(parents=True, exist_ok=True)
-    features.write_parquet(output / "features.parquet", compression="zstd")
-    return features
+    return build_day_ahead_price_features(prices, requests)
 
 
-def score_predictions(predictions: BacktestPredictions, reader: InputReader,
-                      config: RunConfig, output: Path) -> Report:
-    """Score fixed predictions against realised prices and save the rows and report."""
-    result = score_forecasts(predictions, reader.realized_prices(), config)
-    result.rows.write_parquet(output / "predictions.parquet", compression="zstd")
-    (output / "report.json").write_text(json.dumps(result.report, indent=2, allow_nan=False) + "\n")
-    return result.report
+def score_predictions(rows: DataFrame[Predictions], fits: list[FitRecord], crossings: dict[str, int],
+                      prices: DataFrame[PriceVersions], config: RunConfig) -> ScoredEvaluation:
+    """Join realised outcomes only after the period's predictions are fixed."""
+    folds = [{k: v for k, v in fit.items() if k != "files_sha256"} for fit in fits]
+    predictions = BacktestPredictions(rows, folds, [], crossings)
+    result = score_forecasts(predictions, realized_prices(prices), config)
+    return ScoredEvaluation(scored_predictions=result.rows, evaluation_report=result.report)
+
+
+def backtest_pipeline() -> Pipeline:
+    """The executable evaluation shared by the tracked runner, local CLI and Viz."""
+    prices, config, artifacts = "verified_price_snapshot", "forecast_run_config", "backtest_artifacts"
+    features, fits, predictions = "day_ahead_price_features", "fit_diagnostics", "evaluation_predictions"
+    return Pipeline([
+        table_node(prepare_features, [prices, config], features),
+        Node(fit_scheduled_models, [prices, features, config, artifacts], fits),
+        Node(forecast_delivery_days, [fits, features, config, artifacts],
+             {"evaluation_predictions": predictions, "raw_crossings": "raw_crossings"}),
+        Node(score_predictions, [predictions, fits, "raw_crossings", prices, config],
+             {"scored_predictions": "scored_predictions", "evaluation_report": "evaluation_report"}),
+    ])
+
+
+BACKTEST_RESULT_FILES = {
+    "day_ahead_price_features": "features.parquet",
+    "fit_diagnostics": "fit_diagnostics.json",
+    "evaluation_predictions": "evaluation_predictions.parquet",
+    "raw_crossings": "raw_crossings.json",
+    "scored_predictions": "predictions.parquet",
+    "evaluation_report": "report.json",
+}
+
+
+def backtest_results_catalog(output: Path) -> dict[str, AbstractDataset]:
+    """Bind the conventional saved evaluation outputs to the runner."""
+    datasets: dict[str, AbstractDataset] = {}
+    for name, filename in BACKTEST_RESULT_FILES.items():
+        path = str(output / filename)
+        if filename.endswith(".parquet"):
+            datasets[name] = EagerPolarsDataset(filepath=path, file_format="parquet", save_args={"compression": "zstd"})
+        else:
+            datasets[name] = JSONDataset(filepath=path, save_args={"indent": 2, "allow_nan": False})
+    return datasets
+
+
+def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_models: Path | None = None) -> Report:
+    """Run the registered evaluation on a verified snapshot and persist its scored outputs."""
+    catalog = DataCatalog({
+        **backtest_results_catalog(output),
+        "verified_price_snapshot": MemoryDataset(data=reader.price_snapshot, copy_mode="assign"),
+        "forecast_run_config": MemoryDataset(data=config, copy_mode="assign"),
+        "backtest_artifacts": MemoryDataset(data=BacktestArtifacts(output, restore_models), copy_mode="assign"),
+    })
+    SequentialRunner().run(backtest_pipeline(), catalog)
+    return cast(Report, catalog.load("evaluation_report"))
 
 
 def main() -> None:
