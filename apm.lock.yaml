@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 41fd445e41a3df7026e6305c330d3ae6f00ce977
+  resolved_commit: 03ebeda798f899e4ed1c8817ac777b7bb111838a
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -62,7 +62,7 @@ dependencies:
     .agents/skills/model-selection/scripts/quota.py: sha256:b90d029136c6c1812ff40544ab82e43c5d453e928b451113cdf3092e471b6573
     .agents/skills/model-selection/tests/test_quota.py: sha256:6210d08c23dbc2cba3d9ad46b63f899ede626ca5d513a27d5fab7d314f7d0385
     .agents/skills/pull-request/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/pull-request/SKILL.md: sha256:83987adc7f9223700bcdcb2e63ef1fe56a4e7f3b9669e2a9b731b026562e7305
+    .agents/skills/pull-request/SKILL.md: sha256:2090594ab94d9a365468238125d6a1d56d3ceed3c7aea0bc43d00a9582c14640
     .agents/skills/pull-request/references/pull_request_template.md: sha256:9a4a9b1da4c0d63dcd3f16b20444dfb435a645f9dc73b1dc2f52960773ba7ce8
     .agents/skills/pull-request/scripts/coverage.py: sha256:feabd6fe983bb24be796ef4af532ac042436cf11dcdbf89972c4264b072961ca
     .agents/skills/reaper/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -72,7 +72,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:aa4b0bdaf91179bf35ecbb11acb09c75a00b15bae16b94691b4e809d2e3e235b
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:e2a6a71946dffe50f5f4965c075d355e772c350f8ef8a8960100b0cfa9d85e93
+  content_hash: sha256:6a44e290d7be83a2302a18e0d31fa63f0c93d8b2ee8e5c2c1b9da2ebe831d075
   package_targets:
   - claude
   - codex
@@ -314,7 +314,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:83987adc7f9223700bcdcb2e63ef1fe56a4e7f3b9669e2a9b731b026562e7305
+  content_hash: sha256:2090594ab94d9a365468238125d6a1d56d3ceed3c7aea0bc43d00a9582c14640
 - kind: project-relative
   target: codex
   value: .agents/skills/pull-request/references/pull_request_template.md

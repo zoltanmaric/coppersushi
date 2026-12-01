@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Prepares, reviews, publishes and restacks pull requests; assesses merge readiness and handles an authorized merge.
+description: Handles “chisel” on a brainstorming branch, PR or stack. Prepares, reviews, publishes and restacks pull requests, assesses readiness and handles authorized merges.
 ---
 
 # Pull requests
@@ -11,19 +11,20 @@ GitHub CLI troubleshooting skill (`.agents/skills/gh/SKILL.md`). Before delegati
 review, follow the model-selection skill (`.agents/skills/model-selection/SKILL.md`) and the
 available host permissions.
 
-## The principle
+## Brainstorm and chisel
 
-**A PR is a unit of review attention, not a unit of work.** The reviewer's attention is the scarcest resource on this project. Scope blowup while working is healthy — it's how exploration happens; the discipline belongs at the review boundary, where the blown-up working set gets refactored into digestible layers. Write big, ship small.
+During brainstorming, let unrelated fixes, refactors and harness ideas accumulate on the branch or draft PR. Keep commits cohesive where practical. Leave the shipping decision open.
 
-Keep commits cohesive: atomic, cohesive commits are pre-cut fault lines, so chopping a PR is mostly distributing existing commits across stacked branches.
+When the user says **chisel**, read the whole change against its original base, through the cumulative tip for a stack, including pending local edits. Use the PR discussion and available conversation to recover why the work changed direction. State the outcome the exploration showed was worth pursuing. Ask what you would build from the base today if the prototype had never existed. A smaller implementation, a fresh start or shipping nothing can each be the right answer.
+
+Propose cutting roughly 80% of the explored changes. Use that target to challenge whole ideas and layers. Judge each cut by what the user would lose. Keep the behavior and evidence needed for the outcome even when that means retaining more. Name what to keep or rebuild and why, then list concrete cuts and their costs. Let the user push back before applying them. Leave discarded published ideas in the closed PR, where its diff and discussion remain available. Before rewriting its branch or cutting unpublished edits, check what the PR actually preserves. Save any work the cuts would otherwise erase in a local commit or patch. Split surviving work only when it earns separate review.
 
 ## Lifecycle protocol
 
-- **At PR creation**, **before marking ready for review**, and **when reviewing**, apply the fission tests:
+- At PR creation, ready-time and review, apply the fission tests to work proposed for shipping. Defer them for exploratory work while brainstorming:
   - *The and-test*: group the actual acceptance evidence by the decision it settles. If one claim can pass while another remains open, sketch the smallest working lower layer that proves the first, including its dependencies and tests. Place the remaining decision and integrated proof at the tip. Offer the strongest viable split in the owner-facing verdict, even if you prefer keeping one PR. Keep a fix and the evidence for that same claim together.
-  - *The piggyback test*: any change that entered as "while we're at it" is a candidate layer.
-- **When scope grows inside an open PR** (a piggyback lands), record it immediately in a "Piggybacks" ledger in the PR body, one line per item **stating the verdict**: "rides — must be understood with the feature: <reason>" or "separable — chop offered". The fission decision at ready-time then reads off the ledger instead of anyone's memory.
-- When a test fires, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
+  - *The piggyback test*: for a “while we’re at it” change, consider dropping it first. Record the verdict in the PR’s Piggybacks ledger when deciding scope. Drop it, explain why it belongs with the feature, or offer a separate layer if it has independent value.
+- When retained work warrants a split, **offer the chop** into a stack (mechanics below); the user decides. Layers split by "must be understood together", never by file type: a rule or doc whose evidence is the feature's code rides with the feature.
 - Use the consumer’s PR template when present, otherwise use the [shared template](references/pull_request_template.md). Every PR body carries the template’s "Architecture delta" and "Unusually complex changes requiring reviewer attention" sections. Use the template’s guiding questions to challenge both the implementation and the requirement: seek a simpler approach, assess whether the requirement justifies the complexity, and consider relaxing or dropping it. Simplify or explain retained complexity and its tradeoff; propose requirement changes explicitly rather than silently dropping agreed behavior. Reviewers challenge the same choices. Write "None" when nothing needs special attention.
 - Authors update the owning wiki page in the first layer that changes a documented requirement or delivers planned behavior. Record measured results in the layer that supplies the evidence. Reviewers flag stale claims on the owning pages at each layer’s head, including pages outside the diff.
 - At creation, ready-time and review, use `system-design-diagram` when a README architecture diagram or a boundary, store, or data path it depicts changes. In read-only review, independently assess the resulting system even when the diagram is untouched. Use the skill for the Architecture delta section.
