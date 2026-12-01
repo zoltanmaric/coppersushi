@@ -85,7 +85,7 @@ class EvaluationTests(unittest.TestCase):
             graph = pipelines[pipeline]
             return (graph - graph.only_nodes_with_namespaces(["prepare_price_history"])).to_outputs(output)
 
-        training = through("training", "historical_price_features")
+        training = through("training", "train_archive_fit.training_rows")
         inference = through("inference", "requested_price_features")
         detail = through("issue_detail", "requested_price_features")
         self.assertEqual(inference.nodes, detail.nodes)
@@ -105,7 +105,7 @@ class EvaluationTests(unittest.TestCase):
                 issued = execute(inference, **inputs, **{"params:delivery_date": day,
                                                          "params:require_complete": True})
                 assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
-                same_day = window.filter(pl.col("delivery_date") == day)
+                same_day = window.filter(pl.col("delivery_date") == day).drop("target")
                 self.assertEqual(same_day.height, expected_quarters)
                 assert_frame_equal(same_day, issued, check_exact=True)
                 backtest_features = pipelines["__default__"].to_outputs("day_ahead_price_features")
@@ -241,6 +241,19 @@ class EvaluationTests(unittest.TestCase):
             unscored = pl.read_parquet(original / "evaluation_predictions.parquet")
             self.assertNotIn("target", unscored.columns)
             self.assertEqual(unscored["fold"].unique().to_list(), [date(2026, 3, 1)])
+            # Issue the same DST day independently using the fit preserved by the backtest.
+            from forecasts.evaluation.fit_dataset import FitBundleDataset
+            from forecasts.kedro.price_flow.datasets import PublishedFit
+            day = date(2026, 3, 29)
+            window = required_training_window(day, c.train_start)
+            fit = FitBundleDataset(original).load().fits[window.end_exclusive]
+            published = PublishedFit(fit.models, fit.reference, window, c, fit.record.fit_id)
+            named = register_pipelines()["inference"]
+            issued = execute(named - named.only_nodes_with_namespaces(["prepare_price_history"]),
+                             price_snapshot=r.price_snapshot, forecast_run_config=c, published_fit=published,
+                             **{"params:delivery_date": day, "params:require_complete": True})
+            assert isinstance(issued, pl.DataFrame)
+            assert_frame_equal(issued, unscored.filter(pl.col("delivery_date") == day), check_exact=True)
             fresh_fit, = json.loads((original / "fit_diagnostics.json").read_bytes())
             labels = pl.read_parquet(original / "fit_labels/2026-03-01.parquet")
             examples = pl.read_parquet(original / "training_rows/2026-03-01.parquet")

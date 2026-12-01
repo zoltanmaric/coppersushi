@@ -4,6 +4,22 @@
 
 [The registered Kedro backtest](workflow.py) builds point-in-time features for the complete period. [Training](fit_pipeline.py) expands the history at each refit date and publishes the fit. [Forecasting](forecast_pipeline.py) reloads it for the delivery days it serves. [Scoring](scoring.py) joins the fixed forecasts to realised prices. The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
 
+```mermaid
+flowchart TD
+    collect["Collect declared sources"] --> snapshot[("Verified snapshot")]
+    snapshot -->|Price revisions| features["Prepare features at each cutoff"]
+    features -->|Training examples' features| train["Train scheduled fits"]
+    snapshot -->|Eligible labels| train
+    train --> fits[("Model and reference artifacts")]
+    fits --> predict["Forecast delivery days"]
+    features -->|Delivery quarters' features| predict
+    predict -->|Fixed quantiles and fit IDs| score["Score forecasts"]
+    snapshot -->|Realised prices| score
+    fits -->|Verify issuing fit| score
+    click collect "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
+    click features "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/model/README.md"
+```
+
 ```sh
 pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loaded-snapshot --output data/forecasts/evaluations/baseline
 ```
