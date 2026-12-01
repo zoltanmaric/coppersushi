@@ -14,7 +14,8 @@ import polars as pl
 from pydantic import StringConstraints, TypeAdapter
 
 from forecasts.config import RunConfig
-from forecasts.inputs.selection import PriceHistoryReader
+from forecasts.inputs.selection import PriceSource
+from forecasts.inputs.prices import PriceHistory, PriceVersions
 from forecasts.market import cutoff, require_quarters
 from forecasts.model.contracts import FittedMonth, Predictor, Reference
 from forecasts.model.coverage import require_static_features
@@ -50,14 +51,15 @@ def trained_month(models: dict[str, CatBoostRegressor], reference: Reference, fi
 @cache
 def monthly_training() -> Pipeline:
     return Pipeline([
-        table_node(select_training_data, ["reader", "historical_features", "fit_day", "train_start"], "training_rows"),
+        table_node(select_labels, ["prices", "fit_day"], "fit_labels"),
+        table_node(pair_training_labels, ["fit_labels", "historical_features", "fit_day", "train_start"], "training_rows"),
         Node(fit_models, ["training_rows", "config", "fit_day"], "monthly_models"),
-        Node(fit_reference, ["reader", "training_rows", "fit_day", "config"], "seasonal_reference"),
+        Node(fit_reference, ["prices", "training_rows", "fit_labels", "config"], "seasonal_reference"),
         Node(trained_month, ["monthly_models", "seasonal_reference", "fit_day", "config", "training_rows"], "monthly_fit"),
     ])
 
 
-def fit_month(reader: PriceHistoryReader, features: DataFrame[Features], fit_day: date,
+def fit_month(reader: PriceSource, features: DataFrame[Features], fit_day: date,
               config: RunConfig, directory: Path,
               restore_models: Path | None = None) -> FittedMonth:
     """Fit and save a month's models using labels eligible at its first issue.
@@ -66,14 +68,15 @@ def fit_month(reader: PriceHistoryReader, features: DataFrame[Features], fit_day
     loads the fixed models and recalibrates the reference from eligible history.
     """
     if restore_models is None:
-        fitted = cast(TrainedMonth, execute(monthly_training(), reader=reader, historical_features=features,
+        fitted = cast(TrainedMonth, execute(monthly_training(), prices=reader, historical_features=features,
                                             fit_day=fit_day, train_start=config.train_start, config=config))
         save_models(directory, fitted.models)
         models: dict[str, Predictor] = dict(fitted.models)
         reference, training_count = fitted.reference, fitted.training_rows
     else:
-        training = select_training_data(reader, features, fit_day, config.train_start)
-        reference = fit_reference(reader, training, fit_day, config)
+        labels = select_labels(reader, fit_day)
+        training = pair_training_labels(labels, features, fit_day, config.train_start)
+        reference = fit_reference(reader, training, labels, config)
         training_count = len(training)
         models = load_models(restore_models, config)
         directory.mkdir(parents=True, exist_ok=True)
@@ -82,14 +85,19 @@ def fit_month(reader: PriceHistoryReader, features: DataFrame[Features], fit_day
     return FittedMonth(models, reference, training_count, {})
 
 
-def select_training_data(reader: PriceHistoryReader, features: DataFrame[Features],
+def select_training_data(reader: PriceSource, features: DataFrame[Features],
+                         fit_day: date, start: date) -> DataFrame[TrainingRows]:
+    return pair_training_labels(select_labels(reader, fit_day), features, fit_day, start)
+
+
+def pair_training_labels(fit_labels: DataFrame[PriceVersions] | DataFrame[PriceHistory], features: DataFrame[Features],
                          fit_day: date, start: date) -> DataFrame[TrainingRows]:
     """Pair earlier features with label versions eligible at this fit's cutoff.
 
     Feature rows retain their own historical cutoffs. Scoring truth is never
     used here. Require eligible labels on the entire training grid.
     """
-    labels = select_labels(reader, fit_day)
+    labels = dict(fit_labels.select("valid_utc", "price_eur_mwh").iter_rows())
     training_rows = cast(DataFrame[Features], features.filter(
         (pl.col("delivery_date") >= start) & (pl.col("delivery_date") < fit_day)
     ))

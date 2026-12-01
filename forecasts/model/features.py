@@ -11,7 +11,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.inputs.prices import PriceHistory, PriceVersions
-from forecasts.inputs.selection import InputReader, PriceHistoryReader
+from forecasts.inputs.selection import PriceSource, eligible_prices
 from forecasts.market import cutoff, issue_deadline, quarters, require_quarters
 from forecasts.model.calendar import assemble_price_calendar
 from forecasts.model.contracts import FloatArray
@@ -22,7 +22,7 @@ from forecasts.model.price_features import assemble_lag_features, match_lags
 from forecasts.model.tables import Features, TrainingRows
 
 
-def build_features(reader: PriceHistoryReader, start: date, end: date, *,
+def build_features(reader: PriceSource, start: date, end: date, *,
                    complete_from: date) -> DataFrame[Features]:
     """Build features at each day's issue cutoff, requiring coverage from complete_from inclusive."""
     if start >= end:
@@ -37,12 +37,12 @@ def build_features(reader: PriceHistoryReader, start: date, end: date, *,
     return rows
 
 
-def build_day_features(reader: PriceHistoryReader, day: date, live: bool = False,
+def build_day_features(reader: PriceSource, day: date, live: bool = False,
                        issue_time: datetime | None = None, *,
                        require_complete: bool = False) -> DataFrame[Features]:
     """Build one day from eligible prices, using the actual issue time in live mode."""
     issue = FeatureIssue(day, issue_deadline(day, live, issue_time), live, require_complete)
-    return cast(DataFrame[Features], execute(day_feature_operation(), reader=reader, issue=issue))
+    return cast(DataFrame[Features], execute(day_feature_operation(), prices=reader, issue=issue))
 
 
 @dataclass(frozen=True)
@@ -67,14 +67,10 @@ def delivery_quarters(issue: FeatureIssue) -> list[datetime]:
     return list(quarters(issue.day, issue.day + timedelta(days=1)))
 
 
-def select_observations(reader: PriceHistoryReader, issue: FeatureIssue) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
+def select_observations(prices: PriceSource, issue: FeatureIssue) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
     """Keep the original revision evidence supplied by the snapshot reader."""
     earliest = issue.day - timedelta(days=max(LAGS))
-    observations: DataFrame[PriceVersions] | DataFrame[PriceHistory]
-    if isinstance(reader, InputReader):
-        observations = reader.price_versions(issue.day, issue.deadline, live=issue.live, earliest_day=earliest)
-    else:
-        observations = reader.price_history(issue.day, issue.deadline, live=issue.live, earliest_day=earliest)
+    observations = eligible_prices(prices, issue.day, issue.deadline, live=issue.live, earliest_day=earliest)
     if issue.require_complete:
         require_lag_coverage(observations, issue.day, issue.deadline)
     return observations
@@ -89,7 +85,7 @@ def validate_day_features(rows: DataFrame[Features], issue: FeatureIssue) -> Dat
 @cache
 def day_feature_operation() -> Pipeline:
     return Pipeline([
-        table_node(select_observations, ["reader", "issue"], "selected_price_revisions"),
+        table_node(select_observations, ["prices", "issue"], "selected_price_revisions"),
         Node(delivery_quarters, "issue", "delivery_quarters"),
         table_node(match_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
         table_node(assemble_lag_features, ["selected_price_revisions", "delivery_quarters", "lag_revisions"], "price_features"),

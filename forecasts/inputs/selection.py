@@ -1,7 +1,7 @@
 """Read source records under the historical or live availability contract."""
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
-from typing import Protocol, cast
+from typing import Protocol
 
 from pandera.typing.polars import DataFrame
 import polars as pl
@@ -40,15 +40,24 @@ class InputReader:
     def price_versions(self, day: date, deadline: datetime, *, live: bool = False,
                        earliest_day: date | None = None) -> DataFrame[PriceVersions]:
         """Retain the revision identity of each selected physical quarter."""
-        candidates = self._prices
-        if earliest_day is not None:
-            candidates = cast(DataFrame[PriceVersions], candidates.filter(
-                pl.col("valid_utc").dt.convert_time_zone(str(BERLIN)).dt.date() >= earliest_day))
-        return select_history(candidates, day, deadline, live)
+        return select_history(self._prices, day, deadline, live, earliest_day=earliest_day)
 
     def realized_prices(self) -> PriceSeries:
         """Read the latest retained prices for retrospective scoring or diagnostics."""
         return dict(latest_versions(self._prices).select("valid_utc", "price_eur_mwh").iter_rows())
+
+
+PriceSource = DataFrame[PriceVersions] | PriceHistoryReader
+
+
+def eligible_prices(source: PriceSource, day: date, deadline: datetime, *, live: bool,
+                    earliest_day: date | None) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
+    """Select the issue-time window, keeping revision identity where the source supplies it."""
+    if isinstance(source, pl.DataFrame):
+        return select_history(source, day, deadline, live, earliest_day=earliest_day)
+    if isinstance(source, InputReader):
+        return source.price_versions(day, deadline, live=live, earliest_day=earliest_day)
+    return source.price_history(day, deadline, live=live, earliest_day=earliest_day)
 
 
 def select_records(tables: Mapping[str, pa.Table | list[Row]], day: date, live: bool = False, issue_time: datetime | None = None) -> dict[str, list[Row]]:

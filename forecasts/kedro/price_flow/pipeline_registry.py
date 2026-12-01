@@ -20,7 +20,6 @@ from forecasts.evaluation.backtest import prediction_table
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
-from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
 from forecasts.model.features import build_features, day_feature_operation, replay_issue
@@ -38,10 +37,6 @@ def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchi
                 "raw_key": f"raw/prices/{checksum}/{Path(original['path']).name}"}
     rows = price_revision_rows(prices, checksum, evidence)
     return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
-
-
-def price_reader(snapshot: DataFrame[PriceVersions]) -> InputReader:
-    return InputReader({"prices": snapshot.to_arrow()})
 
 
 class ReplayDates(BaseModel):
@@ -104,13 +99,15 @@ def register_pipelines() -> dict[str, Pipeline]:
              {"delivery_day": "day", "fit_day": "fit_day", "train_start": "train_start"}, name="unpack_replay_dates"),
     ], namespace="resolve_replay_dates", inputs="run_settings", parameters="delivery_date",
        outputs={"day", "config", "fit_day", "train_start"})
-    inputs = snapshot + dates + Pipeline([Node(price_reader, "price_snapshot", "reader")])
-    history = Pipeline([table_node(build_features, {"reader": "reader", "start": "train_start", "end": "fit_day",
+    inputs = snapshot + dates
+    history = Pipeline([table_node(build_features, {"reader": "price_snapshot", "start": "train_start", "end": "fit_day",
                                                   "complete_from": "train_start"}, "historical_features")])
-    train = history + Pipeline(monthly_training(), namespace="fit_month", inputs=monthly_training().inputs(),
-                               outputs="monthly_fit")
+    training = monthly_training()
+    training_inputs = {name: name for name in training.inputs()}
+    training_inputs["prices"] = "price_snapshot"
+    train = history + Pipeline(training, namespace="fit_month", inputs=training_inputs, outputs="monthly_fit")
     daily = Pipeline([Node(replay_issue, ["day", "params:require_complete"], "issue"), day_feature_operation()],
-                     namespace="build_day_features", inputs={"day", "reader"}, parameters="require_complete",
+                     namespace="build_day_features", inputs={"day": "day", "prices": "price_snapshot"}, parameters="require_complete",
                      outputs="model_inputs")
     predict = daily + Pipeline([
         Node(open_monthly_fit, ["monthly_fit", "fit_day", "config"], ["fitted_models", "fitted_reference", "fit_id"]),

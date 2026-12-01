@@ -6,22 +6,23 @@ import numpy as np
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import QUANTILES, RunConfig
-from forecasts.inputs.selection import PriceHistoryReader
+from forecasts.inputs.selection import PriceSource
+from forecasts.inputs.prices import PriceHistory, PriceVersions
 from forecasts.market import BERLIN
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.model.labels import select_labels
 from forecasts.model.tables import Features, TrainingRows
 
 
-def fit_reference(reader: PriceHistoryReader, rows: DataFrame[TrainingRows],
-                  fit_day: date, config: RunConfig) -> Reference:
+def fit_reference(prices: PriceSource, rows: DataFrame[TrainingRows],
+                  fit_labels: DataFrame[PriceVersions] | DataFrame[PriceHistory], config: RunConfig) -> Reference:
     """Calibrate five error offsets using eligible training labels only.
 
     Historical fallback medians use information available at each historical
     issue. Reject a fit without enough errors or history for all local quarters.
     """
     history_start = config.history_start
-    labels = {t: v for t, v in select_labels(reader, fit_day).items() if t.astimezone(BERLIN).date() >= history_start}
+    labels = {t: v for t, v in fit_labels.select("valid_utc", "price_eur_mwh").iter_rows() if t.astimezone(BERLIN).date() >= history_start}
     medians = _quarter_medians(labels, config.reference_min_per_quarter)
     if set(medians) != set(range(96)):
         raise ValueError("Insufficient reference history for every local quarter")
@@ -29,7 +30,7 @@ def fit_reference(reader: PriceHistoryReader, rows: DataFrame[TrainingRows],
     for (day, lag1, lag7, quarter), actual in zip(
             rows.select("delivery_date", "price_lag_1", "price_lag_7", "quarter_of_day").iter_rows(), rows["target"]):
         if lag1 is None and lag7 is None and day not in past:
-            earlier = {t: v for t, v in select_labels(reader, day).items() if t.astimezone(BERLIN).date() >= history_start}
+            earlier = {t: v for t, v in select_labels(prices, day).select("valid_utc", "price_eur_mwh").iter_rows() if t.astimezone(BERLIN).date() >= history_start}
             past[day] = _quarter_medians(earlier, config.reference_min_per_quarter)
         estimate = _simple_estimate(lag1, lag7, quarter, past.get(day, {}))
         if estimate is None:

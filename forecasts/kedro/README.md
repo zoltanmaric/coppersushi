@@ -12,7 +12,7 @@ pixi run --manifest-path ../../pyproject.toml kedro run
 pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
 ```
 
-Expand **fit_month** to see how eligible training rows feed both the quantile fit and the reference. Expand **build_day_features** to inspect the observations, lag matches and calendar inputs for one issue. The monthly and daily forecast functions run those same Kedro operations in memory. The replay catalog persists their intermediate tables.
+Follow **price_snapshot** directly into historical features, monthly fitting, or delivery-day features. Expand **fit_month** and open **fit_labels** to inspect the price revisions eligible at the fit cutoff. Training rows and reference calibration use that same selection. Expand **build_day_features** to inspect the observations, lag matches and calendar inputs for one issue. The monthly and daily forecast functions run those same Kedro operations in memory. The replay catalog persists their intermediate tables.
 
 Open **training_rows** to inspect the eligible target next to its delivery quarter and features. Its producer shows the Pandera declaration used by monthly training. **fit_models** and **fit_reference** both consume this table. At inference, follow a `delivery_utc` from **price_features** to **model_inputs** and **final_forecast**. Each Parquet preview shows up to 100 rows and the stored column types. After a successful run, `.viz/stats.json` supplies the full row count, column count and file size for the Parquet tables in that run. The final table includes the fit date, selected model, ordered quantiles and raw model outputs.
 

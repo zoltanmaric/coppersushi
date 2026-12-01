@@ -28,6 +28,10 @@ historical_features:
   <<: *table
   filepath: data/historical_features.parquet
 
+fit_month.fit_labels:
+  <<: *table
+  filepath: data/fit_labels.parquet
+
 fit_month.training_rows:
   <<: *table
   filepath: data/training_rows.parquet
