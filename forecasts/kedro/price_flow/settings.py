@@ -3,14 +3,14 @@ from pathlib import Path
 
 from omegaconf.resolvers import oc
 
-from .hooks import ParquetStatsHook
+from .hooks import ReplayStatsHook
 
 
 def forecast_path(relative: str) -> str:
     return str(Path(__file__).resolve().parents[2] / relative)
 
 
-HOOKS = (ParquetStatsHook(),)
+HOOKS = (ReplayStatsHook(),)
 
 CONFIG_LOADER_ARGS = {
     'base_env': 'base',

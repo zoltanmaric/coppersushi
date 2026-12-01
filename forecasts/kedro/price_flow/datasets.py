@@ -18,7 +18,7 @@ from pydantic import TypeAdapter
 from forecasts.model.training import MonthlyFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
-from kedro_datasets._typing import TablePreview
+from kedro_datasets._typing import JSONPreview, TablePreview
 from kedro_datasets.polars import EagerPolarsDataset
 
 
@@ -96,6 +96,27 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
             staging.rename(path)
         self.published_path = path
         logging.getLogger(__name__).info("Published monthly_fit %s", path.parent.name)
+
+    def _bundle_files(self) -> tuple[Path, dict[str, int]]:
+        path = self.published_path or Path(self._get_load_path())
+        return path, {file.name: file.stat().st_size for file in sorted(path.iterdir()) if file.is_file()}
+
+    def bundle_stats(self) -> dict[str, int]:
+        _, files = self._bundle_files()
+        return {"file_size": sum(files.values())}
+
+    def preview(self) -> JSONPreview:
+        """Show the catalog version and its saved evidence without loading model binaries."""
+        path, files = self._bundle_files()
+        manifest = json.loads((path / "manifest.json").read_bytes())
+        return JSONPreview(json.dumps({
+            "fit_id": path.parent.name,
+            "fit_day": manifest["fit_day"],
+            "files_bytes": files,
+            "config": manifest["config"],
+            "reference": json.loads((path / "reference.json").read_bytes()),
+            "failures": json.loads((path / "failures.json").read_bytes()),
+        }))
 
     def _describe(self) -> dict[str, str]:
         return {"filepath": str(self._filepath), "version": str(self._version)}

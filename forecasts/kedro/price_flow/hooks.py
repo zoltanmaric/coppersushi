@@ -1,4 +1,4 @@
-"""Supply stock Kedro-Viz with statistics for the replay's saved Parquet tables."""
+"""Supply stock Kedro-Viz with statistics for the replay's saved artifacts."""
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,10 +8,10 @@ from kedro.framework.hooks import hook_impl
 from kedro.io import DataCatalog
 from kedro.pipeline import Pipeline
 
-from .datasets import PriceTable
+from .datasets import MonthlyFitDataset, PriceTable
 
 
-class ParquetStatsHook:
+class ReplayStatsHook:
     @hook_impl(trylast=True)
     def after_pipeline_run(self, run_params: dict[str, Any], catalog: DataCatalog, pipeline: Pipeline) -> None:
         project = Path(run_params["project_path"])
@@ -22,6 +22,11 @@ class ParquetStatsHook:
             dataset = catalog.get(name)
             if isinstance(dataset, PriceTable):
                 stats[name] = dataset.parquet_stats()
+
+        for name in sorted(pipeline.datasets() & set(catalog.filter(by_type=MonthlyFitDataset))):
+            fit = catalog.get(name)
+            if isinstance(fit, MonthlyFitDataset):
+                stats[name] = fit.bundle_stats()
 
         stats_file.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=stats_file.parent) as tmp:
