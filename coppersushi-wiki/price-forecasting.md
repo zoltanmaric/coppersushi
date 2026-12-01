@@ -23,4 +23,4 @@ The [research index](price-forecasting/research/index.md) owns proposals, relati
 
 ## Inspecting price features
 
-The [Kedro replay](../forecasts/kedro/README.md) exposes the revision IDs and historical timing evidence behind the first two lag prices in its September 30, 2026 preview. All 96 delivery quarters and ten price features matched the registered backtest within its numerical tolerance for that day.
+The [executable Kedro replay](../forecasts/kedro/README.md) runs archive preparation, feature construction, training and prediction. Training and inference consume the same point-in-time feature table. Expand the feature operation to follow a quarter’s information cutoff and SMARD revision into its lag value, then match the forecast’s fit ID to the published bundle. The September 30, 2026 run produced 30,912 feature rows, 30,816 labeled training rows and 96 forecast quarters. A fresh inference process using the saved fit reproduced all 96 rows. Historical publication timing is assumed.
