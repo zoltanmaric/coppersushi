@@ -12,7 +12,9 @@ from kedro_datasets.polars import EagerPolarsDataset
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import BacktestArtifacts, FitRecord, fit_scheduled_models, forecast_delivery_days
+from forecasts.evaluation.backtest import BacktestArtifacts, FitRecord
+from forecasts.evaluation.fit_pipeline import training_partitions_catalog, training_pipeline
+from forecasts.evaluation.forecast_pipeline import forecast_pipeline
 from forecasts.evaluation.contracts import BacktestPredictions, Predictions, ScoredPredictions
 from forecasts.evaluation.scoring import score_forecasts
 from forecasts.inputs.input_types import Report
@@ -46,13 +48,12 @@ def score_predictions(rows: DataFrame[Predictions], fits: list[FitRecord], cross
 
 def backtest_pipeline() -> Pipeline:
     """The executable evaluation shared by the tracked runner, local CLI and Viz."""
-    prices, config, artifacts = "verified_price_snapshot", "forecast_run_config", "backtest_artifacts"
+    prices, config = "verified_price_snapshot", "forecast_run_config"
     features, fits, predictions = "day_ahead_price_features", "fit_diagnostics", "evaluation_predictions"
     return Pipeline([
         table_node(prepare_features, [prices, config], features),
-        Node(fit_scheduled_models, [prices, features, config, artifacts], fits),
-        Node(forecast_delivery_days, [fits, features, config, artifacts],
-             {"evaluation_predictions": predictions, "raw_crossings": "raw_crossings"}),
+        training_pipeline(),
+        forecast_pipeline(),
         Node(score_predictions, [predictions, fits, "raw_crossings", prices, config],
              {"scored_predictions": "scored_predictions", "evaluation_report": "evaluation_report"}),
     ])
@@ -61,6 +62,7 @@ def backtest_pipeline() -> Pipeline:
 BACKTEST_RESULT_FILES = {
     "day_ahead_price_features": "features.parquet",
     "fit_diagnostics": "fit_diagnostics.json",
+    "forecast_delivery_days.forecast_quarters": "forecast_quarters.parquet",
     "evaluation_predictions": "evaluation_predictions.parquet",
     "raw_crossings": "raw_crossings.json",
     "scored_predictions": "predictions.parquet",
@@ -77,18 +79,20 @@ def backtest_results_catalog(output: Path) -> dict[str, AbstractDataset]:
             datasets[name] = EagerPolarsDataset(filepath=path, file_format="parquet", save_args={"compression": "zstd"})
         else:
             datasets[name] = JSONDataset(filepath=path, save_args={"indent": 2, "allow_nan": False})
-    return datasets
+    return {**datasets, **training_partitions_catalog(output)}
 
 
 def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_models: Path | None = None) -> Report:
     """Run the registered evaluation on a verified snapshot and persist its scored outputs."""
+    graph = backtest_pipeline()
     catalog = DataCatalog({
+        **{name: MemoryDataset(copy_mode="assign") for name in graph.datasets()},
         **backtest_results_catalog(output),
         "verified_price_snapshot": MemoryDataset(data=reader.price_snapshot, copy_mode="assign"),
         "forecast_run_config": MemoryDataset(data=config, copy_mode="assign"),
         "backtest_artifacts": MemoryDataset(data=BacktestArtifacts(output, restore_models), copy_mode="assign"),
     })
-    SequentialRunner().run(backtest_pipeline(), catalog)
+    SequentialRunner().run(graph, catalog)
     return cast(Report, catalog.load("evaluation_report"))
 
 

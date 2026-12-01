@@ -107,7 +107,9 @@ class EvaluationTests(unittest.TestCase):
         graph = register_pipelines()["__default__"]
         self.assertEqual(graph.nodes, backtest_pipeline().nodes)
         consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
-        self.assertEqual({node.func.__name__ for node in consumers}, {"fit_scheduled_models", "forecast_delivery_days"})
+        self.assertEqual({node.namespace for node in consumers}, {"train_model", "forecast_delivery_days"})
+        for namespace in ("train_model", "forecast_delivery_days"):
+            self.assertGreater(len(graph.only_nodes_with_namespaces([namespace]).nodes), 1)
         predict, = graph.only_nodes_with_outputs("evaluation_predictions").nodes
         self.assertNotIn("verified_price_snapshot", predict.inputs)
         score, = graph.only_nodes_with_outputs("evaluation_report").nodes
@@ -228,6 +230,13 @@ class EvaluationTests(unittest.TestCase):
             self.assertNotIn("target", unscored.columns)
             self.assertEqual(unscored["fold"].unique().to_list(), [date(2026, 3, 1)])
             fresh_fit, = json.loads((original / "fit_diagnostics.json").read_bytes())
+            labels = pl.read_parquet(original / "fit_labels/2026-03-01.parquet")
+            examples = pl.read_parquet(original / "training_rows/2026-03-01.parquet")
+            self.assertEqual(examples.height, fresh_fit["training_rows"])
+            self.assertEqual(examples["delivery_date"].max(), date(2026, 2, 28))
+            paired = examples.join(labels.select("valid_utc", "price_eur_mwh"), left_on="delivery_utc",
+                                   right_on="valid_utc", how="left", validate="1:1")
+            self.assertTrue(paired["target"].equals(paired["price_eur_mwh"]))
             restored_fit, = json.loads((restored / "fit_diagnostics.json").read_bytes())
             self.assertEqual(fresh_fit, restored_fit)
             self.assertEqual((restored / "models/2026-03-01/prices.cbm").read_bytes(),

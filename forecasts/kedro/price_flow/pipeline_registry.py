@@ -106,7 +106,7 @@ def register_pipelines() -> dict[str, Pipeline]:
     training = Pipeline([
         Node(resolve_training_window, [config, day], "training_window"),
         Pipeline(model_training(), inputs={"prices": "price_snapshot"}),
-    ], namespace="train_model", inputs={shared, "price_snapshot", config}, parameters="delivery_date",
+    ], namespace="train_archive_fit", inputs={shared, "price_snapshot", config}, parameters="delivery_date",
        outputs="published_fit")
 
     forecast = Pipeline([

@@ -46,14 +46,14 @@ day_ahead_price_features:
     kedro-viz:
       layer: Model inputs
 
-train_model.fit_labels:
+train_archive_fit.fit_labels:
   <<: *table
   filepath: data/fit_labels.parquet
   metadata:
     kedro-viz:
       layer: Standardized prices
 
-train_model.training_rows:
+train_archive_fit.training_rows:
   <<: *table
   filepath: data/training_rows.parquet
   metadata:
@@ -159,3 +159,25 @@ quarter_trace:
 '{intermediate}':
   type: MemoryDataset
   copy_mode: assign
+
+train_model.fit_labels: &fit_partitions
+  type: partitions.PartitionedDataset
+  path: ${globals:backtest_output}/fit_labels
+  dataset:
+    type: polars.EagerPolarsDataset
+    file_format: parquet
+    save_args:
+      compression: zstd
+  filename_suffix: .parquet
+  overwrite: true
+
+train_model.training_rows:
+  <<: *fit_partitions
+  path: ${globals:backtest_output}/training_rows
+
+forecast_delivery_days.forecast_quarters:
+  <<: *table
+  filepath: ${globals:backtest_output}/forecast_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs

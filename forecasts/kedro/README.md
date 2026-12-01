@@ -12,6 +12,8 @@ pixi run --manifest-path ../../pyproject.toml kedro run
 pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
 ```
 
+Use one Viz server for this forecast project. The pipeline selector switches between the backtest, individual jobs and the saved-quarter inspector. In the default backtest, expand **train_model** to see how each training window selects eligible revisions, pairs labels with features, fits the price model, calibrates the reference and publishes the fit. Expand **forecast_delivery_days** to follow the forecast quarters and verified fits into daily predictions. Training partitions are saved by fit date under `fit_labels/` and `training_rows/`.
+
 Open **evaluation_predictions** for forecasts before scoring, **scored_predictions** for the same quarters with their realised outcomes, and **evaluation_report** for the aggregate result. **fit_diagnostics** identifies the fits reused across delivery days. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
 
 ## Follow one quarter
