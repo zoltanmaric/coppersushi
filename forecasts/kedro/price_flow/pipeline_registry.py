@@ -1,5 +1,5 @@
 """Bind forecast functions to the historical replay catalog."""
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -10,7 +10,7 @@ import pyarrow as arrow
 import polars as pl
 
 from forecasts.evaluation.contracts import Predictions
-from forecasts.model.contracts import DayForecast
+from forecasts.model.price_features import DeliveryQuarters
 from forecasts.model.tables import Features
 from .datasets import PublishedFit
 
@@ -21,7 +21,8 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import FeatureRequest, build_day_ahead_price_features, day_feature_operation, historical_feature_request, select_delivery_features
+from forecasts.model.features import (build_day_ahead_price_features, day_feature_operation, delivery_quarters,
+                                      historical_feature_request, select_delivery_features, select_observations)
 from forecasts.model.prediction import predict_day
 from forecasts.model.training import model_training, training_feature_requests
 from forecasts.model.window import TrainingWindow, required_training_window
@@ -51,8 +52,9 @@ def replay_training_window(config: RunConfig, delivery_date: str) -> TrainingWin
     return required_training_window(_delivery_day(delivery_date, config), config.train_start)
 
 
-def delivery_feature_request(config: RunConfig, delivery_date: str, require_complete: bool) -> FeatureRequest:
-    return historical_feature_request(_delivery_day(delivery_date, config), require_complete)
+def replay_delivery_quarters(config: RunConfig, delivery_date: str) -> DataFrame[DeliveryQuarters]:
+    day = _delivery_day(delivery_date, config)
+    return delivery_quarters(historical_feature_request(day, False))
 
 
 def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig, delivery_date: str) -> DataFrame[Features]:
@@ -73,15 +75,6 @@ class IssuedPredictions(Predictions):
     fit_id: str = pa.Field(str_length={"min_value": 1})
 
 
-@dataclass(frozen=True)
-class ReplayForecast:
-    """Daily predictions with the identity and settings of their generating fit."""
-    forecast: DayForecast
-    fit_id: str
-    fit_day: date
-    config: RunConfig
-
-
 def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
     if fit.window != window:
         raise ValueError(f"Fit {fit.fit_id} does not match the requested training window")
@@ -91,16 +84,12 @@ def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) 
     return fit
 
 
-def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig) -> ReplayForecast:
+def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig) -> DataFrame[IssuedPredictions]:
     day = rows["delivery_date"].unique().item()
     _validate_fit(fit, required_training_window(day, config.train_start), config)
     forecast = predict_day(rows, fit.models, fit.reference, fit.config)
-    return ReplayForecast(forecast, fit.fit_id, fit.window.end_exclusive, fit.config)
-
-
-def issued_predictions(rows: DataFrame[Features], issued: ReplayForecast) -> DataFrame[IssuedPredictions]:
-    result = prediction_table(rows, issued.forecast, issued.fit_day, issued.config)
-    return IssuedPredictions.validate(result.with_columns(pl.lit(issued.fit_id).alias("fit_id")))
+    result = prediction_table(rows, forecast, fit.window.end_exclusive, fit.config)
+    return IssuedPredictions.validate(result.with_columns(pl.lit(fit.fit_id).alias("fit_id")))
 
 
 def register_pipelines() -> dict[str, Pipeline]:
@@ -114,7 +103,8 @@ def register_pipelines() -> dict[str, Pipeline]:
     shared = "day_ahead_price_features"
     history = table_node(historical_feature_rows, ["price_snapshot", config, day], "historical_features")
     delivery = Pipeline([
-        Node(delivery_feature_request, [config, day, complete], "request"),
+        table_node(replay_delivery_quarters, [config, day], "delivery_quarters"),
+        table_node(select_observations, ["prices", "delivery_quarters", complete], "selected_price_revisions"),
         day_feature_operation(),
     ], inputs={"prices": "price_snapshot"})
 
@@ -132,8 +122,7 @@ def register_pipelines() -> dict[str, Pipeline]:
 
     forecast = Pipeline([
         table_node(select_forecast_quarters, [shared, config, day], "forecast_quarters"),
-        Node(forecast_with_fit, ["forecast_quarters", "published_fit", config], "day_forecast"),
-        table_node(issued_predictions, ["forecast_quarters", "day_forecast"], "final_forecast"),
+        table_node(forecast_with_fit, ["forecast_quarters", "published_fit", config], "final_forecast"),
     ], namespace="forecast_delivery_day", inputs={shared, "published_fit", config},
        parameters="delivery_date", outputs="final_forecast")
 

@@ -63,7 +63,14 @@ train_model.training_rows:
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.price_lags.selected_price_revisions:
+build_day_ahead_price_features.delivery_quarters:
+  <<: *table
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.selected_price_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
   metadata:

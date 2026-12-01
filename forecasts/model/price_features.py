@@ -17,6 +17,11 @@ class QuarterFeatures(pa.DataFrameModel):
         strict = True
 
 
+class DeliveryQuarters(QuarterFeatures):
+    """Physical delivery quarters and the information available as of one forecast cutoff."""
+    information_cutoff_utc: UTC
+
+
 class PriceFeatures(QuarterFeatures):
     """Price lags and daily summaries on the German local calendar."""
     price_lag_1: float = pa.Field(nullable=True)
@@ -31,7 +36,7 @@ class PriceFeatures(QuarterFeatures):
     price_day_7_max: float = pa.Field(nullable=True)
 
 
-def build_price_features(prices: DataFrame[PriceHistory], delivery: Sequence[datetime]) -> DataFrame[PriceFeatures]:
+def build_price_features(prices: DataFrame[PriceHistory], delivery: Sequence[datetime] | DataFrame[DeliveryQuarters]) -> DataFrame[PriceFeatures]:
     """Build local-clock lags and daily summaries from already eligible prices.
 
     Repeated clock quarters are averaged; nonexistent quarters remain missing.
@@ -60,7 +65,7 @@ class LagRevisions(LagValues):
 
 
 def match_lags(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory],
-               delivery: Sequence[datetime]) -> DataFrame[LagRevisions] | DataFrame[LagValues]:
+               delivery: Sequence[datetime] | DataFrame[DeliveryQuarters]) -> DataFrame[LagRevisions] | DataFrame[LagValues]:
     """Match physical quarters, retaining source identifiers when the reader provides them."""
     history = _local_clock(prices.filter(pl.col("price_eur_mwh").is_not_null()), "valid_utc")
     grid = _delivery_grid(delivery).join(pl.DataFrame({"lag_days": list(LAGS)}), how="cross")
@@ -71,12 +76,13 @@ def match_lags(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory],
     return LagValues.validate(matches.select(*LagValues.to_schema().columns))
 
 
-def _delivery_grid(delivery: Sequence[datetime]) -> pl.DataFrame:
-    return _local_clock(pl.DataFrame({"delivery_utc": delivery},
-                        schema={"delivery_utc": pl.Datetime("us", "UTC")}), "delivery_utc")
+def _delivery_grid(delivery: Sequence[datetime] | DataFrame[DeliveryQuarters]) -> pl.DataFrame:
+    timestamps = (delivery.select("delivery_utc") if isinstance(delivery, pl.DataFrame) else
+                  pl.DataFrame({"delivery_utc": delivery}, schema={"delivery_utc": pl.Datetime("us", "UTC")}))
+    return _local_clock(timestamps, "delivery_utc")
 
 
-def assemble_lag_features(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory], delivery: Sequence[datetime],
+def assemble_lag_features(prices: DataFrame[PriceVersions] | DataFrame[PriceHistory], delivery: Sequence[datetime] | DataFrame[DeliveryQuarters],
                           matches: DataFrame[LagValues] | DataFrame[LagRevisions]) -> DataFrame[PriceFeatures]:
     """Average all physical matches per lag and summarize each eligible local day."""
     clock = matches.group_by("delivery_utc").agg([

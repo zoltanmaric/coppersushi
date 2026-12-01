@@ -7,21 +7,25 @@ import polars as pl
 
 from forecasts.market import BERLIN, cutoff
 from forecasts.config import CALENDAR_COLUMNS, LAGS, PRICE_FEATURES, PRICE_UNAVAILABLE
-from forecasts.model.price_features import PriceFeatures
+from forecasts.model.price_features import DeliveryQuarters, PriceFeatures
 from forecasts.model.tables import CalendarFeatures, Features
 
 CLOCK_COLUMNS = ("delivery_utc", "delivery_date", "information_cutoff_utc", "utc_offset_minutes", "clock_fold")
 
 
-def build_calendar_features(timestamps: Sequence[datetime]) -> DataFrame[CalendarFeatures]:
+def build_calendar_features(timestamps: Sequence[datetime] | DataFrame[DeliveryQuarters]) -> DataFrame[CalendarFeatures]:
     """Derive the Berlin clock and calendar from the physical delivery quarters."""
-    local_times = [timestamp.astimezone(BERLIN) for timestamp in timestamps]
+    if isinstance(timestamps, pl.DataFrame):
+        deadlines = timestamps["information_cutoff_utc"].to_list()
+        physical = timestamps["delivery_utc"].to_list()
+    else:
+        physical = list(timestamps)
+        deadlines = [cutoff(timestamp.astimezone(BERLIN).date()) for timestamp in physical]
+    local_times = [timestamp.astimezone(BERLIN) for timestamp in physical]
     holiday_dates = set().union(*(holidays(year) for year in {local.year for local in local_times}))
-    deadlines = {day: cutoff(day) for day in {local.date() for local in local_times}}
     rows = []
-    for timestamp, local in zip(timestamps, local_times, strict=True):
+    for timestamp, local, deadline in zip(physical, local_times, deadlines, strict=True):
         day = local.date()
-        deadline = deadlines[day]
         offset = local.utcoffset()
         assert offset is not None  # local is explicitly Europe/Berlin-aware.
         rows.append({
