@@ -30,6 +30,12 @@ copy.onclick = async () => {
 };
 links.append(copy);
 
+let portTypes = {};
+fetch("/forecast-port-types").then(response => response.json()).then(contracts => {
+  portTypes = contracts;
+  updatePanel();
+});
+
 function updatePanel() {
   const properties = document.querySelector(".pipeline-metadata--visible .pipeline-metadata__properties");
   const row = properties?.querySelector('[data-label="File Path:"]');
@@ -42,6 +48,15 @@ function updatePanel() {
     links.remove();
   }
   if (properties) {
+    const selected = new URLSearchParams(location.search).get("sid");
+    for (const label of ["Inputs:", "Outputs:"]) {
+      const types = portTypes[selected]?.[label] ?? [];
+      const values = properties.querySelectorAll(`[data-label="${label}"] .pipeline-metadata__value`);
+      for (const [index, value] of values.entries()) {
+        if (types[index]) value.dataset.portType = types[index];
+        else delete value.dataset.portType;
+      }
+    }
     const rows = properties.querySelector('[data-test="metadata-stats-value-rows"]');
     properties.toggleAttribute("data-no-table-stats", !rows || rows.textContent === "N/A");
   }

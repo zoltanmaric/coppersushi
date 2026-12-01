@@ -1,12 +1,16 @@
 """Serve the local forecast metadata panel alongside Kedro-Viz."""
 from html import escape
 from importlib.resources import files
+from inspect import formatannotation, isclass, signature
 from pathlib import Path
+import re
+from typing import get_args, get_type_hints
 import subprocess
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
+from kedro.pipeline import Node
 from kedro_viz.api.apps import create_api_app_from_project
 from kedro_viz.data_access import data_access_manager
 from kedro_viz.integrations.kedro.data_loader import load_data
@@ -15,6 +19,32 @@ from kedro_viz.server import populate_data
 import pyarrow.parquet as pq
 
 from .datasets import PriceTable
+
+
+def port_types(node: Node) -> dict[str, list[str | None]]:
+    """Read the callable contract and bind it to the names used in the graph."""
+    func = node.func
+    hints = get_type_hints(func.__init__ if isclass(func) else func)
+    if isinstance(node._inputs, dict):
+        bindings = {param: node._inputs[param] for param in signature(func).parameters if param in node._inputs}
+    else:
+        bindings = dict(zip(signature(func).parameters, node.inputs))
+    inputs = [hints.get(param) for param in bindings]
+    result = func if isclass(func) else hints.get("return")
+    outputs = {}
+    if isinstance(node._outputs, str):
+        outputs[node._outputs] = result
+    elif isinstance(node._outputs, list):
+        outputs.update(zip(node._outputs, get_args(result)))
+    elif isinstance(node._outputs, dict):
+        args = get_args(result)
+        if len(args) == 2 and args[0] is str:
+            outputs = dict.fromkeys(node.outputs, args[1])
+    return {
+        label: [re.sub(r"(?:\b[A-Za-z_]\w*\.)+([A-Za-z_]\w*)", r"\1", formatannotation(hint)) if hint is not None else None
+                for hint in ports]
+        for label, ports in (("Inputs:", inputs), ("Outputs:", [outputs.get(name) for name in node.outputs]))
+    }
 
 
 def create_app() -> FastAPI:
@@ -48,6 +78,11 @@ def create_app() -> FastAPI:
     @app.get("/workflow")
     def page() -> HTMLResponse:
         return HTMLResponse(index)
+
+    @app.get("/forecast-port-types")
+    def contracts() -> dict[str, dict[str, list[str | None]]]:
+        return {task.id: port_types(task.kedro_obj) for task in data_access_manager.nodes.as_list()
+                if isinstance(task.kedro_obj, Node)}
 
     @app.get("/forecast-panel.js")
     def panel_script() -> FileResponse:

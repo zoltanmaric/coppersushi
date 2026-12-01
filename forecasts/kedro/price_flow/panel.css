@@ -7,3 +7,9 @@
 .forecast-settings > span { flex-basis: 100%; overflow-wrap: anywhere; }
 .forecast-settings a, .forecast-settings button { color: inherit; text-decoration: underline; }
 .forecast-settings button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+
+[data-port-type]::after {
+  content: " · " attr(data-port-type);
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
