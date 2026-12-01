@@ -181,8 +181,10 @@ class EvaluationTests(unittest.TestCase):
         a = paired_blocks(y, dict(reference=ref, model=pred), days, settings)
         self.assertEqual(a, paired_blocks(y, dict(reference=ref, model=pred), days, settings))
         self.assertEqual(a['model']['ci_95'], [1., 1.])
-        with self.assertRaisesRegex(ValueError, 'contiguous'):
-            paired_blocks(y[:2], dict(reference=ref[:2]), days[:2], settings)
+        short = paired_blocks(y[:2], dict(reference=ref[:2], model=pred[:2]), days[:2], settings)
+        self.assertEqual(short['model']['wis_difference'], 1.)
+        self.assertIsNone(short['model']['ci_95'])
+        self.assertIn('7 delivery days', short['model']['ci_unavailable_reason'])
 
     def test_late_candidates_do_not_change_selection_fitting_calibration_or_predictions(self) -> None:
         c, before = config(), history()
@@ -237,9 +239,12 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(set(before['target_missing']), {0})
             self.assertEqual(report['missing_truth'], 0)
             scored = pl.read_parquet(original / 'predictions.parquet')
-            partial = replace(c, evaluation_start=date(2026, 3, 10), end_exclusive=date(2026, 3, 24))
+            partial = replace(c, evaluation_start=date(2026, 3, 10), end_exclusive=date(2026, 3, 11))
             partial_dir = Path(temporary) / "partial"
-            evaluate(r, partial, partial_dir, restore_models=original / "models")
+            one_day = evaluate(r, partial, partial_dir, restore_models=original / "models")
+            prices, reference = (one_day["metrics"][name]["wis"] for name in ("prices", "reference"))
+            self.assertAlmostEqual(one_day["comparison"]["prices"]["wis_difference"], prices - reference)
+            self.assertIsNone(one_day["comparison"]["prices"]["ci_95"])
             expected = scored.filter((pl.col("delivery_date") >= partial.evaluation_start)
                                      & (pl.col("delivery_date") < partial.end_exclusive))
             assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)

@@ -272,7 +272,7 @@
       const c = D.report.comparison[model];
       const uncertainty = period === "all" && c?.ci_95
         ? `The full-period WIS difference is ${fmt(c.wis_difference)} €/MWh. Using ${D.config.bootstrap.block_days}-day blocks, the paired 95% interval is ${fmt(c.ci_95[0])} to ${fmt(c.ci_95[1])}.`
-        : period === "all" ? "" : "This monthly comparison is descriptive.";
+        : period === "all" ? (c?.ci_unavailable_reason ?? "") : "This monthly comparison is descriptive.";
       $("verdict-text").textContent =
         `The nominal 95% band contained ${pct(m.coverage_95)} of observed prices in this period. ${uncertainty}`;
       if (!m.rows) {

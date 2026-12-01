@@ -102,8 +102,12 @@ def paired_blocks(y: FloatArray, predictions: dict[str, FloatArray], days: Seque
     blocks = [unique[i:i + length] for i in range(len(unique) - length + 1)
               if all(unique[i + j] == unique[i] + timedelta(days=j)
                      for j in range(length))]
+    differences = {name: float(np.mean(wis(y, q) - wis(y, predictions["reference"])))
+                   for name, q in predictions.items() if name != "reference"}
     if not blocks:
-        raise ValueError("Insufficient contiguous days for block comparison")
+        return {name: {"wis_difference": difference, "ci_95": None,
+                       "ci_unavailable_reason": f"No contiguous block of {length} delivery days"}
+                for name, difference in differences.items()}
     sums = {}
     for name, q in predictions.items():
         daily: dict[date, list[float]] = defaultdict(lambda: [0., 0])
@@ -119,7 +123,7 @@ def paired_blocks(y: FloatArray, predictions: dict[str, FloatArray], days: Seque
         scores = {n: sum(v[d][0] for d in sampled) / sum(v[d][1] for d in sampled) for n, v in sums.items()}
         for name in draws:
             draws[name].append(scores[name] - scores["reference"])
-    return {n: {"wis_difference": float(np.mean(wis(y, predictions[n]) - wis(y, predictions["reference"]))),
+    return {n: {"wis_difference": differences[n],
                 "ci_95": np.quantile(values, [.025, .975]).tolist()}
             for n, values in draws.items()}
 
