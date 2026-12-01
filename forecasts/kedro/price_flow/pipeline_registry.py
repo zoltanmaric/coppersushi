@@ -1,7 +1,6 @@
 """Bind forecast functions to the historical replay catalog."""
 from dataclasses import replace
 from datetime import date
-from pathlib import Path
 
 from kedro.pipeline import Node, Pipeline
 import pandera.polars as pa
@@ -19,7 +18,7 @@ from forecasts.evaluation.backtest import prediction_table
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
-from forecasts.inputs.snapshot import price_revision_rows
+from forecasts.inputs.snapshot import archive_key, archived_revision_evidence, price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
 from forecasts.model.features import (build_day_ahead_price_features, day_feature_operation, delivery_quarters,
                                       historical_feature_request, select_delivery_features, select_observations)
@@ -34,8 +33,7 @@ def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchi
     """Bind the collector's price revisions to the original archive name."""
     checksum = archive.checksum
     original, = [entry for entry in inventory["payloads"] if entry["sha256"] == checksum]
-    evidence = {"source_update_utc": None, "retrieved_at_utc": None, "timing_evidence": "assumed",
-                "raw_key": f"raw/prices/{checksum}/{Path(original['path']).name}"}
+    evidence = archived_revision_evidence(archive_key("prices", checksum, original["path"]), None)
     rows = price_revision_rows(prices, checksum, evidence)
     return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
 

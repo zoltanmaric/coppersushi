@@ -16,16 +16,13 @@ forecast_run_config:
   type: price_flow.datasets.RunConfigDataset
   filepath: ${forecast_path:run-config.json}
 
-published_fit: &fit
+published_fit:
   type: price_flow.datasets.PublishedFitDataset
   filepath: data/fits/monthly_fit
   versioned: true
   metadata:
     kedro-viz:
       layer: Models and forecasts
-
-# Keep pre-rename CLI version pins readable.
-monthly_fit: *fit
 
 price_snapshot: &table
   type: price_flow.datasets.PriceTable
@@ -75,7 +72,7 @@ build_day_ahead_price_features.selected_price_revisions:
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
   metadata:
     kedro-viz:
-      layer: Standardized prices
+      layer: Model inputs
 
 build_day_ahead_price_features.price_lags.lag_revisions:
   <<: *table

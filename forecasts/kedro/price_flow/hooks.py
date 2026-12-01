@@ -12,13 +12,6 @@ from .datasets import PublishedFitDataset, PriceTable
 
 
 class ReplayStatsHook:
-    @hook_impl
-    def after_catalog_created(self, catalog: DataCatalog, load_versions: dict[str, str] | None) -> None:
-        if load_versions and "monthly_fit" in load_versions:
-            if "published_fit" in load_versions and load_versions["published_fit"] != load_versions["monthly_fit"]:
-                raise ValueError("Conflicting version pins for published_fit and its monthly_fit alias")
-            catalog["published_fit"] = catalog["monthly_fit"]
-
     @hook_impl(trylast=True)
     def after_pipeline_run(self, run_params: dict[str, Any], catalog: DataCatalog, pipeline: Pipeline) -> None:
         project = Path(run_params["project_path"])

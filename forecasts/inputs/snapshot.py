@@ -36,6 +36,16 @@ def identity(value: object) -> str:
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
+def archive_key(source: str, checksum: str, filename: str) -> str:
+    return f"raw/{source}/{checksum}/{Path(filename).name}"
+
+
+def archived_revision_evidence(raw_key: str, retrieved_at_utc: str | None) -> Row:
+    """An archive receipt dates retrieval. Publication timing remains assumed."""
+    return {"source_update_utc": None, "retrieved_at_utc": stamp(retrieved_at_utc) if retrieved_at_utc else None,
+            "timing_evidence": "assumed", "raw_key": raw_key}
+
+
 def collect(data_root: Path, output: Path, *,
             period: tuple[date, date] | None = None, delivery_date: date | None = None) -> Report:
     """Validate archived sources and save typed snapshot tables and a manifest."""
@@ -63,8 +73,8 @@ def collect(data_root: Path, output: Path, *,
     output.mkdir(parents=True, exist_ok=period is None)
     raw, common = {}, {}
     for source, entry in inputs.items():
-        prefix = f"raw/{source}/{entry['sha256']}"
-        raw[source] = {**entry, "key": f"{prefix}/{Path(entry['path']).name}", "metadata_key": f"{prefix}/retrieval.json"}
+        key = archive_key(source, entry["sha256"], entry["path"])
+        raw[source] = {**entry, "key": key, "metadata_key": f"{key.rsplit('/', 1)[0]}/retrieval.json"}
         metadata = {"source": source, "source_archive_sha256": entry["sha256"],
                     "retrieved_at_utc": weather_metadata["retrieved_at_utc"] if source == "weather" else None,
                     "timing_evidence": "assumed", "assumption": TIMING[source]}
@@ -79,9 +89,7 @@ def collect(data_root: Path, output: Path, *,
         path = output / f"{source}-retrieval.json"
         path.write_bytes(canonical(metadata))
         raw[source]["metadata_sha256"] = digest(path)
-        common[source] = {"source_update_utc": None,
-                          "retrieved_at_utc": stamp(metadata["retrieved_at_utc"]) if metadata["retrieved_at_utc"] else None,
-                          "timing_evidence": "assumed", "raw_key": raw[source]["key"]}
+        common[source] = archived_revision_evidence(key, metadata["retrieved_at_utc"])
     records: dict[str, list[Row]] = {name: [] for name in inputs}
     records["prices"] = price_revision_rows(prices, archive.checksum, common["prices"])
     for field, values in weather.items():
