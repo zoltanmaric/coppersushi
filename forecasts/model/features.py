@@ -22,14 +22,14 @@ from forecasts.model.price_features import assemble_lag_features, match_lags
 from forecasts.model.tables import Features, TrainingRows
 
 
-def build_features(reader: PriceSource, start: date, end: date, *,
+def build_feature_history(reader: PriceSource, start: date, end: date, *,
                    complete_from: date) -> DataFrame[Features]:
     """Build features at each day's issue cutoff, requiring coverage from complete_from inclusive."""
     if start >= end:
         raise ValueError("Feature start must precede end")
     days = (start + timedelta(days=offset) for offset in range((end - start).days))
     rows = Features.validate(pl.concat([
-        build_day_features(reader, day, require_complete=day >= complete_from)
+        build_delivery_day_features(reader, day, require_complete=day >= complete_from)
         for day in days
     ]))
     checked = cast(DataFrame[Features], rows.filter(pl.col("delivery_date") >= complete_from))
@@ -37,7 +37,7 @@ def build_features(reader: PriceSource, start: date, end: date, *,
     return rows
 
 
-def build_day_features(reader: PriceSource, day: date, live: bool = False,
+def build_delivery_day_features(reader: PriceSource, day: date, live: bool = False,
                        issue_time: datetime | None = None, *,
                        require_complete: bool = False) -> DataFrame[Features]:
     """Build one day from eligible prices, using the actual issue time in live mode."""
@@ -90,7 +90,7 @@ def day_feature_operation() -> Pipeline:
         table_node(match_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
         table_node(assemble_lag_features, ["selected_price_revisions", "delivery_quarters", "lag_revisions"], "price_features"),
         table_node(assemble_price_calendar, "price_features", "calendar_features"),
-        table_node(validate_day_features, ["calendar_features", "issue"], "model_inputs"),
+        table_node(validate_day_features, ["calendar_features", "issue"], "delivery_day_features"),
     ])
 
 

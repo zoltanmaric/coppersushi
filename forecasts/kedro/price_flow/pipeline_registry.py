@@ -22,7 +22,7 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import build_features, day_feature_operation, replay_issue
+from forecasts.model.features import build_feature_history, day_feature_operation, replay_issue
 from forecasts.model.prediction import predict_day
 from forecasts.model.training import monthly_training
 from forecasts.model.operations import table_node
@@ -94,26 +94,26 @@ def register_pipelines() -> dict[str, Pipeline]:
         table_node(decode_smard_prices, "smard_archive", "decoded_prices"),
         table_node(archived_price_snapshot, ["decoded_prices", "smard_archive", "archive_inventory"], "price_snapshot"),
     ], namespace="collect_price_snapshot", inputs={"smard_archive", "archive_inventory"}, outputs="price_snapshot")
+    settings = Pipeline([Node(RunConfig.from_dict, "run_settings", "forecast_run_config", name="parse_run_config")])
     dates = Pipeline([
-        Node(RunConfig.from_dict, "run_settings", "config", name="parse_run_config"),
         Node(parse_delivery_date, "params:delivery_date", "delivery_date"),
-        Node(replay_dates, ["delivery_date", "config"],
-             {"delivery_day": "day", "fit_day": "fit_day", "train_start": "train_start"}),
-    ], namespace="resolve_replay_dates", inputs="run_settings", parameters="delivery_date",
-       outputs={"day", "config", "fit_day", "train_start"})
-    inputs = snapshot + dates
-    history = Pipeline([table_node(build_features, {"reader": "price_snapshot", "start": "train_start", "end": "fit_day",
-                                                  "complete_from": "train_start"}, "historical_features")])
+        Node(replay_dates, ["delivery_date", "forecast_run_config"],
+             {"delivery_day": "delivery_day", "fit_day": "fit_day", "train_start": "train_start"}),
+    ], namespace="resolve_replay_dates", inputs="forecast_run_config", parameters="delivery_date",
+       outputs={"delivery_day", "fit_day", "train_start"})
+    inputs = snapshot + settings + dates
+    history = Pipeline([table_node(build_feature_history, {"reader": "price_snapshot", "start": "train_start", "end": "fit_day",
+                                                  "complete_from": "train_start"}, "training_window_features")])
     training = monthly_training()
     training_inputs = {name: name for name in training.inputs()}
     training_inputs["prices"] = "price_snapshot"
     train = history + Pipeline(training, namespace="fit_month", inputs=training_inputs, outputs="monthly_fit")
-    daily = Pipeline([Node(replay_issue, ["day", "params:require_complete"], "issue"), day_feature_operation()],
-                     namespace="build_day_features", inputs={"day": "day", "prices": "price_snapshot"}, parameters="require_complete",
-                     outputs="model_inputs")
+    daily = Pipeline([Node(replay_issue, ["delivery_day", "params:require_complete"], "issue"), day_feature_operation()],
+                     namespace="build_delivery_day_features", inputs={"delivery_day": "delivery_day", "prices": "price_snapshot"}, parameters="require_complete",
+                     outputs="delivery_day_features")
     predict = daily + Pipeline([
-        Node(forecast_with_fit, ["model_inputs", "monthly_fit", "fit_day", "config"], "day_forecast"),
-        table_node(issued_predictions, ["model_inputs", "day_forecast"], "final_forecast"),
-    ], namespace="forecast_delivery_day", inputs={"monthly_fit", "fit_day", "config", "model_inputs"},
+        Node(forecast_with_fit, ["delivery_day_features", "monthly_fit", "fit_day", "forecast_run_config"], "day_forecast"),
+        table_node(issued_predictions, ["delivery_day_features", "day_forecast"], "final_forecast"),
+    ], namespace="forecast_delivery_day", inputs={"monthly_fit", "fit_day", "forecast_run_config", "delivery_day_features"},
        outputs="final_forecast")
     return {"__default__": inputs + train + predict, "training": inputs + train, "inference": inputs + predict}

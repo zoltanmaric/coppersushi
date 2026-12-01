@@ -29,7 +29,7 @@ from forecasts.inputs.input_types import Report
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_day_features
+from forecasts.model.features import build_delivery_day_features
 from forecasts.model.training import load_models
 
 
@@ -189,7 +189,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         snapshot_manifest, tables = read_local(snapshot)
         input_evidence = {"snapshot_id": snapshot_manifest["snapshot_id"]}
         reader = InputReader(tables)
-    rows = build_day_features(reader, day, live=not replay, issue_time=input_cutoff if not replay else started,
+    rows = build_delivery_day_features(reader, day, live=not replay, issue_time=input_cutoff if not replay else started,
                               require_complete=True)
     forecast = predict_day(rows, models, reference, config)
     created = datetime.now(timezone.utc)

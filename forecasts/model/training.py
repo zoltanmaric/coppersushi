@@ -52,10 +52,10 @@ def trained_month(models: dict[str, CatBoostRegressor], reference: Reference, fi
 def monthly_training() -> Pipeline:
     return Pipeline([
         table_node(select_labels, ["prices", "fit_day"], "fit_labels"),
-        table_node(pair_training_labels, ["fit_labels", "historical_features", "fit_day", "train_start"], "training_rows"),
-        Node(fit_models, ["training_rows", "config", "fit_day"], "monthly_models"),
-        Node(fit_reference, ["prices", "training_rows", "fit_labels", "config"], "seasonal_reference"),
-        Node(trained_month, ["monthly_models", "seasonal_reference", "fit_day", "config", "training_rows"], "monthly_fit"),
+        table_node(pair_training_labels, ["fit_labels", "training_window_features", "fit_day", "train_start"], "training_rows"),
+        Node(fit_models, ["training_rows", "forecast_run_config", "fit_day"], "monthly_models"),
+        Node(fit_reference, ["prices", "training_rows", "fit_labels", "forecast_run_config"], "seasonal_reference"),
+        Node(trained_month, ["monthly_models", "seasonal_reference", "fit_day", "forecast_run_config", "training_rows"], "monthly_fit"),
     ])
 
 
@@ -68,8 +68,8 @@ def fit_month(reader: PriceSource, features: DataFrame[Features], fit_day: date,
     loads the fixed models and recalibrates the reference from eligible history.
     """
     if restore_models is None:
-        fitted = cast(TrainedMonth, execute(monthly_training(), prices=reader, historical_features=features,
-                                            fit_day=fit_day, train_start=config.train_start, config=config))
+        fitted = cast(TrainedMonth, execute(monthly_training(), prices=reader, training_window_features=features,
+                                            fit_day=fit_day, train_start=config.train_start, forecast_run_config=config))
         save_models(directory, fitted.models)
         models: dict[str, Predictor] = dict(fitted.models)
         reference, training_count = fitted.reference, fitted.training_rows

@@ -159,7 +159,7 @@ class SavedArtifactTests(unittest.TestCase):
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.read_local", return_value=({"snapshot_id": "unused"}, {}),
         ), patch("forecasts.daily.InputReader") as reader, patch("forecasts.daily.ArchiveHistory") as archive, patch(
-            "forecasts.daily.build_day_features",
+            "forecasts.daily.build_delivery_day_features",
         ) as features:
             clock.now.return_value = cutoff(day) - timedelta(minutes=1)
             archive.return_value.missing.return_value = []
@@ -183,7 +183,7 @@ class SavedArtifactTests(unittest.TestCase):
         dump, link = json.dump, os.link
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.ArchiveHistory",
-        ) as archive, patch("forecasts.daily.build_day_features") as features:
+        ) as archive, patch("forecasts.daily.build_delivery_day_features") as features:
             archive.return_value.missing.return_value = []
             archive.return_value.input_manifest.return_value = {}
             features.return_value = {"delivery_utc": [next(quarters(day, day + timedelta(days=1)))]}
@@ -300,7 +300,7 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_day_features", side_effect=ValueError("Reached features")) as features,
+            patch("forecasts.daily.build_delivery_day_features", side_effect=ValueError("Reached features")) as features,
         ):
             clock.now.side_effect = [deadline - timedelta(seconds=1), deadline, deadline]
             archive.return_value.missing.side_effect = [[object()], []]
@@ -357,7 +357,7 @@ class SavedArtifactTests(unittest.TestCase):
                 self.subTest(final_read=final_read),
                 patch("forecasts.daily.datetime", wraps=datetime) as clock,
                 patch("forecasts.daily.ArchiveHistory") as archive,
-                patch("forecasts.daily.build_day_features") as features,
+                patch("forecasts.daily.build_delivery_day_features") as features,
             ):
                 output = self.saved_run / f"conflict-{final_read}.json"
                 clock.now.return_value = started
@@ -579,7 +579,7 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_day_features") as features,
+            patch("forecasts.daily.build_delivery_day_features") as features,
             patch("forecasts.daily.predict_day", return_value=forecast),
         ):
             clock.now.return_value = started_at if started_at is not None else selected_at

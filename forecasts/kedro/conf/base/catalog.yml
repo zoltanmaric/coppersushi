@@ -24,7 +24,7 @@ collect_price_snapshot.decoded_prices:
   <<: *table
   filepath: data/decoded_prices.parquet
 
-historical_features:
+training_window_features:
   <<: *table
   filepath: data/historical_features.parquet
 
@@ -36,19 +36,19 @@ fit_month.training_rows:
   <<: *table
   filepath: data/training_rows.parquet
 
-build_day_features.selected_price_revisions:
+build_delivery_day_features.selected_price_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/selected_price_revisions.parquet
 
-build_day_features.lag_revisions:
+build_delivery_day_features.lag_revisions:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/lag_revisions.parquet
 
-build_day_features.price_features:
+build_delivery_day_features.price_features:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/price_features.parquet
 
-model_inputs:
+delivery_day_features:
   <<: *table
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/model_inputs.parquet
 

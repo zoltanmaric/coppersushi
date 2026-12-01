@@ -23,7 +23,7 @@ import scoringrules
 from forecasts.inputs.sources import COUNTRY, stamp
 from forecasts.market import cutoff, quarters
 from forecasts.evaluation.workflow import evaluate
-from forecasts.model.features import build_day_features, build_features, feature_matrix
+from forecasts.model.features import build_delivery_day_features, build_feature_history, feature_matrix
 from forecasts.model.prediction import predict_day
 from forecasts.model.training import fit_month, select_training_data
 from forecasts.inputs.schemas import SCHEMAS, validate
@@ -62,7 +62,7 @@ def reader(records: dict[str, list[Row]]) -> InputReader:
 
 class EvaluationTests(unittest.TestCase):
     def test_feature_contract_preserves_clocks_and_rejects_leaked_outcomes(self) -> None:
-        table = build_day_features(reader(history()), date(2026, 3, 29))
+        table = build_delivery_day_features(reader(history()), date(2026, 3, 29))
         self.assertEqual(table.height, 92)
         self.assertEqual(table.schema['delivery_date'], pl.Date)
         self.assertEqual(table.schema['delivery_utc'], pl.Datetime('us', 'UTC'))
@@ -123,12 +123,12 @@ class EvaluationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             for i, records in enumerate([before, after]):
                 r = reader(records)
-                features = build_features(r, c.history_start, fit_day, complete_from=c.train_start)
+                features = build_feature_history(r, c.history_start, fit_day, complete_from=c.train_start)
                 training = select_training_data(r, features, fit_day, date(2026, 3, 15))
                 fitted = fit_month(r, features, fit_day, c, Path(temporary) / str(i))
                 self.assertFalse(fitted.failures)
                 outcomes.append((feature_matrix(training, FEATURES['prices']), training['target'].to_numpy(), fitted.reference,
-                                 predict_day(build_day_features(r, fit_day, require_complete=True), fitted.models, fitted.reference, c)))
+                                 predict_day(build_delivery_day_features(r, fit_day, require_complete=True), fitted.models, fitted.reference, c)))
         np.testing.assert_allclose(outcomes[0][0], outcomes[1][0], equal_nan=True)
         np.testing.assert_array_equal(outcomes[0][1], outcomes[1][1])
         self.assertEqual(outcomes[0][2], outcomes[1][2])
@@ -186,7 +186,7 @@ class EvaluationTests(unittest.TestCase):
         c = config()
         day = date(2026, 3, 29)
         records = history()
-        rows = build_day_features(reader(records), day, require_complete=True)
+        rows = build_delivery_day_features(reader(records), day, require_complete=True)
         class Model:
             def predict(self, x: FloatArray) -> FloatArray:
                 return np.tile([2., -2., 0., -1., 1.], (len(x), 1))
@@ -210,19 +210,19 @@ class EvaluationTests(unittest.TestCase):
     def test_physical_price_gaps_fail_but_nonexistent_spring_lags_are_valid(self) -> None:
         day = date(2026, 3, 30)
         records = history(end=day)
-        rows = build_day_features(reader(records), day, require_complete=True)
+        rows = build_delivery_day_features(reader(records), day, require_complete=True)
         self.assertEqual(rows["price_lag_1"].null_count(), 4)
         missing = stamp("2026-03-29T01:00:00Z")
         records["prices"] = [row for row in records["prices"] if row["valid_utc"] != missing]
         with self.assertRaisesRegex(ValueError, "Eligible prices.*2026-03-30.*1 missing quarter"):
-            build_day_features(reader(records), day, require_complete=True)
+            build_delivery_day_features(reader(records), day, require_complete=True)
 
     def test_training_failure_never_writes_a_fitted_model(self) -> None:
         c = config()
         day = date(2026, 3, 29)
         records = history()
         r = reader(records)
-        features = build_features(r, c.history_start, day, complete_from=c.train_start)
+        features = build_feature_history(r, c.history_start, day, complete_from=c.train_start)
         with tempfile.TemporaryDirectory() as temporary, patch("forecasts.model.training.CatBoostRegressor.fit",
                                                                side_effect=ValueError("failed training")):
             out = Path(temporary) / "models"
