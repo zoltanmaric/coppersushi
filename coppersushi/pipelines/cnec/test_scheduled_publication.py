@@ -1,10 +1,10 @@
 """Scheduled timestamps select delivery dates in market time, including DST."""
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
-from coppersushi.pipelines.cnec.job import PublicationJob
+from coppersushi.pipelines.cnec.job import PublicationDeadline, PublicationJob
 
 
 @pytest.mark.parametrize(('instant', 'delivery'), [
@@ -28,6 +28,8 @@ def test_partial_publication_waits_then_replaces_the_same_manifest(monkeypatch):
     from coppersushi.pipelines.cnec.readiness import PublicationNotReady
 
     job = PublicationJob.model_validate({'started_at': '2026-11-19T14:50:00Z'})
+    deadline = PublicationDeadline(hour=20, minute=50, timezone='Europe/Brussels')
+    clock = lambda: job.started_at
     state = ('missing', None)
     source_ready = False
     writes = []
@@ -41,10 +43,33 @@ def test_partial_publication_waits_then_replaces_the_same_manifest(monkeypatch):
 
     monkeypatch.setattr(scheduled.bundles, 'prepare', prepare)
     monkeypatch.setattr(scheduled.bundles, 'publish', lambda *args, **kw: writes.append(kw['manifest_options']))
-    assert scheduled.attempt(job, 'test').awaiting_attribution
+    assert scheduled.attempt(job, 'test', deadline, clock=clock).awaiting_attribution
+    clock = lambda: job.started_at + timedelta(days=1)
     state = ('partial', 'previous-etag')
-    assert scheduled.attempt(job, 'test').awaiting_attribution
+    assert scheduled.attempt(job, 'test', deadline, clock=clock).awaiting_attribution
     source_ready = True
-    result = scheduled.attempt(job, 'test')
+    result = scheduled.attempt(job, 'test', deadline, clock=clock)
     assert result.ready and not result.awaiting_attribution
     assert writes == [{'IfNoneMatch': '*'}, {'IfMatch': 'previous-etag'}]
+
+@pytest.mark.parametrize(('instant', 'utc_hour'), [
+    ('2026-03-29T13:50:00Z', 18),
+    ('2026-10-25T14:50:00Z', 19),
+])
+@pytest.mark.parametrize('minute', [50, 42])
+def test_initial_attempt_expired_at_configured_local_minute(monkeypatch, instant, utc_hour, minute):
+    from coppersushi.pipelines.cnec import handler as publisher
+    from coppersushi.pipelines.cnec.data_sources import scheduled
+
+    config = PublicationDeadline(hour=20, minute=minute, timezone='Europe/Brussels')
+    monkeypatch.setenv('CRITICAL_ELEMENTS_DEADLINE', config.model_dump_json())
+    monkeypatch.setenv('COPPERSUSHI_CACHE_BUCKET', 'test')
+    scheduled_day = date.fromisoformat(instant[:10])
+    clock = datetime.combine(scheduled_day, datetime.min.time(), tzinfo=UTC).replace(hour=utc_hour, minute=minute)
+    monkeypatch.setattr(publisher, 'attempt', lambda job, bucket, deadline:
+                        scheduled.attempt(job, bucket, deadline, clock=lambda: clock))
+    monkeypatch.setattr(scheduled.bundles, 'publication_state', lambda *args: ('missing', None))
+    monkeypatch.setattr(scheduled.bundles, 'prepare', lambda *args, **kwargs: pytest.fail('upstream request'))
+    assert publisher.handler({'started_at': instant}, None)['expired']
+    clock += timedelta(days=1)
+    assert publisher.handler({'started_at': instant}, None)['expired']

@@ -52,6 +52,9 @@ flowchart TB
     networks["Solved networks"] -->|Power Flow preparation| power["Power Flow 🍣"]
     power -->|Static results| maps["Copper Sushi maps · CloudFront"]
     critical -->|Published market days| maps
+    critical -->|Origin manifest and first-publication evidence| deadline["Publication deadline check · Lambda"]
+    deadline -->|Open gaps and heartbeat| alarm["CloudWatch alarms → SNS"]
+    click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#critical-elements-deadline-alarms"
     monitor["Website monitoring"] -->|Checks map pages| maps
     monitor -->|Checks article pages| blog["1.21 Gigawatts"]
     shared -->|Prices and spreads| critical

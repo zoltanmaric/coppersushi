@@ -4,6 +4,10 @@ variable "producer_image_uri" {
   description = "Native publisher image digest, deployed independently of the OPF image."
 }
 
+locals {
+  critical_elements_deadline = { hour = 20, minute = 50, timezone = "Europe/Brussels" }
+}
+
 # Publication waits belong to Step Functions, never to a sleeping Lambda.
 resource "aws_cloudwatch_log_group" "producer" {
   name              = "/aws/lambda/coppersushi-trial-producer"
@@ -38,10 +42,11 @@ resource "aws_lambda_function" "producer" {
   ephemeral_storage { size = 1024 }
   environment {
     variables = {
-      XDG_CACHE_HOME           = "/tmp/cache"
-      HOME                     = "/tmp"
-      COPPERSUSHI_CACHE_BUCKET = aws_s3_bucket.cache.id
-      COPPERSUSHI_SECRET_ID    = aws_secretsmanager_secret.api.arn
+      XDG_CACHE_HOME             = "/tmp/cache"
+      HOME                       = "/tmp"
+      COPPERSUSHI_CACHE_BUCKET   = aws_s3_bucket.cache.id
+      COPPERSUSHI_SECRET_ID      = aws_secretsmanager_secret.api.arn
+      CRITICAL_ELEMENTS_DEADLINE = jsonencode(local.critical_elements_deadline)
     }
   }
   depends_on = [aws_iam_role_policy.producer]
@@ -65,9 +70,8 @@ resource "aws_sfn_state_machine" "publication" {
   role_arn = aws_iam_role.publication_workflow.arn
   type     = "STANDARD"
   definition = jsonencode({
-    StartAt = "InitialWindow", TimeoutSeconds = 31536000,
+    StartAt = "Prepare", TimeoutSeconds = 31536000,
     States = {
-      InitialWindow = { Type = "Pass", QueryLanguage = "JSONata", Assign = { deadline = "{% $fromMillis($millis() + 18000000) %}" }, Next = "Prepare" }
       Prepare = {
         Type       = "Task", Resource = "arn:aws:states:::lambda:invoke",
         Parameters = { FunctionName = aws_lambda_function.producer[0].arn, Payload = { "started_at.$" = "$.started_at" } },
@@ -78,10 +82,10 @@ resource "aws_sfn_state_machine" "publication" {
         ]
       },
       Published = { Type = "Choice", Choices = [
+        { And = [{ Variable = "$.result.Payload.expired", IsPresent = true }, { Variable = "$.result.Payload.expired", BooleanEquals = true }], Next = "Expired" },
         { And = [{ Variable = "$.result.Payload.awaiting_attribution", IsPresent = true }, { Variable = "$.result.Payload.awaiting_attribution", BooleanEquals = true }], Next = "WaitForAttribution" },
         { Variable = "$.result.Payload.ready", BooleanEquals = true, Next = "Done" }
-      ], Default = "CheckWindow" },
-      CheckWindow        = { Type = "Choice", QueryLanguage = "JSONata", Choices = [{ Condition = "{% $now() >= $deadline %}", Next = "Expired" }], Default = "WaitForPublication" }
+      ], Default = "WaitForPublication" },
       Expired            = { Type = "Fail", Error = "PublicationWindowExpired" }
       WaitForAttribution = { Type = "Wait", Seconds = 21600, Next = "Prepare" }
       WaitForPublication = { Type = "Wait", Seconds = 120, Next = "Prepare" },
@@ -107,7 +111,7 @@ resource "aws_scheduler_schedule" "publication" {
   count                        = var.producer_image_uri == null ? 0 : 1
   name                         = "coppersushi-publish-day"
   schedule_expression          = "cron(50 15 * * ? *)"
-  schedule_expression_timezone = "Europe/Brussels"
+  schedule_expression_timezone = local.critical_elements_deadline.timezone
   flexible_time_window { mode = "OFF" }
   target {
     arn      = aws_sfn_state_machine.publication[0].arn

@@ -1,4 +1,6 @@
 """One attempt to publish tomorrow's complete market day."""
+from collections.abc import Callable
+from datetime import UTC, datetime
 import logging
 from urllib.error import HTTPError, URLError
 
@@ -8,14 +10,15 @@ from coppersushi.pipelines.cnec.data_sources.archive_prices import RegionalPrice
 from coppersushi.pipelines.jao.data_sources import publication as jao
 from coppersushi.pipelines.cnec.data_sources import bundles
 from coppersushi.pipelines.cnec.readiness import PublicationNotReady
-from coppersushi.pipelines.cnec.job import PublicationJob
+from coppersushi.pipelines.cnec.job import PublicationDeadline, PublicationJob
 from coppersushi.pipelines.cnec.job import PublicationResult
 
 
 logger = logging.getLogger(__name__)
 
 
-def attempt(job: PublicationJob, bucket: str) -> PublicationResult:
+def attempt(job: PublicationJob, bucket: str, deadline: PublicationDeadline, *,
+            clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> PublicationResult:
     day = job.day
     state, etag = bundles.publication_state(day, bucket)
     if state == "complete":
@@ -23,6 +26,9 @@ def attempt(job: PublicationJob, bucket: str) -> PublicationResult:
     try:
         # An earlier partial response must not freeze a still-arriving publication.
         initial = state == "missing"
+        scheduled_date = job.started_at.astimezone(deadline.timezone).date()
+        if initial and clock() >= deadline.on(scheduled_date):
+            return PublicationResult(ready=False, day=day.date.isoformat(), expired=True)
         bundle = bundles.prepare(day, refresh=True, allow_partial_attribution=initial,
                                  require_valid_rows=True, archive_bucket=bucket)
         options = {"IfNoneMatch": "*"} if initial else {"IfMatch": etag}
