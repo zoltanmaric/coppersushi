@@ -102,8 +102,8 @@ class RunConfig:
                 raise ValueError(f"{name} must be a date")
         if not self.history_start <= self.train_start < self.evaluation_start < self.end_exclusive:
             raise ValueError("Invalid chronological monthly fold dates")
-        if self.evaluation_start.day != 1 or self.end_exclusive.day != 1:
-            raise ValueError("Evaluation boundaries must be first days of months")
+        if self.train_start >= self.evaluation_start.replace(day=1):
+            raise ValueError("Training must begin before the first evaluated month's fit")
         for name, kind in (("snapshot_id", SnapshotId), ("catboost", CatBoostSettings),
                            ("bootstrap", BootstrapSettings), ("tolerance", Tolerance)):
             if not isinstance(getattr(self, name), kind):

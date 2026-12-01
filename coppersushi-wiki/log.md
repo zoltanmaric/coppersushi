@@ -794,3 +794,7 @@ Recorded [ownership of the pull-request skills and local workflow](agent-workflo
 ## [2026-12-01] verification | Price-feature replay
 
 Verified the [Kedro price-feature replay](price-forecasting.md#inspecting-price-features) against the registered September 30 output.
+
+## [2026-12-01] decision | Forecast evaluation dates
+
+Separated the [scored delivery dates](price-forecasting/evaluation.md) from the monthly refit schedule.

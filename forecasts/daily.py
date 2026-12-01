@@ -20,6 +20,7 @@ from coppersushi.pipelines.market_data.resolution import (
 )
 from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
 from forecasts.inputs.fresh_sources import required_lag_dates
+from forecasts.model.window import TrainingWindow
 from forecasts.model.contracts import Reference
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import checkout_identity, digest, source_hashes
@@ -129,8 +130,11 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     if not monthly_bundle and not config.evaluation_start <= day < config.end_exclusive:
         raise ValueError("Delivery day is outside the saved monthly fit window")
     if monthly_bundle:
-        expected = sum(1 for _ in quarters(config.train_start, fold))
-        if (manifest.fit_cutoff_utc != cutoff(fold) or not expected
+        window = TrainingWindow(start=config.train_start, end_exclusive=fold)
+        if manifest.training_window is not None and manifest.training_window != window:
+            raise ValueError(f"Training window in fit {manifest.run_id} does not match the requested month and config")
+        expected = sum(1 for _ in quarters(window.start, window.end_exclusive))
+        if (manifest.fit_cutoff_utc != window.label_cutoff_utc or not expected
                 or manifest.training_rows != expected or manifest.expected_training_rows != expected):
             raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {expected} quarters")
     reference = _SavedReference.model_validate_json(reference_file.read_bytes()).to_reference(config)
@@ -477,6 +481,7 @@ class RunManifest(BaseModel):
     artifacts: dict[str, _Digest]
     kind: str | None = None
     fit_day: date | None = None
+    training_window: TrainingWindow | None = None
     input_policy: str | None = None
     model_method: str | None = None
     fit_cutoff_utc: datetime | None = None

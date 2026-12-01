@@ -11,7 +11,7 @@ from forecasts.config import RunConfig
 from forecasts.evaluation.contracts import BacktestPredictions, Predictions
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
-from forecasts.market import cutoff
+from forecasts.model.window import monthly_training_window
 from forecasts.model.contracts import DayForecast
 from forecasts.model.coverage import require_static_features
 from forecasts.model.prediction import predict_day
@@ -36,24 +36,24 @@ def forecast_months(reader: InputReader, features: DataFrame[Features], config: 
     predictions: list[pl.DataFrame] = []
     folds: list[Report] = []
     crossings: Counter[str] = Counter()
-    fold = config.evaluation_start
+    day = config.evaluation_start
     end = config.end_exclusive
-    while fold < end:
+    while day < end:
+        window = monthly_training_window(day, config)
+        fold = window.end_exclusive
         stop = min(_next_month(fold), end)
         print(f"Fitting fold {fold} -> {stop}", flush=True)
         fitted = fit_month(reader, features, fold, config, output / "models" / fold.isoformat(),
                            restore_models / fold.isoformat() if restore_models else None)
         folds.append({"first_delivery_day": fold.isoformat(), "end_exclusive": stop.isoformat(),
-                      "fit_cutoff": cutoff(fold).isoformat(), "training_rows": fitted.training_rows,
+                      "fit_cutoff": window.label_cutoff_utc.isoformat(), "training_rows": fitted.training_rows,
                       "reference": fitted.reference, "fit_failures": fitted.failures})
-        day = fold
         while day < stop:
             rows = by_day[day]
             forecast = predict_day(rows, fitted.models, fitted.reference, config)
             predictions.append(prediction_table(rows, forecast, fold, config))
             crossings.update(forecast.crossings)
             day += timedelta(days=1)
-        fold = stop
     return BacktestPredictions(Predictions.validate(pl.concat(predictions)), folds, [], dict(crossings))
 
 

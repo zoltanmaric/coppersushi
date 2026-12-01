@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 from catboost import CatBoostRegressor
 from forecasts.config import RunConfig
+from forecasts.model.window import TrainingWindow
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
 from forecasts.model.training import MonthlyFit, read_model_files, save_models
@@ -82,9 +83,14 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
             raise DatasetError("Select the trained fit with --load-versions monthly_fit:<fit_id>")
         manifest = json.loads((path / "manifest.json").read_bytes())
         config = RunConfig.from_dict(manifest["config"])
+        # Bundles published before training windows stored the exclusive end as fit_day.
+        if "training_window" in manifest:
+            window = TrainingWindow.model_validate_json(json.dumps(manifest["training_window"]))
+        else:
+            window = TrainingWindow(start=config.train_start, end_exclusive=date.fromisoformat(manifest["fit_day"]))
         models = read_model_files(path, config.features.keys())
         reference = TypeAdapter(Reference).validate_json((path / "reference.json").read_bytes())
-        return PublishedFit(models, reference, date.fromisoformat(manifest["fit_day"]), config, path.parent.name)
+        return PublishedFit(models, reference, window, config, path.parent.name)
 
     def save(self, data: MonthlyFit) -> None:
         path = Path(self._get_save_path())
@@ -94,7 +100,7 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
             save_models(staging, data.models)
             (staging / "reference.json").write_text(json.dumps(data.reference))
             (staging / "manifest.json").write_text(json.dumps(
-                {"fit_day": data.fit_day.isoformat(), "config": data.config.to_dict()}))
+                {"training_window": data.window.model_dump(mode="json"), "config": data.config.to_dict()}))
             staging.rename(path)
         self.published_path = path
         logging.getLogger(__name__).info("Published monthly_fit %s", path.parent.name)
@@ -113,7 +119,8 @@ class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
         manifest = json.loads((path / "manifest.json").read_bytes())
         return JSONPreview(json.dumps({
             "fit_id": path.parent.name,
-            "fit_day": manifest["fit_day"],
+            "training_window": manifest.get("training_window") or {
+                "start": manifest["config"]["train_start"], "end_exclusive": manifest["fit_day"]},
             "files_bytes": files,
             "config": manifest["config"],
             "reference": json.loads((path / "reference.json").read_bytes()),

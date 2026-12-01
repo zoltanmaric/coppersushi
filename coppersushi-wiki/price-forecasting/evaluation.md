@@ -2,6 +2,8 @@
 
 The [forecast design](germany-luxembourg.md) fixes five price quantiles and weighted interval score as the main measure, agreed 2026-10-09. This page is the small evaluation contract; it does not require a general experiment platform.
 
+The evaluation dates select which delivery days to score. They can start and stop mid-month. The current monthly refit schedule still selects the fit effective on the first of each scored month. Narrowing the evaluation period therefore preserves the fit and its information cutoff for every retained day. [Replay schedule](../../forecasts/model/window.py)
+
 ### Quantiles
 
 A price quantile at probability `q` is a price below which the outcome is predicted to fall with probability `q`. Output `q=[0.025, 0.25, 0.50, 0.75, 0.975]` per delivery quarter. The median is `q50`; `[q25,q75]` is the central 50% interval and `[q2.5,q97.5]` the central 95% interval.

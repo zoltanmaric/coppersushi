@@ -17,12 +17,12 @@ from forecasts.config import RunConfig, SnapshotId
 from forecasts.provenance import ROOT, checkout_identity, digest, source_hashes
 from forecasts.market import cutoff
 from forecasts.model.coverage import STATIC_INPUT_POLICY
-from forecasts.model.features import build_features_for_delivery_days
+from forecasts.model.window import TrainingWindow
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.training_editions import TrainingEditions
 from forecasts.inputs.snapshot import canonical, identity, read_local
-from forecasts.model.training import fit_month
+from forecasts.model.training import fit_month, build_training_window_features
 
 
 def main() -> None:
@@ -83,8 +83,10 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         market_day = "coppersushi/pipelines/market_day.py"
         code_hashes[market_day] = digest(ROOT / market_day)
     revision, exploratory = checkout_identity()
+    window = TrainingWindow(start=config.train_start, end_exclusive=fit_day)
     manifest = {
         "kind": "monthly_fit",
+        "training_window": window.model_dump(mode="json"),
         "model_method": config.model_method,
         "fit_day": fit_day.isoformat(),
         "fit_cutoff_utc": cutoff(fit_day).isoformat(),
@@ -100,7 +102,7 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         "config": config.to_dict(),
     }
     print(f"Building training features for {fit_day}", flush=True)
-    features = build_features_for_delivery_days(reader, config.train_start, fit_day, complete_from=config.train_start)
+    features = build_training_window_features(reader, window)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".forecast-fit-", dir=output.parent) as temporary:
         staging = Path(temporary) / "bundle"

@@ -16,10 +16,11 @@ from pydantic import StringConstraints, TypeAdapter
 from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
 from forecasts.inputs.prices import PriceHistory, PriceVersions
-from forecasts.market import cutoff, require_quarters
+from forecasts.market import require_quarters
 from forecasts.model.contracts import FittedMonth, Predictor, Reference
 from forecasts.model.coverage import require_static_features
-from forecasts.model.features import feature_matrix
+from forecasts.model.features import build_features_for_delivery_days, feature_matrix
+from forecasts.model.window import TrainingWindow
 from forecasts.model.labels import select_labels
 from forecasts.model.operations import execute, table_node
 from forecasts.model.reference import fit_reference
@@ -34,7 +35,7 @@ class MonthlyFit:
     """A model and its calibrated reference trained together under one config."""
     models: dict[str, CatBoostRegressor]
     reference: Reference
-    fit_day: date
+    window: TrainingWindow
     config: RunConfig
 
 
@@ -43,19 +44,27 @@ class TrainedMonth(MonthlyFit):
     training_rows: int
 
 
-def trained_month(models: dict[str, CatBoostRegressor], reference: Reference, fit_day: date,
+def build_training_window_features(reader: PriceSource, window: TrainingWindow) -> DataFrame[Features]:
+    return build_features_for_delivery_days(reader, window.start, window.end_exclusive, complete_from=window.start)
+
+
+def training_window_labels(prices: PriceSource, window: TrainingWindow) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
+    return select_labels(prices, window.end_exclusive, window.label_cutoff_utc)
+
+
+def trained_month(models: dict[str, CatBoostRegressor], reference: Reference, window: TrainingWindow,
                   config: RunConfig, rows: DataFrame[TrainingRows]) -> TrainedMonth:
-    return TrainedMonth(models, reference, fit_day, config, len(rows))
+    return TrainedMonth(models, reference, window, config, len(rows))
 
 
 @cache
 def monthly_training() -> Pipeline:
     return Pipeline([
-        table_node(select_labels, ["prices", "fit_day"], "fit_labels"),
-        table_node(pair_training_labels, ["fit_labels", "training_window_features", "fit_day", "train_start"], "training_rows"),
-        Node(fit_models, ["training_rows", "forecast_run_config", "fit_day"], "monthly_models"),
+        table_node(training_window_labels, ["prices", "training_window"], "fit_labels"),
+        table_node(pair_training_labels, ["fit_labels", "training_window_features", "training_window"], "training_rows"),
+        Node(fit_models, ["training_rows", "forecast_run_config", "training_window"], "monthly_models"),
         Node(fit_reference, ["prices", "training_rows", "fit_labels", "forecast_run_config"], "seasonal_reference"),
-        Node(trained_month, ["monthly_models", "seasonal_reference", "fit_day", "forecast_run_config", "training_rows"], "monthly_fit"),
+        Node(trained_month, ["monthly_models", "seasonal_reference", "training_window", "forecast_run_config", "training_rows"], "monthly_fit"),
     ])
 
 
@@ -67,15 +76,16 @@ def fit_month(reader: PriceSource, features: DataFrame[Features], fit_day: date,
     Require complete eligible price labels and inputs before fitting. Reproduction
     loads the fixed models and recalibrates the reference from eligible history.
     """
+    window = TrainingWindow(start=config.train_start, end_exclusive=fit_day)
     if restore_models is None:
         fitted = cast(TrainedMonth, execute(monthly_training(), prices=reader, training_window_features=features,
-                                            fit_day=fit_day, train_start=config.train_start, forecast_run_config=config))
+                                            training_window=window, forecast_run_config=config))
         save_models(directory, fitted.models)
         models: dict[str, Predictor] = dict(fitted.models)
         reference, training_count = fitted.reference, fitted.training_rows
     else:
-        labels = select_labels(reader, fit_day)
-        training = pair_training_labels(labels, features, fit_day, config.train_start)
+        labels = training_window_labels(reader, window)
+        training = pair_training_labels(labels, features, window)
         reference = fit_reference(reader, training, labels, config)
         training_count = len(training)
         models = load_models(restore_models, config)
@@ -87,23 +97,25 @@ def fit_month(reader: PriceSource, features: DataFrame[Features], fit_day: date,
 
 def select_training_data(reader: PriceSource, features: DataFrame[Features],
                          fit_day: date, start: date) -> DataFrame[TrainingRows]:
-    return pair_training_labels(select_labels(reader, fit_day), features, fit_day, start)
+    window = TrainingWindow(start=start, end_exclusive=fit_day)
+    return pair_training_labels(training_window_labels(reader, window), features, window)
 
 
 def pair_training_labels(fit_labels: DataFrame[PriceVersions] | DataFrame[PriceHistory], features: DataFrame[Features],
-                         fit_day: date, start: date) -> DataFrame[TrainingRows]:
+                         window: TrainingWindow) -> DataFrame[TrainingRows]:
     """Pair earlier features with label versions eligible at this fit's cutoff.
 
     Feature rows retain their own historical cutoffs. Scoring truth is never
     used here. Require eligible labels on the entire training grid.
     """
+    start, fit_day = window.start, window.end_exclusive
     labels = dict(fit_labels.select("valid_utc", "price_eur_mwh").iter_rows())
     training_rows = cast(DataFrame[Features], features.filter(
         (pl.col("delivery_date") >= start) & (pl.col("delivery_date") < fit_day)
     ))
     require_static_features(training_rows, start, fit_day)
     require_quarters((timestamp for timestamp in training_rows["delivery_utc"] if labels.get(timestamp) is not None),
-                     start, fit_day, f"Eligible SMARD training labels at {cutoff(fit_day).isoformat()} for fit {fit_day}")
+                     start, fit_day, f"Eligible SMARD training labels at {window.label_cutoff_utc.isoformat()} for fit {fit_day}")
     target = pl.Series("target", [labels[timestamp] for timestamp in training_rows["delivery_utc"]], dtype=pl.Float64)
     return TrainingRows.validate(training_rows.with_columns(target))
 
@@ -140,7 +152,7 @@ def read_model_files(source: Path, names: Collection[str], *,
 
 
 def fit_models(rows: DataFrame[TrainingRows], config: RunConfig,
-               fit_day: date) -> dict[str, CatBoostRegressor]:
+               window: TrainingWindow) -> dict[str, CatBoostRegressor]:
     """Fit the configured models to the eligible, paired training rows."""
     models = {}
     for name, fields in config.features.items():
@@ -148,6 +160,6 @@ def fit_models(rows: DataFrame[TrainingRows], config: RunConfig,
         try:
             model.fit(feature_matrix(rows, fields), rows["target"].to_numpy())
         except (CatBoostError, ValueError) as error:
-            raise ValueError(f"{name} CatBoost fit failed for {fit_day}: {error}") from error
+            raise ValueError(f"{name} CatBoost fit failed for {window.end_exclusive}: {error}") from error
         models[name] = model
     return models

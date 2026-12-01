@@ -5,6 +5,7 @@ from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
 from polars.testing import assert_frame_equal
 from forecasts.kedro.price_flow.pipeline_registry import register_pipelines
+from forecasts.model.window import TrainingWindow, monthly_training_window
 from forecasts.model.operations import execute
 from pandera.errors import SchemaError
 import polars as pl
@@ -72,13 +73,28 @@ class EvaluationTests(unittest.TestCase):
             with self.subTest(day=day):
                 start, end = day - timedelta(days=1), day + timedelta(days=1)
                 prices = reader(history(start - timedelta(days=14), end))
-                window = execute(training, price_snapshot=prices, train_start=start, fit_day=end)
+                window = execute(training, price_snapshot=prices, training_window=TrainingWindow(start=start, end_exclusive=end))
                 issued = execute(inference, price_snapshot=prices, delivery_day=day,
                                  **{"params:require_complete": True})
                 assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
                 same_day = window.filter(pl.col("delivery_date") == day)
                 self.assertEqual(same_day.height, expected_quarters)
                 assert_frame_equal(same_day, issued, rel_tol=1e-12, abs_tol=1e-12)
+
+    def test_replay_selects_fit_across_month_boundary(self) -> None:
+        from forecasts.kedro.price_flow.datasets import PublishedFit
+        from forecasts.kedro.price_flow.pipeline_registry import select_monthly_fit
+
+        settings = replace(config(), evaluation_start=date(2026, 4, 20), end_exclusive=date(2026, 5, 5))
+        window = monthly_training_window(date(2026, 4, 30), settings)
+        self.assertEqual(window.end_exclusive, date(2026, 4, 1))
+        fit = PublishedFit({}, {}, window, config(), "april")
+        self.assertIs(select_monthly_fit(fit, window, settings), fit)
+        may = monthly_training_window(date(2026, 5, 1), settings)
+        with self.assertRaisesRegex(ValueError, "training window"):
+            select_monthly_fit(fit, may, settings)
+        with self.assertRaisesRegex(ValueError, "configuration"):
+            select_monthly_fit(fit, window, replace(settings, reference_min_errors=192))
 
     def test_feature_contract_preserves_clocks_and_rejects_leaked_outcomes(self) -> None:
         table = build_delivery_day_features(reader(history()), date(2026, 3, 29))
@@ -178,6 +194,12 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(set(before['target_missing']), {0})
             self.assertEqual(report['missing_truth'], 0)
             scored = pl.read_parquet(original / 'predictions.parquet')
+            partial = replace(c, evaluation_start=date(2026, 3, 10), end_exclusive=date(2026, 3, 24))
+            partial_dir = Path(temporary) / "partial"
+            evaluate(r, partial, partial_dir, restore_models=original / "models")
+            expected = scored.filter((pl.col("delivery_date") >= partial.evaluation_start)
+                                     & (pl.col("delivery_date") < partial.end_exclusive))
+            assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
             ScoredPredictions.validate(scored)
             rows = Predictions.validate(scored.drop("target", "target_missing"))
             backtest = BacktestPredictions(rows, [], [], {})
