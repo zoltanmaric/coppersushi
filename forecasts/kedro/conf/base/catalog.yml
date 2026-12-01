@@ -4,11 +4,11 @@ smard_archive:
 
 archive_inventory:
   type: json.JSONDataset
-  filepath: ../evidence/payload-manifest.json
+  filepath: ${forecast_path:evidence/payload-manifest.json}
 
 run_settings:
   type: json.JSONDataset
-  filepath: ../run-config.json
+  filepath: ${forecast_path:run-config.json}
 
 monthly_fit:
   type: price_flow.datasets.MonthlyFitDataset

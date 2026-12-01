@@ -5,6 +5,9 @@ from io import BytesIO
 import json
 from tempfile import TemporaryDirectory
 import logging
+import os
+
+import pyarrow.parquet as pq
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
@@ -21,6 +24,12 @@ from kedro_datasets.polars import EagerPolarsDataset
 
 class PriceTable(EagerPolarsDataset):
     """Preserve null timestamps as JSON null when previewing a price revision."""
+
+    def parquet_stats(self) -> dict[str, int]:
+        with Path(self._get_load_path()).open("rb") as source:
+            footer = pq.read_metadata(source)
+            return {"rows": footer.num_rows, "columns": len(footer.schema.to_arrow_schema()),
+                    "file_size": os.fstat(source.fileno()).st_size}
 
     def preview(self, nrows: int = 100) -> TablePreview:
         sample = self.load().head(nrows)
