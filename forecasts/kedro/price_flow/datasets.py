@@ -41,7 +41,8 @@ class PriceTable(EagerPolarsDataset):
 class SmardArchiveDataset(AbstractDataset[SmardArchive, SmardArchive]):
     """Open the registered archive using the collector's verification boundary."""
 
-    def __init__(self, filepath: str) -> None:
+    def __init__(self, filepath: str, metadata: dict | None = None) -> None:
+        self.metadata = metadata
         self.filepath = Path(filepath)
 
     def load(self) -> SmardArchive:
@@ -67,7 +68,8 @@ class PublishedFit(MonthlyFit):
 
 
 class MonthlyFitDataset(AbstractVersionedDataset[MonthlyFit, PublishedFit]):
-    def __init__(self, filepath: str, version: Version) -> None:
+    def __init__(self, filepath: str, version: Version, metadata: dict | None = None) -> None:
+        self.metadata = metadata
         super().__init__(PurePosixPath(filepath), version)
         self.published_path: Path | None = None
 

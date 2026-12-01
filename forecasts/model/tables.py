@@ -6,10 +6,11 @@ import polars as pl
 
 from forecasts.inputs.prices import UTC
 from forecasts.config import PRICE_FEATURES, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE
-from forecasts.model.price_features import PriceFeatures
+from forecasts.model.price_features import PriceFeatures, QuarterFeatures
 
-class Features(PriceFeatures):
-    """Price and calendar inputs with typed clocks and explicit missing flags."""
+
+class CalendarFeatures(QuarterFeatures):
+    """One deterministic Berlin calendar row per physical delivery quarter."""
     delivery_date: pl.Date
     issue_cutoff_utc: UTC
     utc_offset_minutes: int
@@ -18,6 +19,10 @@ class Features(PriceFeatures):
     day_of_week: int = pa.Field(ge=0, le=6)
     month: int = pa.Field(ge=1, le=12)
     public_holiday: int = pa.Field(isin=[0, 1])
+
+
+class Features(PriceFeatures, CalendarFeatures):
+    """Price and calendar inputs with typed clocks and explicit missing flags."""
     price_timing_assumed: int = pa.Field(eq=1)
 
     @classmethod

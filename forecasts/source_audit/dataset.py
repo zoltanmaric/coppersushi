@@ -24,7 +24,7 @@ from forecasts.inputs.sources import (
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.market import BERLIN, cutoff, quarters
-from forecasts.model.calendar import CLOCK_COLUMNS, assemble_price_calendar
+from forecasts.model.calendar import CLOCK_COLUMNS, assemble_price_calendar, build_calendar_features
 from forecasts.config import CALENDAR_COLUMNS, PRICE_FEATURES, PRICE_UNAVAILABLE
 from forecasts.model.features import build_delivery_day_features
 from forecasts.model.price_features import build_price_features
@@ -108,8 +108,9 @@ def build_rows(prices: PriceSeries, weather: WeatherSeries, demand: DemandSeries
     history = PriceHistory.validate(pl.DataFrame(
         {"valid_utc": list(prices), "price_eur_mwh": list(prices.values())},
         schema={"valid_utc": pl.Datetime("us", "UTC"), "price_eur_mwh": pl.Float64}))
-    price_features = build_price_features(history, list(quarters(start, end)))
-    price_calendar = assemble_price_calendar(price_features)
+    delivery = list(quarters(start, end))
+    price_features = build_price_features(history, delivery)
+    price_calendar = assemble_price_calendar(price_features, build_calendar_features(delivery))
     features = DiagnosticFeatures.validate(_assemble_features(price_calendar, weather, demand))
     return _diagnostic_rows(features, prices if targets is None else targets, list(weather))
 

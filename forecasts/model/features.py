@@ -13,7 +13,7 @@ import polars as pl
 from forecasts.inputs.prices import PriceHistory, PriceVersions
 from forecasts.inputs.selection import PriceSource, eligible_prices
 from forecasts.market import cutoff, issue_deadline, quarters, require_quarters
-from forecasts.model.calendar import assemble_price_calendar
+from forecasts.model.calendar import assemble_price_calendar, build_calendar_features
 from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import require_static_features
 from forecasts.config import LAGS
@@ -84,13 +84,19 @@ def validate_day_features(rows: DataFrame[Features], issue: FeatureIssue) -> Dat
 
 @cache
 def day_feature_operation() -> Pipeline:
-    return Pipeline([
+    price_lags = Pipeline([
         table_node(select_observations, ["prices", "issue"], "selected_price_revisions"),
-        Node(delivery_quarters, "issue", "delivery_quarters"),
         table_node(match_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
         table_node(assemble_lag_features, ["selected_price_revisions", "delivery_quarters", "lag_revisions"], "price_features"),
-        table_node(assemble_price_calendar, "price_features", "calendar_features"),
-        table_node(validate_day_features, ["calendar_features", "issue"], "delivery_day_features"),
+    ], namespace="price_lags", inputs={"prices", "issue", "delivery_quarters"}, outputs="price_features")
+    calendar = Pipeline([
+        table_node(build_calendar_features, "delivery_quarters", "calendar_features"),
+    ], namespace="calendar", inputs="delivery_quarters", outputs="calendar_features")
+    return Pipeline([
+        Node(delivery_quarters, "issue", "delivery_quarters"),
+        price_lags, calendar,
+        table_node(assemble_price_calendar, ["price_features", "calendar_features"], "joined_features"),
+        table_node(validate_day_features, ["joined_features", "issue"], "delivery_day_features"),
     ])
 
 

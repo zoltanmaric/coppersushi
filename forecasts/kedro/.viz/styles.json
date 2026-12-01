@@ -1,0 +1,42 @@
+{
+  "training_window_features": {
+    "themes": {
+      "light": {
+        "stroke": "#2167A8"
+      },
+      "dark": {
+        "stroke": "#79B8FF"
+      }
+    }
+  },
+  "monthly_fit": {
+    "themes": {
+      "light": {
+        "stroke": "#2167A8"
+      },
+      "dark": {
+        "stroke": "#79B8FF"
+      }
+    }
+  },
+  "delivery_day_features": {
+    "themes": {
+      "light": {
+        "stroke": "#996100"
+      },
+      "dark": {
+        "stroke": "#FFBE55"
+      }
+    }
+  },
+  "final_forecast": {
+    "themes": {
+      "light": {
+        "stroke": "#996100"
+      },
+      "dark": {
+        "stroke": "#FFBE55"
+      }
+    }
+  }
+}

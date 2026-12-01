@@ -1,5 +1,6 @@
 """Berlin delivery clocks and calendar inputs for the price model."""
-from datetime import date, timedelta
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
 
 from pandera.typing.polars import DataFrame
 import polars as pl
@@ -7,32 +8,40 @@ import polars as pl
 from forecasts.market import BERLIN, cutoff
 from forecasts.config import CALENDAR_COLUMNS, LAGS, PRICE_FEATURES, PRICE_UNAVAILABLE
 from forecasts.model.price_features import PriceFeatures
-from forecasts.model.tables import Features
+from forecasts.model.tables import CalendarFeatures, Features
 
 CLOCK_COLUMNS = ("delivery_utc", "delivery_date", "issue_cutoff_utc", "utc_offset_minutes", "clock_fold")
 
 
-def assemble_price_calendar(price_features: DataFrame[PriceFeatures]) -> DataFrame[Features]:
-    """Add Berlin delivery clocks, calendar values and price coverage flags."""
-    timestamps = price_features["delivery_utc"].to_list()
+def build_calendar_features(timestamps: Sequence[datetime]) -> DataFrame[CalendarFeatures]:
+    """Derive the Berlin clock and calendar from the physical delivery quarters."""
     local_times = [timestamp.astimezone(BERLIN) for timestamp in timestamps]
     holiday_dates = set().union(*(holidays(year) for year in {local.year for local in local_times}))
     deadlines = {day: cutoff(day) for day in {local.date() for local in local_times}}
     rows = []
-    for local in local_times:
+    for timestamp, local in zip(timestamps, local_times, strict=True):
         day = local.date()
         deadline = deadlines[day]
         offset = local.utcoffset()
         assert offset is not None  # local is explicitly Europe/Berlin-aware.
         rows.append({
-            "delivery_date": day, "issue_cutoff_utc": deadline, "utc_offset_minutes": int(offset.total_seconds() / 60),
+            "delivery_utc": timestamp, "delivery_date": day, "issue_cutoff_utc": deadline, "utc_offset_minutes": int(offset.total_seconds() / 60),
             "clock_fold": local.fold, "quarter_of_day": local.hour * 4 + local.minute // 15,
             "day_of_week": local.weekday(), "month": local.month, "public_holiday": int(day in holiday_dates),
-            "price_timing_assumed": 1,
         })
-    columns = Features.to_schema().columns
-    schema = {name: columns[name].dtype.type for name in (*CLOCK_COLUMNS[1:], *CALENDAR_COLUMNS, "price_timing_assumed")}
-    frame = price_features.hstack(pl.DataFrame(rows, schema=schema)).with_columns(
+    columns = CalendarFeatures.to_schema().columns
+    schema = {name: columns[name].dtype.type for name in (*CLOCK_COLUMNS, *CALENDAR_COLUMNS)}
+    return CalendarFeatures.validate(pl.DataFrame(rows, schema=schema))
+
+
+def assemble_price_calendar(price_features: DataFrame[PriceFeatures],
+                            calendar_features: DataFrame[CalendarFeatures]) -> DataFrame[Features]:
+    """Join both feature families on the complete physical delivery grid."""
+    joined = price_features.join(calendar_features, on="delivery_utc", validate="1:1", maintain_order="left")
+    if joined.height != price_features.height or joined.height != calendar_features.height:
+        raise ValueError("Price and calendar features must cover the same delivery quarters")
+    frame = joined.with_columns(
+        pl.lit(1, dtype=pl.Int64).alias("price_timing_assumed"),
         *[pl.col(name).is_null().cast(pl.Int64).alias(name + "_missing") for name in PRICE_FEATURES],
         pl.all_horizontal(pl.col([f"price_lag_{day}" for day in LAGS]).is_null())
         .all().over("delivery_date").cast(pl.Int64).alias(PRICE_UNAVAILABLE),

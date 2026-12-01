@@ -14,7 +14,7 @@ from pandera.typing.polars import DataFrame
 
 from forecasts.inputs.prices import PriceHistory, read_prices
 from forecasts.inputs.sources import stamp
-from forecasts.model.calendar import holidays
+from forecasts.model.calendar import assemble_price_calendar, build_calendar_features, holidays
 from forecasts.model.price_features import assemble_lag_features, build_price_features, match_lags
 
 
@@ -64,6 +64,15 @@ class PriceFeatureTests(unittest.TestCase):
 
 
 class CalendarTests(unittest.TestCase):
+    def test_join_matches_both_folds_by_physical_quarter(self) -> None:
+        delivery = [stamp("2025-10-26T00:00:00Z"), stamp("2025-10-26T01:00:00Z")]
+        prices = build_price_features(price_history({}), delivery)
+        calendar = build_calendar_features(list(reversed(delivery)))
+        rows = assemble_price_calendar(prices, calendar)
+        self.assertEqual(rows.select("clock_fold", "quarter_of_day").rows(), [(0, 8), (1, 8)])
+        with self.assertRaisesRegex(ValueError, "same delivery quarters"):
+            assemble_price_calendar(prices, calendar.head(1))
+
     def test_nationwide_holidays(self) -> None:
         days = holidays(2026)
         for day in ["2026-04-03", "2026-04-06", "2026-05-14", "2026-05-25", "2026-10-03"]:

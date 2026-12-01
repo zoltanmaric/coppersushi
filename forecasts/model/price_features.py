@@ -10,9 +10,15 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, UTC
 from forecasts.config import LAGS, PRICE_FEATURES, SUMMARY_DAYS
 
 
-class PriceFeatures(pa.DataFrameModel):
-    """One row per delivery quarter; lag days use the German local calendar."""
+class QuarterFeatures(pa.DataFrameModel):
+    """Feature values keyed by physical delivery quarter."""
     delivery_utc: UTC = pa.Field(unique=True)
+    class Config:
+        strict = True
+
+
+class PriceFeatures(QuarterFeatures):
+    """Price lags and daily summaries on the German local calendar."""
     price_lag_1: float = pa.Field(nullable=True)
     price_lag_2: float = pa.Field(nullable=True)
     price_lag_7: float = pa.Field(nullable=True)
@@ -23,9 +29,6 @@ class PriceFeatures(pa.DataFrameModel):
     price_day_7_mean: float = pa.Field(nullable=True)
     price_day_7_min: float = pa.Field(nullable=True)
     price_day_7_max: float = pa.Field(nullable=True)
-
-    class Config:
-        strict = True
 
 
 def build_price_features(prices: DataFrame[PriceHistory], delivery: Sequence[datetime]) -> DataFrame[PriceFeatures]:
