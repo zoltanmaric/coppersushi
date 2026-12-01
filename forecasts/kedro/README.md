@@ -19,7 +19,7 @@ uv pip install --python .venv/bin/python -r pyproject.toml
 .venv/bin/kedro viz run
 ```
 
-Open **eligible_prices** and expand its preview. The two rows show source revision IDs, timing evidence and prices. Open the **price_features** dataset and compare its first two `price_lag_1` values. They refer to those same local clock quarters on the previous day. Follow **model_inputs** into **final_forecast**. Both tables start with the same two delivery timestamps. The five `prices_q…` columns give the CatBoost quantiles in EUR/MWh. The five `reference_q…` columns give the seasonal comparison.
+Open **eligible_prices** and expand its preview. Each header shows the Polars type recorded in the table. Select its producing node, **eligible_versions**, to read the Pandera declaration and inherited fields. The two rows show source revision IDs, timing evidence and prices. Open the **price_features** dataset and compare its first two `price_lag_1` values. They refer to those same local clock quarters on the previous day. Follow **model_inputs** into **final_forecast**. Both tables start with the same two delivery timestamps. The five `prices_q…` columns give the CatBoost quantiles in EUR/MWh. The five `reference_q…` columns give the seasonal comparison.
 
 On the other branch, **training_rows** pairs earlier features with their eligible price labels. For the September fit this branch ends on August 31. The two September 30 quarters first enter the fitted model at prediction time. Open **train_catboost** or **calibrate_reference** to see how each uses the training rows. Enable **Parameters** to inspect the delivery date.
 

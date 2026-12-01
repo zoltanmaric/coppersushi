@@ -8,5 +8,6 @@ class PriceTable(EagerPolarsDataset):
 
     def preview(self, nrows: int = 2) -> TablePreview:
         sample = self.load().head(nrows)
-        return TablePreview({'index': list(range(sample.height)), 'columns': sample.columns,
+        headers = [f'{name} · {dtype}' for name, dtype in sample.schema.items()]
+        return TablePreview({'index': list(range(sample.height)), 'columns': headers,
                              'data': [list(row) for row in sample.iter_rows()]})

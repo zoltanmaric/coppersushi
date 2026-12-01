@@ -1,7 +1,11 @@
 """Execute a historical price-feature replay and expose its datasets in Kedro-Viz."""
+from collections.abc import Callable
+from inspect import getsource
 from datetime import date, datetime, timedelta
 
 from kedro.pipeline import Node, Pipeline
+from kedro.pipeline.preview_contract import TextPreview
+import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 import polars as pl
 
@@ -10,24 +14,42 @@ from forecasts.model.calendar import assemble_price_calendar
 from forecasts.config import LAGS
 from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices, select_history
 from forecasts.market import BERLIN, cutoff, quarters, require_quarters
-from forecasts.model.price_features import build_price_features
+from forecasts.model.price_features import PriceFeatures, build_price_features
+from forecasts.model.tables import Features
 
 
 def register_pipelines() -> dict[str, Pipeline]:
     day = 'params:delivery_date'
     return {'__default__': Pipeline([
-        Node(candidate_versions, ['price_snapshot', day], 'candidate_prices'),
-        Node(eligible_versions, ['candidate_prices', day], 'eligible_prices'),
-        Node(price_history, ['eligible_prices', day], 'price_history'),
+        Node(candidate_versions, ['price_snapshot', day], 'candidate_prices',
+             preview_fn=schema_preview(PriceVersions)),
+        Node(eligible_versions, ['candidate_prices', day], 'eligible_prices',
+             preview_fn=schema_preview(PriceVersions)),
+        Node(price_history, ['eligible_prices', day], 'price_history',
+             preview_fn=schema_preview(PriceHistory)),
         Node(delivery_quarters, day, 'delivery_quarters'),
-        Node(price_features, ['price_history', 'delivery_quarters'], 'price_features'),
-        Node(assemble_price_calendar, 'price_features', 'model_inputs'),
+        Node(price_features, ['price_history', 'delivery_quarters'], 'price_features',
+             preview_fn=schema_preview(PriceFeatures)),
+        Node(assemble_price_calendar, 'price_features', 'model_inputs',
+             preview_fn=schema_preview(Features)),
         Node(training_examples, ['price_snapshot', day, 'run_settings'], 'training_rows'),
         Node(train_catboost, ['training_rows', 'run_settings'], 'monthly_model'),
         Node(calibrate_reference, ['price_snapshot', 'training_rows', day, 'run_settings'], 'seasonal_reference'),
         Node(forecast_quarters, ['model_inputs', 'monthly_model', 'seasonal_reference', 'run_settings'],
              'final_forecast'),
     ])}
+
+
+def schema_preview(model: type[pa.DataFrameModel]) -> Callable[[], TextPreview]:
+    """Show the declared output schema, including fields inherited from project models."""
+    def preview() -> TextPreview:
+        declarations = []
+        for cls in model.__mro__:
+            if cls is pa.DataFrameModel:
+                break
+            declarations.append(getsource(cls).rstrip())
+        return TextPreview(content='\n\n'.join(declarations))
+    return preview
 
 
 def candidate_versions(snapshot: pl.DataFrame, delivery_date: str) -> DataFrame[PriceVersions]:
