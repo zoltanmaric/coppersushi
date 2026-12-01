@@ -592,7 +592,7 @@
         const stage = products.get(id);
         const group = el("div", null, "graph-group");
         group.dataset.product = id;
-        group.style.gridArea = `${rank} / ${lane}`;
+        group.style.gridArea = `${lane} / ${rank}`;
         const operation = el("details", null, "graph-operation");
         const source = el("a", stage.owner);
         source.href = `https://github.com/zoltanmaric/coppersushi/blob/34763080f9cf438bf044820085b8f0491206e2ab/forecasts/${stage.owner}`;
@@ -600,7 +600,6 @@
         source.rel = "noopener";
         operation.append(el("summary", stage.title), el("p", stage.description), source);
         const data = el("details", null, "graph-data");
-        data.open = true;
         const summary = el("summary");
         summary.append(el("code", stage.name), document.createTextNode(" · " + stage.contract));
         const shape = stage.shape;
@@ -685,29 +684,28 @@
         if (!layout.offsetWidth) return;
         edges.querySelectorAll("path.flow-edge").forEach(path => path.remove());
         function connect(from, to, x, y, tx, ty, detour) {
-          const mid = ty - Math.min(20, (ty - y) / 2);
+          const mid = tx - Math.min(24, (tx - x) / 2);
           const d = detour == null
-            ? `M${x} ${y} V${mid} H${tx} V${ty}`
-            : `M${x} ${y} v12 H${detour} V${ty - 14} H${tx} V${ty}`;
+            ? `M${x} ${y} H${mid} V${ty} H${tx}`
+            : `M${x} ${y} h12 V${detour} H${mid} V${ty} H${tx}`;
           svg("path", {d, "data-from": from, "data-to": to, class: "flow-edge", "marker-end": "url(#edge-tip)"}, edges);
         }
         for (const [id, , parents] of topology) {
           const {group, operation, data} = cards.get(id);
-          const x = group.offsetLeft + group.offsetWidth / 2;
-          connect(id, id, x, group.offsetTop + operation.offsetHeight, x, group.offsetTop + data.offsetTop);
+          const left = group.offsetLeft;
+          const y = group.offsetTop + 22;
+          connect(id, id, left + operation.offsetWidth, y, left + data.offsetLeft, y);
           for (const [index, parent] of parents.entries()) {
-            const from = cards.get(parent);
-            const y = from.group.offsetTop + from.data.offsetTop + from.data.offsetHeight;
-            const start = from.group.offsetLeft + from.group.offsetWidth / 2;
-            const inlet = x + (index - (parents.length - 1) / 2) * 28;
-            connect(parent, id, start, y, inlet, group.offsetTop, ranks.get(id) - ranks.get(parent) > 1
-              ? from.group.offsetLeft + from.group.offsetWidth + 16 : null);
+            const from = cards.get(parent).group;
+            const inlet = y + (index - (parents.length - 1) / 2) * 7;
+            connect(parent, id, from.offsetLeft + from.offsetWidth, from.offsetTop + 22,
+              left, inlet, ranks.get(id) - ranks.get(parent) > 1 ? from.offsetTop - 16 : null);
           }
         }
         sizeWorld();
         if (!centered && port.clientWidth) {
           const root = cards.get("source").group;
-          port.scrollLeft = root.offsetLeft + (root.offsetWidth - port.clientWidth) / 2;
+          port.scrollTop = root.offsetTop - port.clientHeight / 3;
           centered = true;
         }
       }
@@ -722,6 +720,11 @@
         port.scrollTop = top;
         $("graph-reset").textContent = Math.round(100 * scale) + "%";
       }
+      function setDataOpen(open) {
+        for (const {data} of cards.values()) data.open = open;
+      }
+      $("graph-expand").onclick = () => setDataOpen(true);
+      $("graph-collapse").onclick = () => setDataOpen(false);
       $("graph-plus").onclick = () => zoom(scale * 1.25);
       $("graph-minus").onclick = () => zoom(scale / 1.25);
       $("graph-reset").onclick = () => zoom(1);

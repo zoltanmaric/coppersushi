@@ -695,17 +695,21 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .graph-tools { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 .5rem; }
 .graph-tools small { color: var(--muted); margin-left: .5rem; }
 body { container-type: inline-size; }
-#graph-port { margin-inline: calc(50% - 47.5cqw); overflow: auto; height: 95dvh; border: 1px solid var(--line); background: var(--soft); }
+.graph-data-tools, #graph-port { margin-inline: calc(50% - 47.5cqw); }
+.graph-data-tools { display: flex; justify-content: flex-end; gap: .4rem; padding: .4rem; border: 1px solid var(--line); border-bottom: 0; background: var(--soft); }
+#graph-port { overflow: auto; height: 95dvh; border: 1px solid var(--line); background: var(--soft); }
 #graph-world { position: relative; overflow: clip; }
-#graph-layout { position: relative; display: grid; width: max-content; grid-template-columns: repeat(4, max-content); align-items: start; gap: 48px 80px; padding: 24px 44px; transform-origin: top left; }
+#graph-layout { position: relative; display: grid; width: max-content; grid-auto-columns: min-content; justify-items: stretch; align-items: start; gap: 48px 80px; padding: 24px 44px; transform-origin: top left; }
 #graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .flow-edge { fill: none; stroke: var(--teal); stroke-width: 1.7; }
 .flow-edge.edge-muted { opacity: .25; }
 .flow-edge.edge-active { stroke-width: 3; }
 #edge-tip { fill: var(--teal); }
-.graph-group { position: relative; width: clamp(540px, 76vw, 780px); }
+.graph-group { position: relative; display: grid; grid-template-columns: 195px minmax(0, 1fr); min-width: 467px; align-items: start; gap: 32px; }
+.graph-group .graph-data { min-width: 240px; width: 100%; }
+.graph-group:has(.graph-data[open]) { min-width: calc(227px + clamp(340px, 70vw, 720px)); }
 .graph-operation, .graph-data { box-sizing: border-box; background: var(--surface); }
-.graph-operation { border: 1px solid var(--teal); border-radius: 22px; margin: 0 12px 24px; padding: 10px 16px; }
+.graph-operation { border: 1px solid var(--teal); border-radius: 22px; margin: 0; padding: 10px 16px; }
 .graph-operation summary { color: var(--teal); }
 .graph-data { border: 1px solid var(--line); padding: 14px; }
 .graph-data > summary small { display: block; font-weight: normal; margin-top: .3rem; }

@@ -29,13 +29,18 @@ const data = window.FORECAST;
 if (data.worked_example) {
   const nodes = $("graph-layout").querySelectorAll(".graph-data");
   assert.equal(nodes.length, data.worked_example.stages.length);
+  assert(Array.from(nodes).every(node => !node.open));
+  $("graph-expand").click();
+  assert(Array.from(nodes).every(node => node.open));
+  $("graph-collapse").click();
+  assert(Array.from(nodes).every(node => !node.open));
   assert.deepEqual(JSON.parse(nodes[0].querySelector("pre").textContent).series,
     Array.from(data.worked_example.stages[0].json.series, pair => Array.from(pair)));
   assert($("graph-layout").querySelector("tbody"));
-  const gridRow = key => $("graph-layout").querySelector(`[data-product="${key}"]`).style.gridArea.split("/")[0].trim();
-  assert.equal(new Set(["eligible", "training", "labels", "truth"].map(gridRow)).size, 1);
-  assert.equal(gridRow("errors"), gridRow("train-x"));
-  assert(Number(gridRow("reference")) > Number(gridRow("errors")));
+  const gridColumn = key => $("graph-layout").querySelector(`[data-product="${key}"]`).style.gridArea.split("/")[1].trim();
+  assert.equal(new Set(["eligible", "training", "labels", "truth"].map(gridColumn)).size, 1);
+  assert.equal(gridColumn("errors"), gridColumn("train-x"));
+  assert(Number(gridColumn("reference")) > Number(gridColumn("errors")));
   $("graph-plus").click();
   assert.equal($("graph-reset").textContent, "125%");
   $("graph-reset").click();
