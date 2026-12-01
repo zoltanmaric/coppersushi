@@ -7,7 +7,7 @@ from botocore.exceptions import ClientError
 from pydantic import AwareDatetime
 
 from coppersushi.pipelines.cnec.models import DayManifest
-from coppersushi.pipelines.data_sources.s3 import put_once
+from coppersushi.pipelines.data_sources.s3 import ConditionalWrite, put_once, write_condition
 from coppersushi.pipelines.market_data.edition_models import object_visible_by
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ def decode_manifest(response: "GetObjectOutputTypeDef", day: date) -> DayManifes
         body = stream.read()
     if response.get('ContentEncoding') == 'gzip':
         body = gzip.decompress(body)
-    manifest = DayManifest.model_validate_json(body)
+    manifest = DayManifest.model_validate_json(body, strict=True)
     if manifest.day != day:
         raise ValueError(f'Expected a manifest for {day}; found {manifest.day}')
     return manifest
@@ -72,10 +72,10 @@ def first_publication(client: "S3Client", bucket: str, day: date) -> FirstPublic
     return first
 
 
-def replacement_condition(client: "S3Client", bucket: str, day: date) -> dict[str, str]:
+def replacement_condition(client: "S3Client", bucket: str, day: date) -> ConditionalWrite:
     """Keep the original readable manifest observable before replacing its pointer."""
     _, etag = _observe(client, bucket, day)
-    return {'IfMatch': etag} if etag is not None else {'IfNoneMatch': '*'}
+    return write_condition(etag)
 
 
 def restore_manifest(client: "S3Client", bucket: str, day: date, backup_key: str) -> None:

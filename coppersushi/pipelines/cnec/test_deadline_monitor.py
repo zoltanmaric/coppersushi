@@ -61,15 +61,15 @@ def test_open_days_survive_rollover_and_unknown_read_until_recovery(monkeypatch)
     assert tick(CUTOFF + timedelta(days=1)).missing == (DAY, next_day)
     manifests[next_day] = first(next_day, CUTOFF + timedelta(days=1, minutes=2))
     assert tick(CUTOFF + timedelta(days=1, minutes=5)).missing == (DAY,)
-    emitted = metrics.put_metric_data.call_count
+    emitted = metrics.call_count
     with monkeypatch.context() as patch:
         patch.setattr(monitor, "first_publication", Mock(side_effect=PermissionError("read denied")))
         with pytest.raises(PermissionError, match="read denied"):
             tick(CUTOFF + timedelta(days=1, minutes=10))
-        assert metrics.put_metric_data.call_count == emitted
+        assert metrics.call_count == emitted
     manifests[DAY] = first(DAY, CUTOFF + timedelta(days=1, minutes=11))
     assert tick(CUTOFF + timedelta(days=1, minutes=15)).missing == ()
-    values = [call.kwargs["MetricData"][0]["Value"] for call in metrics.put_metric_data.call_args_list]
+    values = [call.args[0] for call in metrics.call_args_list]
     assert values == [0, 1, 1, 2, 1, 0]
     for day in (DAY, next_day):
         for state in ("recovered", "missing"):
@@ -87,7 +87,7 @@ def test_checkpoint_retry_keeps_first_observation_and_catches_up_late_dates(monk
     s3.write_fails = True
     with pytest.raises(TimeoutError, match="checkpoint write"):
         monitor.check(s3, metrics, "cache", DAY, CLOCK, now)
-    metrics.put_metric_data.assert_not_called()
+    metrics.assert_not_called()
     s3.write_fails = False
     result = monitor.check(s3, metrics, "cache", DAY, CLOCK, now + timedelta(minutes=5))
     assert result.through == next_day and result.missing == ()

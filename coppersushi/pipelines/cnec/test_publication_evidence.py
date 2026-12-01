@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
+import json
 from unittest.mock import Mock
 
 from botocore.exceptions import ClientError
@@ -46,4 +47,19 @@ def test_restore_rejects_another_delivery_day_before_touching_origin():
     client.get_object.return_value = {'Body': BytesIO(other.model_dump_json().encode())}
     with pytest.raises(ValueError, match='Expected a manifest'):
         evidence.restore_manifest(client, 'origin', day, 'backup')
+    client.put_object.assert_not_called()
+
+
+@pytest.mark.parametrize('bad_fields', [
+    {'day': 1796169600}, {'day': '1796169600'}, {'day': '20261202'}, {'unrecognized': True},
+])
+def test_browser_invalid_manifest_cannot_establish_publication(bad_fields):
+    from pydantic import ValidationError
+
+    day = date(2026, 12, 2)
+    raw = {'day': day.isoformat(), 'generation': 'a' * 24, **bad_fields}
+    client = Mock()
+    client.get_object.return_value = {'Body': BytesIO(json.dumps(raw).encode())}
+    with pytest.raises(ValidationError):
+        evidence.first_publication(client, 'origin', day)
     client.put_object.assert_not_called()

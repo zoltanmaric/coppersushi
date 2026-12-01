@@ -222,7 +222,7 @@ delivery day at fifteen-minute intervals from 09:00 to 10:45 Berlin and tomorrow
 at half-hour intervals from 13:00 to 18:30. Each target polls one publisher and
 uses the scheduled date even when dispatch is delayed.
 
-Set `market_collector_alert_topic_arn` to a standard SNS topic in the collector region with a confirmed operator subscription. To use the [monitoring topic](../../../monitoring/infra/main.tf), apply its topic policy before enabling the schedules. For another topic, allow `cloudwatch.amazonaws.com` to publish from the exact `coppersushi-market-schedule-dropped` alarm ARN and your account.
+Set `market_collector_alert_topic_arn` to a standard SNS topic in the collector region with a confirmed operator subscription. To use the [monitoring topic](../../../monitoring/infra/main.tf), apply its topic policy before enabling the schedules. For another topic, authorize `cloudwatch.amazonaws.com` from your account and the exact alarm ARNs listed below, including `coppersushi-market-schedule-dropped`.
 
 | Operator notification | What to check |
 | --- | --- |
@@ -263,3 +263,19 @@ check sample count. If it fires, inspect the checker schedule and its Lambda log
 and invoke it with an aware `scheduled_at` timestamp to catch up from its checkpoint.
 A conditional S3 lease serializes overlapping checks through metric delivery. A crashed check’s lease expires
 one minute after its Lambda timeout. The next check then resumes from the saved checkpoint.
+
+### ENTSO-E timeout notifications
+
+Deploy the collector image with `route_entsoe_failures=false`. Grant the two Critical Elements ⚡️ alarms above and
+`coppersushi-market-entsoe-destination-failed` and `coppersushi-market-entsoe-alert-delivery-failed`
+permission to publish on the operator topic. The first routing alarm covers Lambda delivery to the bus.
+The second covers the rule’s delivery to SNS.
+
+Before switching, verify a successful scheduled checker sample, alarm entry and recovery, and a missing-check
+alarm action. Use labelled test events on the dedicated `coppersushi-entsoe-failures` bus. Verify the deployed
+`coppersushi-entsoe-actionable-failure` rule against an exhausted typed timeout, mixed failures, missing fields
+and an aged-out event. Compare matching events with SNS publication and delivery metrics. The exhausted
+`EntsoeReadTimeoutOnly` case stays quiet. Mixed and unknown events reach SNS.
+
+Apply `route_entsoe_failures=true` after verification. Inspect the ENTSO-E async destination and its two retries.
+Other publishers keep their SNS destinations. To roll back, set the flag to false and apply the reviewed full plan.

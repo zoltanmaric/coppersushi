@@ -1,4 +1,5 @@
 """Check the published map independently of the workflow that prepares it."""
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 import logging
 import os
@@ -11,9 +12,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, model_validator
 
 from coppersushi.pipelines.cnec.data_sources.publication_evidence import FirstPublication, first_publication
 from coppersushi.pipelines.cnec.job import PublicationDeadline
+from coppersushi.pipelines.data_sources.s3 import write_condition
 
 if TYPE_CHECKING:
-    from mypy_boto3_cloudwatch import CloudWatchClient
     from mypy_boto3_s3 import S3Client
 
 _PREFIX = "market-data/decisions/cnec/deadline"
@@ -79,7 +80,7 @@ def _record(client: "S3Client", bucket: str, finding: DeadlineFinding) -> None:
     _LOG.warning("publication_deadline day=%s state=%s evidence=%s", finding.day, finding.state, key)
 
 
-def check(client: "S3Client", metrics: "CloudWatchClient", bucket: str, first_day: date,
+def check(client: "S3Client", report_count: Callable[[int], None], bucket: str, first_day: date,
           policy: PublicationDeadline, now: datetime) -> Checkpoint:
     """Catch up from the last successful check and report outstanding availability gaps."""
     if now.utcoffset() is None:
@@ -106,13 +107,16 @@ def check(client: "S3Client", metrics: "CloudWatchClient", bucket: str, first_da
                                                    state="recovered", first_publication=publication))
     current = Checkpoint(first_day=first_day, through=max(previous.through, latest_due), missing=tuple(missing))
     if current != previous or etag is None:
-        condition = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
-        client.put_object(Bucket=bucket, Key=_CHECKPOINT, Body=current.model_dump_json().encode(), **condition)
+        client.put_object(Bucket=bucket, Key=_CHECKPOINT, Body=current.model_dump_json().encode(), **write_condition(etag))
     # This metric's SampleCount is the checker heartbeat. Failed reads and failed writes emit neither.
-    metrics.put_metric_data(Namespace="CopperSushi/CriticalElements", MetricData=[
-        {"MetricName": "OverdueDeliveryDays", "Value": len(current.missing), "Unit": "Count"}
-    ])
+    report_count(len(current.missing))
     return current
+
+
+def _report_count(count: int) -> None:
+    boto3.client("cloudwatch").put_metric_data(Namespace="CopperSushi/CriticalElements", MetricData=[
+        {"MetricName": "OverdueDeliveryDays", "Value": count, "Unit": "Count"}
+    ])
 
 
 class Invocation(Protocol):
@@ -133,16 +137,16 @@ def _acquire(client: "S3Client", bucket: str, lease: CheckLease, now: datetime) 
     except ClientError as error:
         if error.response["Error"]["Code"] != "NoSuchKey":
             raise
-        condition = {"IfNoneMatch": "*"}
+        etag = None
     else:
         with stored["Body"] as stream:
             active = CheckLease.model_validate_json(stream.read())
         if active.expires_at >= now:
             return None
-        condition = {"IfMatch": stored["ETag"]}
+        etag = stored["ETag"]
     try:
         return client.put_object(Bucket=bucket, Key=_LEASE, Body=lease.model_dump_json().encode(),
-                                 **condition)["ETag"]
+                                 **write_condition(etag))["ETag"]
     except ClientError as error:
         if error.response["Error"]["Code"] in {"PreconditionFailed", "ConditionalRequestConflict"}:
             return None
@@ -163,7 +167,7 @@ def handler(event: dict, context: Invocation) -> dict:
     if etag is None:
         return {"status": "check_in_progress"}
     try:
-        result = check(client, boto3.client("cloudwatch"), bucket, date.fromisoformat(os.environ["FIRST_DELIVERY_DAY"]),
+        result = check(client, _report_count, bucket, date.fromisoformat(os.environ["FIRST_DELIVERY_DAY"]),
                        PublicationDeadline.model_validate_json(os.environ["PUBLICATION_DEADLINE"]), datetime.now(UTC))
         return result.model_dump(mode="json")
     finally:

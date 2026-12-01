@@ -1,10 +1,22 @@
 """Immutable writes shared by pipeline storage adapters."""
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from botocore.exceptions import ClientError
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+
+
+class ConditionalWrite(TypedDict, total=False):
+    """S3 precondition for creating a missing key or replacing its observed version."""
+    IfMatch: str
+    IfNoneMatch: str
+
+
+def write_condition(etag: str | None) -> ConditionalWrite:
+    if etag is None:
+        return {"IfNoneMatch": "*"}
+    return {"IfMatch": etag}
 
 
 def put_once(client: "S3Client", bucket: str, key: str, body: bytes, *, metadata: dict[str, str] | None = None) -> None:
