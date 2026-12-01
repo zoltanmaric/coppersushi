@@ -86,11 +86,11 @@ def build(run: Path, snapshot: Path, archive: Path) -> Report:
     series = load_prices(archive)
     history_frame = pl.DataFrame({'valid_utc': list(series), 'price_eur_mwh': list(series.values())})
     step('Decode and deduplicate', 'PriceSeries = dict[datetime, float | None]',
-         'Divide epoch milliseconds by 1,000, convert to UTC, validate the quarter grid, and key prices by timestamp. Conflicting duplicates fail.',
+         'Each key is the UTC start of a 15-minute delivery interval. The first example covers 22:00 up to 22:15 UTC. The loader converts epoch milliseconds to UTC and checks quarter boundaries. A dictionary lets it look up a quarter while reading successive files, keep equal duplicates once, and reject conflicting prices. The next step adds the columns needed for a versioned table.',
          'inputs/sources.py', history_frame, history_frame.filter(selected))
     versions = read_prices(table)
     step('Record version and timing evidence', 'list[Row] → pyarrow.Table → Parquet → DataFrame[PriceVersions]',
-         'Add collection metadata and a version ID derived from the archive hash and timestamp. The snapshot manifest pins the Parquet bytes. Historical publication timing here is assumed.',
+         'Collection means gathering the provider files and recording where they came from. Here the collector reads the saved SMARD ZIP and writes one price row per delivery quarter to prices.parquet. A snapshot freezes the input tables used for replay. Its manifest is the inventory: it lists the source archives, table schemas, row counts and file hashes so a later run can verify it read the same files.',
          'inputs/snapshot.py', versions, versions.filter(selected))
     if not versions.filter(selected)['price_eur_mwh'].to_list() == [series[t] for t in prior_keys]:
         raise ValueError('Source prices differ from saved versions')

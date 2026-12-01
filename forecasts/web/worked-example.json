@@ -50,7 +50,7 @@
     {
       "title": "Decode and deduplicate",
       "contract": "PriceSeries = dict[datetime, float | None]",
-      "description": "Divide epoch milliseconds by 1,000, convert to UTC, validate the quarter grid, and key prices by timestamp. Conflicting duplicates fail.",
+      "description": "Each key is the UTC start of a 15-minute delivery interval. The first example covers 22:00 up to 22:15 UTC. The loader converts epoch milliseconds to UTC and checks quarter boundaries. A dictionary lets it look up a quarter while reading successive files, keep equal duplicates once, and reject conflicting prices. The next step adds the columns needed for a versioned table.",
       "owner": "inputs/sources.py",
       "shape": [
         37632,
@@ -76,7 +76,7 @@
     {
       "title": "Record version and timing evidence",
       "contract": "list[Row] \u2192 pyarrow.Table \u2192 Parquet \u2192 DataFrame[PriceVersions]",
-      "description": "Add collection metadata and a version ID derived from the archive hash and timestamp. The snapshot manifest pins the Parquet bytes. Historical publication timing here is assumed.",
+      "description": "Collection means gathering the provider files and recording where they came from. Here the collector reads the saved SMARD ZIP and writes one price row per delivery quarter to prices.parquet. A snapshot freezes the input tables used for replay. Its manifest is the inventory: it lists the source archives, table schemas, row counts and file hashes so a later run can verify it read the same files.",
       "owner": "inputs/snapshot.py",
       "shape": [
         37632,
@@ -210,10 +210,10 @@
           "price_lag_2": 150.75,
           "price_lag_7": 194.51,
           "price_lag_14": 181.74,
-          "price_day_1_mean": 165.83010416666664,
+          "price_day_1_mean": 165.8301041666667,
           "price_day_1_min": 63.94,
           "price_day_1_max": 244.45,
-          "price_day_7_mean": 180.68010416666664,
+          "price_day_7_mean": 180.6801041666666,
           "price_day_7_min": 41.99,
           "price_day_7_max": 385.35
         },
@@ -223,10 +223,10 @@
           "price_lag_2": 150.76,
           "price_lag_7": 188.57,
           "price_lag_14": 178.97,
-          "price_day_1_mean": 165.83010416666664,
+          "price_day_1_mean": 165.8301041666667,
           "price_day_1_min": 63.94,
           "price_day_1_max": 244.45,
-          "price_day_7_mean": 180.68010416666664,
+          "price_day_7_mean": 180.6801041666666,
           "price_day_7_min": 41.99,
           "price_day_7_max": 385.35
         }

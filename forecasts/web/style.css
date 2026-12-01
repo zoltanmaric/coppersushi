@@ -695,7 +695,7 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .graph-tools { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 .5rem; }
 .graph-tools small { color: var(--muted); margin-left: .5rem; }
 body { container-type: inline-size; }
-#graph-port { margin-inline: calc(50% - 50cqw); overflow: auto; height: 72vh; border: 1px solid var(--line); background: var(--soft); }
+#graph-port { margin-inline: calc(50% - 47.5cqw); overflow: auto; height: 95dvh; border: 1px solid var(--line); background: var(--soft); }
 #graph-world { position: relative; overflow: clip; }
 #graph-layout { position: relative; display: grid; width: max-content; grid-template-columns: repeat(4, max-content); align-items: start; gap: 48px 80px; padding: 24px 44px; transform-origin: top left; }
 #graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -715,3 +715,6 @@ body { container-type: inline-size; }
 .graph-data code { overflow-wrap: anywhere; }
 .graph-data table { margin-top: .5rem; table-layout: fixed; white-space: normal; font-size: 14px; }
 .graph-data td, .graph-data th { padding: .4rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+
+.graph-data .field-note { display: block; margin-top: .3rem; font-weight: normal; }
+.graph-data .identifier { margin: 0; border: 0; padding: 0; }

@@ -632,8 +632,27 @@
           const body = table.createTBody();
           for (const [name, type] of Object.entries(stage.columns)) {
             const row = body.insertRow();
-            row.append(el("th", name), el("td", type));
-            for (const sample of stage.rows) row.append(el("td", sample[name] ?? "null"));
+            const field = el("th", name);
+            const notes = {
+              valid_utc: "Start of the 15-minute delivery interval, in UTC.",
+              timing_evidence: "For these rows, replay assumes the archived price for an earlier delivery date was available by the 11:00 Berlin cutoff. Its publication and retrieval times are unknown.",
+              version_id: "Identifies one quarter in one particular ZIP. Derived from the ZIP’s SHA-256 and the UTC start of delivery.",
+              raw_key: "Storage path of the original ZIP. Both quarters came from the same file. Its SHA-256 identifies the exact bytes.",
+            };
+            const priceVersion = id === "versions" || id === "eligible";
+            if (priceVersion && notes[name]) field.append(el("small", notes[name], "field-note"));
+            row.append(field, el("td", type));
+            for (const sample of stage.rows) {
+              const cell = row.insertCell();
+              if (priceVersion && (name === "raw_key" || name === "version_id")) {
+                const exact = el("details", null, "identifier");
+                const hash = sample.raw_key.split("/").at(-2);
+                const caption = name === "raw_key" ? `SMARD price ZIP · ${hash.slice(0, 8)}`
+                  : `SMARD DE–LU · ${sample.valid_utc} · ZIP ${hash.slice(0, 8)}`;
+                exact.append(el("summary", caption), el("code", sample[name]));
+                cell.append(exact);
+              } else cell.textContent = sample[name] ?? "null";
+            }
           }
           data.append(table);
         }
