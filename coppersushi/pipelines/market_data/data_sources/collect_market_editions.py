@@ -22,7 +22,7 @@ from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import Pu
 from coppersushi.pipelines.market_data.data_sources.editions import publish_edition
 from coppersushi.pipelines.market_data.data_sources.responses import save_failure, save_diagnostic, save_response
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
-from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, FailedAttempt, Poll, Publisher
+from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, FailedAttempt, Poll, Publisher, TransportFailure
 from coppersushi.pipelines.market_day import MarketDay
 
 if TYPE_CHECKING:
@@ -82,16 +82,22 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
     day = MarketDay.on(poll.delivery_day)
     scope = poll.model_dump()
     secrets: list[bytes] = []
+    cause: TransportFailure | None = None
     try:
         request = _REQUEST[poll.publisher](poll.zone, day)
         secrets = [value.encode() for key, value in request.header_items() if key.lower() in {"auth-token", "security_token"}]
         try:
             response = urlopen(request, timeout=30)
+        except TimeoutError:
+            # urllib wraps connection failures in URLError. A bare timeout here
+            # occurred while waiting for the publisher's response headers.
+            cause = "upstream_read_timeout"
+            raise
         except HTTPError as error:
             response = error
     except (OSError, HTTPException, RuntimeError, BotoCoreError, ClientError) as error:
         message = _safe(f"{type(error).__name__}: {error}".encode(), secrets).decode(errors="replace")
-        failure = FailedAttempt(**scope, kind="failure", completed_at=clock(), reason=message)
+        failure = FailedAttempt(**scope, kind="failure", completed_at=clock(), reason=message, transport_failure=cause)
         return _save_failure(client, bucket, failure)
 
     with response:
@@ -111,7 +117,8 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
         except (OSError, HTTPException, RuntimeError) as error:
             message = _safe(f"HTTP {status}: {type(error).__name__}: {error}".encode(), secrets).decode(errors="replace")
             failure = FailedAttempt(**scope, kind="failure", completed_at=clock(), reason=message,
-                                    http_status=status, headers=headers)
+                                    http_status=status, headers=headers,
+                                    transport_failure="upstream_read_timeout" if isinstance(error, TimeoutError) and 200 <= status < 300 else None)
             return _save_failure(client, bucket, failure)
         received = clock()
 
@@ -152,7 +159,8 @@ def _save_failure(client: "S3Client", bucket: str, failure: FailedAttempt) -> At
         save_failure(client, bucket, failure)
     return AttemptOutcome(attempt_id=failure.attempt_id, publisher=failure.publisher, zone=failure.zone,
                           dataset=failure.dataset, delivery_day=failure.delivery_day,
-                          completed_at=failure.completed_at, outcome="failed", rows=0, diagnostic=failure.reason)
+                          completed_at=failure.completed_at, outcome="failed", rows=0, diagnostic=failure.reason,
+                          transport_failure=failure.transport_failure)
 
 
 def _safe(raw: bytes, secrets: Sequence[bytes]) -> bytes:

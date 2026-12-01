@@ -24,6 +24,10 @@ flowchart LR
     Archive["Archived SDAC prices and JAO spreads"] --> Publisher
     Publisher --> Decision["Private price decision evidence"]
     Publisher --> Objects["Immutable v3 interval objects"]
+    Publisher -->|Conditional manifest replacement| Origin["S3 day manifest"]
+    Origin -->|First readable generation| Check["Independent deadline check"]
+    Check -->|Dated gaps and recoveries| Evidence["Private S3 checkpoint and findings"]
+    Check -->|Outstanding day count| Alarm["CloudWatch → SNS"]
     Objects -->|Pinned generations| Study["Offline fixed-study builder"]
     Baseline["Investigated observations"] --> Study
     Study --> Artifact["Immutable study JSON and manifest"]

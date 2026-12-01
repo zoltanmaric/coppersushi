@@ -124,6 +124,10 @@ resource "aws_sns_topic_policy" "alerts" {
       ArnLike = { "aws:SourceArn" = [
         "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:${local.name}-*",
         "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-schedule-dropped",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-critical-elements-overdue",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-critical-elements-check-missing",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-entsoe-destination-failed",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-entsoe-alert-delivery-failed",
       ] }
     }
   }] })

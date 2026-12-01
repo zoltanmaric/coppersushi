@@ -1,7 +1,7 @@
 """Day-scoped domain data consumed by the browser renderer."""
 from datetime import date
 from typing import Literal, Annotated
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic.json_schema import SkipJsonSchema
 from coppersushi.pipelines.data_model.market import CoreZone
 from coppersushi.pipelines.market_data.resolution import PriceResult
@@ -92,3 +92,16 @@ class DayManifest(Contract):
     version: Literal[3] = 3
     day: date
     generation: str = Field(pattern=r'^[0-9a-f]{24}$')
+
+    @field_validator('day', mode='before')
+    @classmethod
+    def validate_wire_date(cls, value: object, info: ValidationInfo) -> object:
+        # The browser compares this string to the requested ISO date verbatim.
+        if info.mode != 'json':
+            return value
+        if not isinstance(value, str):
+            raise ValueError('Manifest day must be an ISO calendar date (YYYY-MM-DD)')
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            raise ValueError('Manifest day must be an ISO calendar date (YYYY-MM-DD)')
+        return parsed

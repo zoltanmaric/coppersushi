@@ -15,9 +15,10 @@ from pathlib import Path
 from coppersushi import PRODUCT
 from coppersushi.pipelines.cnec import bundle as cnec_bundle
 from coppersushi.pipelines.cnec.bundle import Day
-from coppersushi.pipelines.cnec.models import DayBundle, DayManifest
+from coppersushi.pipelines.cnec.models import DayBundle
 from coppersushi.pipelines.data_model.market import ZonalPrices
 from coppersushi.pipelines.data_sources import cache
+from coppersushi.pipelines.cnec.data_sources import publication_evidence
 from coppersushi.pipelines.cnec.data_sources import archive_prices
 from coppersushi.pipelines.cnec.data_sources import cnec_attribution
 from coppersushi.pipelines.cnec.data_sources import electricity_maps
@@ -91,15 +92,11 @@ def resolve_day_geometry(
     return {i: geometry.get(i, mapped) for i in range(len(times))}
 
 
-def _manifest_key(day: MarketDay) -> str:
-    return f'data/cnec/v3/{day.date}/manifest.json'
-
-
 def publication_state(day: MarketDay, bucket: str) -> tuple[str, str | None]:
     """Completed publications stay static; explicit refresh can publish a correction."""
     from botocore.exceptions import ClientError
     try:
-        head = cache._client().head_object(Bucket=bucket, Key=_manifest_key(day))
+        head = cache._client().head_object(Bucket=bucket, Key=publication_evidence.manifest_key(day.date))
     except ClientError as error:
         if error.response['Error']['Code'] in {'NoSuchKey', '404', 'NotFound'}:
             return "missing", None
@@ -113,14 +110,8 @@ def is_published(day: MarketDay, bucket: str) -> bool:
 
 def verify_manifest(day: MarketDay, bucket: str) -> None:
     """Verify the published pointer belongs to the requested delivery day."""
-    response = cache._client().get_object(Bucket=bucket, Key=_manifest_key(day))
-    with response['Body'] as stream:
-        body = stream.read()
-    if response.get('ContentEncoding') == 'gzip':
-        body = gzip.decompress(body)
-    manifest = DayManifest.model_validate_json(body)
-    if manifest.day != day.date:
-        raise ValueError(f'Expected a manifest for {day.date}; found {manifest.day}')
+    response = cache._client().get_object(Bucket=bucket, Key=publication_evidence.manifest_key(day.date))
+    publication_evidence.decode_manifest(response, day.date)
 
 
 def publish(bundle: DayBundle, bucket: str, *, allow_partial_attribution: bool = False,
@@ -132,6 +123,12 @@ def publish(bundle: DayBundle, bucket: str, *, allow_partial_attribution: bool =
         key = f"market-data/decisions/cnec/{bundle.day}/{generation}.json"
         put_once(client, archive_bucket or bucket, key, bundle.price_decision.model_dump_json().encode())
     manifest_options = dict(manifest_options or {})
+    if manifest_options.get("IfNoneMatch") != "*":
+        # Explicit IfMatch pins an earlier read by the producer. Keep that
+        # condition even if a concurrent publisher has won in the meantime.
+        observed = publication_evidence.replacement_condition(client, bucket, bundle.day)
+        if "IfMatch" not in manifest_options:
+            manifest_options.update(observed)
     if bundle.awaiting_polish_price:
         manifest_options["Metadata"] = {"attribution": "partial"}
     for key, content in files:

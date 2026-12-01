@@ -1,8 +1,20 @@
 """Scheduled publication inputs and outcomes."""
-from datetime import timedelta
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from coppersushi.pipelines.market_day import MARKET_TZ
 from coppersushi.pipelines.market_day import MarketDay
+
+
+class PublicationDeadline(BaseModel):
+    """Local cutoff on the calendar day before delivery."""
+    model_config = ConfigDict(extra='forbid', frozen=True)
+    hour: int = Field(ge=0, le=23)
+    minute: int = Field(ge=0, le=59)
+    timezone: ZoneInfo
+
+    def on(self, scheduled_day: date) -> datetime:
+        return datetime.combine(scheduled_day, time(self.hour, self.minute), tzinfo=self.timezone)
 
 
 class PublicationJob(BaseModel):
@@ -20,5 +32,6 @@ class PublicationResult(BaseModel):
     ready: bool
     day: str
     awaiting_attribution: bool = False
+    expired: bool = False
 
 

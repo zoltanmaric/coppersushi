@@ -9,7 +9,7 @@ COPY . .
 RUN pixi install --locked -e publisher
 
 FROM publisher-source AS publisher-environment
-RUN .pixi/envs/publisher/bin/python -c "from coppersushi.pipelines.preparation.data_sources.runtime_data import check_sources; from coppersushi.pipelines.grid.data_sources.zone_shapes import load; check_sources(); load()"
+RUN chmod -R a+rX coppersushi/data
 RUN rm -rf coppersushi/networks assets coppersushi/frontend .pixi/envs/default
 RUN .pixi/envs/publisher/bin/python -m compileall -q coppersushi
 
@@ -37,3 +37,4 @@ ENV PATH="/opt/webapp/.pixi/envs/publisher/bin:${PATH}" \
 ENTRYPOINT ["/opt/webapp/.pixi/envs/publisher/bin/python", "-m", "awslambdaric"]
 CMD ["coppersushi.pipelines.cnec.handler.handler"]
 USER 1000
+RUN COPPERSUSHI_DATA_DIR=/opt/webapp/coppersushi/data .pixi/envs/publisher/bin/python -c "from coppersushi.pipelines.preparation.data_sources.runtime_data import check_sources; from coppersushi.pipelines.grid.data_sources.zone_shapes import load; check_sources(); load()"
