@@ -66,6 +66,18 @@ def reader(records: dict[str, list[Row]]) -> InputReader:
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_delivery_date_at_configuration_boundary(self) -> None:
+        from forecasts.kedro.price_flow.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS
+
+        for overrides, expected in [({}, date(2026, 9, 30)), ({"delivery_date": "2026-03-29"}, date(2026, 3, 29))]:
+            loader = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/kedro/conf"), runtime_params=overrides,
+                                         **CONFIG_LOADER_ARGS)
+            self.assertEqual(loader["parameters"]["delivery_date"], expected)
+        invalid = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/kedro/conf"), runtime_params={"delivery_date": "tomorrow"},
+                                      **CONFIG_LOADER_ARGS)
+        with self.assertRaises(ValueError):
+            invalid["parameters"]
+
     def test_training_and_inference_features_match_for_same_delivery_day(self) -> None:
         pipelines = register_pipelines()
         def through(pipeline: str, output: str) -> Pipeline:
@@ -82,8 +94,8 @@ class EvaluationTests(unittest.TestCase):
                                    end_exclusive=next_fit + timedelta(days=1))
                 prices = reader(history(settings.history_start, next_fit))
                 inputs = dict(price_snapshot=prices, forecast_run_config=settings)
-                window = execute(training, **inputs, **{"params:delivery_date": next_fit.isoformat()})
-                issued = execute(inference, **inputs, **{"params:delivery_date": day.isoformat(),
+                window = execute(training, **inputs, **{"params:delivery_date": next_fit})
+                issued = execute(inference, **inputs, **{"params:delivery_date": day,
                                                          "params:require_complete": True})
                 assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
                 same_day = window.filter(pl.col("delivery_date") == day)
@@ -101,7 +113,7 @@ class EvaluationTests(unittest.TestCase):
         window = TrainingWindow(start=day - timedelta(days=1), end_exclusive=day)
         prices = reader(history(window.start - timedelta(days=14), day + timedelta(days=1)))
         inputs = dict(price_snapshot=prices, forecast_run_config=replace(config(), train_start=window.start),
-                      **{"params:delivery_date": day.isoformat(), "params:require_complete": True})
+                      **{"params:delivery_date": day, "params:require_complete": True})
         branch = graph - graph.only_nodes_with_namespaces(["prepare_price_history"])
         rows = execute(branch.to_outputs("train_model.training_rows"), **inputs)
         forecast = execute(branch.to_outputs("forecast_delivery_day.forecast_quarters"), **inputs)

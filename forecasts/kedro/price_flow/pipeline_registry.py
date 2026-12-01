@@ -40,24 +40,23 @@ def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchi
     return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
 
 
-def _delivery_day(value: str, config: RunConfig) -> date:
-    """Read the local calendar date supplied through YAML or the CLI."""
-    day = date.fromisoformat(value)
+def _delivery_day(day: date, config: RunConfig) -> date:
+    """Require the delivery day to fall within the replay period."""
     if not config.evaluation_start <= day < config.end_exclusive:
         raise ValueError(f"{day} is outside the configured evaluation period")
     return day
 
 
-def replay_training_window(config: RunConfig, delivery_date: str) -> TrainingWindow:
+def replay_training_window(config: RunConfig, delivery_date: date) -> TrainingWindow:
     return required_training_window(_delivery_day(delivery_date, config), config.train_start)
 
 
-def replay_delivery_quarters(config: RunConfig, delivery_date: str) -> DataFrame[DeliveryQuarters]:
+def replay_delivery_quarters(config: RunConfig, delivery_date: date) -> DataFrame[DeliveryQuarters]:
     day = _delivery_day(delivery_date, config)
     return delivery_quarters(historical_feature_request(day, False))
 
 
-def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig, delivery_date: str) -> DataFrame[Features]:
+def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig, delivery_date: date) -> DataFrame[Features]:
     window = replay_training_window(config, delivery_date)
     return build_day_ahead_price_features(prices, training_feature_requests(window))
 
@@ -66,7 +65,7 @@ def collect_feature_rows(history: DataFrame[Features], delivery: DataFrame[Featu
     return Features.validate(pl.concat([history, delivery]))
 
 
-def select_forecast_quarters(rows: DataFrame[Features], config: RunConfig, delivery_date: str) -> DataFrame[Features]:
+def select_forecast_quarters(rows: DataFrame[Features], config: RunConfig, delivery_date: date) -> DataFrame[Features]:
     return select_delivery_features(rows, historical_feature_request(_delivery_day(delivery_date, config), False))
 
 
