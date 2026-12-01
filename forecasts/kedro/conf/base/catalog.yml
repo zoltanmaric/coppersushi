@@ -22,7 +22,7 @@ published_fit: &fit
   versioned: true
   metadata:
     kedro-viz:
-      layer: Fitted models
+      layer: Models and forecasts
 
 # Keep pre-rename CLI version pins readable.
 monthly_fit: *fit
@@ -42,9 +42,9 @@ collect_price_snapshot.decoded_prices:
     kedro-viz:
       layer: Standardized prices
 
-training_window_features:
+issue_features:
   <<: *table
-  filepath: data/historical_features.parquet
+  filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/issue_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
@@ -103,7 +103,7 @@ final_forecast:
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/final_forecast.parquet
   metadata:
     kedro-viz:
-      layer: Forecasts
+      layer: Models and forecasts
 
 '{intermediate}':
   type: MemoryDataset

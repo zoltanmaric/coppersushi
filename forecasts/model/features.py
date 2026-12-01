@@ -22,32 +22,6 @@ from forecasts.model.price_features import assemble_lag_features, match_lags
 from forecasts.model.tables import Features, TrainingRows
 
 
-def build_features_for_delivery_days(reader: PriceSource, start: date, end: date, *,
-                                    complete_from: date) -> DataFrame[Features]:
-    """Build features at each day's issue cutoff, requiring coverage from complete_from inclusive."""
-    if start >= end:
-        raise ValueError("Feature start must precede end")
-    days = (start + timedelta(days=offset) for offset in range((end - start).days))
-    rows = Features.validate(pl.concat([
-        build_delivery_day_features(reader, day, require_complete=day >= complete_from)
-        for day in days
-    ]))
-    checked = cast(DataFrame[Features], rows.filter(pl.col("delivery_date") >= complete_from))
-    require_static_features(checked, max(start, complete_from), end)
-    return rows
-
-
-def build_delivery_day_features(reader: PriceSource, day: date, live: bool = False,
-                       issue_time: datetime | None = None, *,
-                       require_complete: bool = False) -> DataFrame[Features]:
-    """Build one day from eligible prices, using the actual issue time in live mode."""
-    if live:
-        issue = FeatureIssue(day, issue_deadline(day, True, issue_time), live=True, require_complete=require_complete)
-    else:
-        issue = replay_issue(day, require_complete)
-    return cast(DataFrame[Features], execute(day_feature_operation(), prices=reader, issue=issue))
-
-
 @dataclass(frozen=True)
 class FeatureIssue:
     day: date
@@ -56,8 +30,34 @@ class FeatureIssue:
     require_complete: bool
 
 
+def live_issue(day: date, issue_time: datetime, require_complete: bool) -> FeatureIssue:
+    return FeatureIssue(day, issue_deadline(day, True, issue_time), True, require_complete)
+
+
 def replay_issue(day: date, require_complete: bool) -> FeatureIssue:
     return FeatureIssue(day, cutoff(day), False, require_complete)
+
+
+def historical_issues(start: date, end: date, *, complete_from: date) -> tuple[FeatureIssue, ...]:
+    if start >= end:
+        raise ValueError("Feature start must precede end")
+    days = (start + timedelta(days=offset) for offset in range((end - start).days))
+    return tuple(replay_issue(day, day >= complete_from) for day in days)
+
+
+def build_issue_features(prices: PriceSource, issues: Sequence[FeatureIssue]) -> DataFrame[Features]:
+    """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
+    if not issues:
+        raise ValueError("At least one forecast issue is required")
+    frames = [cast(DataFrame[Features], execute(day_feature_operation(), prices=prices, issue=issue))
+              for issue in issues]
+    return Features.validate(pl.concat(frames))
+
+
+def select_issue_features(rows: DataFrame[Features], issue: FeatureIssue) -> DataFrame[Features]:
+    selected = rows.filter((pl.col("delivery_date") == issue.day) & (pl.col("issue_cutoff_utc") == issue.deadline))
+    require_quarters(selected["delivery_utc"], issue.day, issue.day + timedelta(days=1), "Requested issue features")
+    return cast(DataFrame[Features], selected)
 
 
 def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:
@@ -80,6 +80,8 @@ def select_observations(prices: PriceSource, issue: FeatureIssue) -> DataFrame[P
 
 
 def validate_day_features(rows: DataFrame[Features], issue: FeatureIssue) -> DataFrame[Features]:
+    if issue.live:
+        rows = Features.validate(rows.with_columns(pl.lit(issue.deadline).alias("issue_cutoff_utc")))
     if issue.require_complete:
         require_static_features(rows, issue.day, issue.day + timedelta(days=1))
     return rows

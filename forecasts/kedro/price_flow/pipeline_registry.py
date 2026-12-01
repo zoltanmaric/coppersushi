@@ -21,9 +21,9 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.snapshot import price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import day_feature_operation, replay_issue
+from forecasts.model.features import FeatureIssue, build_issue_features, day_feature_operation, replay_issue, select_issue_features
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import model_training, build_training_window_features
+from forecasts.model.training import model_training, training_issues
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import table_node
 
@@ -84,6 +84,14 @@ def issued_predictions(rows: DataFrame[Features], issued: ReplayForecast) -> Dat
     return IssuedPredictions.validate(result.with_columns(pl.lit(issued.fit_id).alias("fit_id")))
 
 
+def include_forecast_issue(history: tuple[FeatureIssue, ...], issue: FeatureIssue) -> tuple[FeatureIssue, ...]:
+    return (*history, issue)
+
+
+def single_issue(issue: FeatureIssue) -> tuple[FeatureIssue, ...]:
+    return (issue,)
+
+
 def register_pipelines() -> dict[str, Pipeline]:
     snapshot = Pipeline([
         table_node(decode_smard_prices, "smard_archive", "decoded_prices"),
@@ -97,19 +105,31 @@ def register_pipelines() -> dict[str, Pipeline]:
     ], namespace="plan_replay", inputs="forecast_run_config", parameters="delivery_date",
        outputs={"delivery_day", "training_window"})
     inputs = snapshot + settings + dates
-    history = Pipeline([table_node(build_training_window_features, ["price_snapshot", "training_window"],
-                                  "training_window_features")])
+    history = Pipeline([Node(training_issues, "training_window", "training_issues")])
+    requested = Pipeline([Node(replay_issue, ["delivery_day", "params:require_complete"], "forecast_issue")])
+    combine = Pipeline([Node(include_forecast_issue, ["training_issues", "forecast_issue"], "requested_issues")])
+    features = Pipeline([table_node(build_issue_features, ["price_snapshot", "requested_issues"], "issue_features")])
     training = model_training()
     training_inputs = {name: name for name in training.inputs()}
     training_inputs["prices"] = "price_snapshot"
-    train = history + Pipeline(training, namespace="train_model", inputs=training_inputs, outputs="published_fit")
-    daily = Pipeline([Node(replay_issue, ["delivery_day", "params:require_complete"], "issue"), day_feature_operation()],
-                     namespace="build_delivery_day_features", inputs={"delivery_day": "delivery_day", "prices": "price_snapshot"}, parameters="require_complete",
-                     outputs="delivery_day_features")
-    predict = daily + Pipeline([
+    train = Pipeline(training, namespace="train_model", inputs=training_inputs, outputs="published_fit")
+    select = Pipeline([table_node(select_issue_features, ["issue_features", "forecast_issue"], "delivery_day_features")])
+    predict = select + Pipeline([
         Node(validate_fit, ["published_fit", "training_window", "forecast_run_config"], "selected_fit"),
         Node(forecast_with_fit, ["delivery_day_features", "selected_fit"], "day_forecast"),
         table_node(issued_predictions, ["delivery_day_features", "day_forecast"], "final_forecast"),
     ], namespace="forecast_delivery_day", inputs={"published_fit", "training_window", "forecast_run_config", "delivery_day_features"},
        outputs="final_forecast")
-    return {"__default__": inputs + train + predict, "training": inputs + train, "inference": inputs + predict}
+    training_features = Pipeline(features, inputs={"requested_issues": "training_issues"},
+                                 outputs={"issue_features": "training_issue_features"})
+    one = Pipeline([Node(single_issue, "forecast_issue", "requested_issues")])
+    # The detail view executes the very same per-issue operation used inside build_issue_features.
+    detail = Pipeline(day_feature_operation(), namespace="build_delivery_day_features",
+                      inputs={"prices": "price_snapshot", "issue": "forecast_issue"}, outputs="delivery_day_features")
+    return {
+        "__default__": inputs + history + requested + combine + features + train + predict,
+        "training": inputs + history + training_features + Pipeline(train, inputs={"issue_features": "training_issue_features"}),
+        "inference": (inputs + requested + one + Pipeline(features, outputs={"issue_features": "single_issue_features"})
+                      + Pipeline(predict, inputs={"issue_features": "single_issue_features"})),
+        "issue_detail": inputs + requested + detail,
+    }

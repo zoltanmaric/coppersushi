@@ -26,7 +26,7 @@ from forecasts.provenance import ROOT, digest
 from forecasts.market import BERLIN, cutoff, quarters
 from forecasts.model.calendar import CLOCK_COLUMNS, assemble_price_calendar, build_calendar_features
 from forecasts.config import CALENDAR_COLUMNS, PRICE_FEATURES, PRICE_UNAVAILABLE
-from forecasts.model.features import build_delivery_day_features
+from forecasts.model.features import build_issue_features, replay_issue
 from forecasts.model.price_features import build_price_features
 from forecasts.model.tables import Features
 
@@ -99,7 +99,7 @@ def replay_snapshot(tables: Mapping[str, arrow.Table], start: date, end: date) -
         deadline = cutoff(day)
         selected = select_covariates({name: by_day[day] for name, by_day in daily.items()}, day, deadline, False)
         weather, demand = _covariate_inputs(selected, daily["demand"][day])
-        frames.append(_assemble_features(build_delivery_day_features(reader, day), weather, demand))
+        frames.append(_assemble_features(build_issue_features(reader, (replay_issue(day, False),)), weather, demand))
     return _diagnostic_rows(DiagnosticFeatures.validate(pl.concat(frames)), reader.realized_prices(), WEATHER_TABLE_FIELDS)
 
 

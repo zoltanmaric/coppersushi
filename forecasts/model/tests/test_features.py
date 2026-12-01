@@ -9,7 +9,7 @@ from polars.testing import assert_frame_equal
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.selection import InputReader, select_records
 from forecasts.inputs.tests.test_snapshot import history
-from forecasts.model.features import build_delivery_day_features
+from forecasts.model.features import build_issue_features, replay_issue
 from pandera.typing.polars import DataFrame
 
 from forecasts.inputs.prices import PriceHistory, read_prices
@@ -93,8 +93,8 @@ class FeatureSelectionTests(unittest.TestCase):
         self.assertEqual(before["weather"][0]["version_id"], "weather-before-future-valid")
         original_tables = {n: validate(n, pa.Table.from_pylist(original[n], schema=SCHEMAS[n])) for n in SCHEMAS}
         enlarged_tables = {n: validate(n, pa.Table.from_pylist(enlarged[n], schema=SCHEMAS[n])) for n in SCHEMAS}
-        assert_frame_equal(build_delivery_day_features(InputReader(original_tables), day),
-                           build_delivery_day_features(InputReader(enlarged_tables), day))
+        assert_frame_equal(build_issue_features(InputReader(original_tables), (replay_issue(day, False),)),
+                           build_issue_features(InputReader(enlarged_tables), (replay_issue(day, False),)))
 
     def test_rejected_new_weather_location_does_not_expand_feature_inventory(self) -> None:
         records = history()
@@ -103,5 +103,5 @@ class FeatureSelectionTests(unittest.TestCase):
         enlarged = {n: records[n] + ([extra] if n == "weather" else []) for n in SCHEMAS}
         before = InputReader({n: pa.Table.from_pylist(original[n], schema=SCHEMAS[n]) for n in SCHEMAS})
         after = InputReader({n: pa.Table.from_pylist(enlarged[n], schema=SCHEMAS[n]) for n in SCHEMAS})
-        assert_frame_equal(build_delivery_day_features(before, date(2026, 3, 29)),
-                           build_delivery_day_features(after, date(2026, 3, 29)))
+        assert_frame_equal(build_issue_features(before, (replay_issue(date(2026, 3, 29), False),)),
+                           build_issue_features(after, (replay_issue(date(2026, 3, 29), False),)))

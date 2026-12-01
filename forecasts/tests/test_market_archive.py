@@ -11,7 +11,7 @@ from coppersushi.pipelines.market_data.resolution import Evidence, FORECAST_POLI
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.market import cutoff, quarters
-from forecasts.model.features import build_delivery_day_features
+from forecasts.model.features import build_issue_features, live_issue, replay_issue
 
 
 class ArchiveFeaturesTests(unittest.TestCase):
@@ -39,5 +39,5 @@ class ArchiveFeaturesTests(unittest.TestCase):
         self.assertEqual([call.args[2] for call in reader.call_args_list], list(required_lag_dates(day)))
         self.assertEqual(len(archive.input_manifest()["prices"]), 388)  # October 25 has 100 quarters.
         self.assertEqual(archive.input_manifest()["prices"][0]["evidence"][0]["edition_key"], "example")
-        assert_frame_equal(build_delivery_day_features(archive, day, live=True, issue_time=deadline, require_complete=True),
-                           build_delivery_day_features(archive, day, require_complete=True))
+        assert_frame_equal(build_issue_features(archive, (live_issue(day, deadline, True),)),
+                           build_issue_features(archive, (replay_issue(day, True),)))

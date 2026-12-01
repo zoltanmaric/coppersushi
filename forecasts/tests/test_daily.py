@@ -18,6 +18,7 @@ import numpy as np
 from coppersushi.pipelines.market_data.resolution import (
     FORECAST_POLICY, ConflictingPrices, Evidence, PriceUnavailable, PublishedPrice,
 )
+from forecasts.model.features import live_issue, replay_issue
 from forecasts.config import QUANTILES
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.model.contracts import DayForecast
@@ -159,7 +160,7 @@ class SavedArtifactTests(unittest.TestCase):
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.read_local", return_value=({"snapshot_id": "unused"}, {}),
         ), patch("forecasts.daily.InputReader") as reader, patch("forecasts.daily.ArchiveHistory") as archive, patch(
-            "forecasts.daily.build_delivery_day_features",
+            "forecasts.daily.build_issue_features",
         ) as features:
             clock.now.return_value = cutoff(day) - timedelta(minutes=1)
             archive.return_value.missing.return_value = []
@@ -169,8 +170,8 @@ class SavedArtifactTests(unittest.TestCase):
                     issue_day(day, self.saved_run / "snapshot" if replay else None, self.saved_run,
                               self.saved_run / "output.json", replay=replay, archive_bucket=None if replay else "market")
                 features.assert_called_with(
-                    reader.return_value if replay else archive.return_value, day, live=not replay,
-                    issue_time=clock.now.return_value, require_complete=True,
+                    reader.return_value if replay else archive.return_value,
+                    (replay_issue(day, True) if replay else live_issue(day, clock.now.return_value, True),),
                 )
                 self.assertFalse((self.saved_run / "output.json").exists())
 
@@ -183,7 +184,7 @@ class SavedArtifactTests(unittest.TestCase):
         dump, link = json.dump, os.link
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.ArchiveHistory",
-        ) as archive, patch("forecasts.daily.build_delivery_day_features") as features:
+        ) as archive, patch("forecasts.daily.build_issue_features") as features:
             archive.return_value.missing.return_value = []
             archive.return_value.input_manifest.return_value = {}
             features.return_value = {"delivery_utc": [next(quarters(day, day + timedelta(days=1)))]}
@@ -250,7 +251,7 @@ class SavedArtifactTests(unittest.TestCase):
                 self.read_from_cli(output)
             self.assertFalse(receipt.exists())
 
-        with patch("forecasts.daily.cutoff", return_value=deadline), patch.object(
+        with patch("forecasts.market.cutoff", return_value=deadline), patch.object(
             Path, "unlink", autospec=True, side_effect=release,
         ):
             with self.assertRaises(SystemExit) as failure:
@@ -300,15 +301,14 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_delivery_day_features", side_effect=ValueError("Reached features")) as features,
+            patch("forecasts.daily.build_issue_features", side_effect=ValueError("Reached features")) as features,
         ):
             clock.now.side_effect = [deadline - timedelta(seconds=1), deadline, deadline]
             archive.return_value.missing.side_effect = [[object()], []]
             with self.assertRaisesRegex(ValueError, "Reached features"):
                 self.issue_from_cli(day, self.saved_run / "output.json")
             archive.assert_called_with("market", day, deadline)
-            features.assert_called_once_with(archive.return_value, day, live=True, issue_time=deadline,
-                                             require_complete=True)
+            features.assert_called_once_with(archive.return_value, (live_issue(day, deadline, True),))
 
     def test_required_prices_missing_at_cutoff_with_later_publication_deadline(self) -> None:
         day = date(2026, 1, 1)
@@ -357,7 +357,7 @@ class SavedArtifactTests(unittest.TestCase):
                 self.subTest(final_read=final_read),
                 patch("forecasts.daily.datetime", wraps=datetime) as clock,
                 patch("forecasts.daily.ArchiveHistory") as archive,
-                patch("forecasts.daily.build_delivery_day_features") as features,
+                patch("forecasts.daily.build_issue_features") as features,
             ):
                 output = self.saved_run / f"conflict-{final_read}.json"
                 clock.now.return_value = started
@@ -396,7 +396,7 @@ class SavedArtifactTests(unittest.TestCase):
         selected_at = deadline - timedelta(seconds=1)
         observed = deadline + timedelta(minutes=1)
 
-        with patch("forecasts.daily.cutoff", return_value=deadline), patch("forecasts.daily.datetime", wraps=datetime) as clock:
+        with patch("forecasts.market.cutoff", return_value=deadline), patch("forecasts.daily.datetime", wraps=datetime) as clock:
             output, selected = self.make_live_edition(day, selected_at)
             clock.now.return_value = observed
             edition = self.read_from_cli(output)
@@ -412,13 +412,13 @@ class SavedArtifactTests(unittest.TestCase):
         changed = json.loads(output.read_text())
         changed["quarters"][0]["prices"] = [1.0] * len(QUANTILES)
         output.write_text(json.dumps(changed))
-        with patch("forecasts.daily.cutoff", return_value=deadline), self.assertRaisesRegex(ValueError, "does not match"):
+        with patch("forecasts.market.cutoff", return_value=deadline), self.assertRaisesRegex(ValueError, "does not match"):
             read_edition(output)
 
     def test_invalid_issued_edition_cannot_create_read_receipt(self) -> None:
         day = date(2026, 1, 1)
         deadline = datetime.now(UTC) + timedelta(minutes=5)
-        with patch("forecasts.daily.cutoff", return_value=deadline):
+        with patch("forecasts.market.cutoff", return_value=deadline):
             output, _ = self.make_live_edition(day, deadline - timedelta(seconds=1))
         valid = json.loads(output.read_text())
         cases = [
@@ -440,7 +440,7 @@ class SavedArtifactTests(unittest.TestCase):
         for index, edition in enumerate(cases):
             with self.subTest(case=index):
                 output.write_text(json.dumps(edition))
-                with patch("forecasts.daily.cutoff", return_value=deadline), self.assertRaises(ValueError):
+                with patch("forecasts.market.cutoff", return_value=deadline), self.assertRaises(ValueError):
                     self.read_from_cli(output)
                 self.assertFalse(output.with_name(f"{output.name}.availability.json").exists())
 
@@ -579,7 +579,7 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_delivery_day_features") as features,
+            patch("forecasts.daily.build_issue_features") as features,
             patch("forecasts.daily.predict_day", return_value=forecast),
         ):
             clock.now.return_value = started_at if started_at is not None else selected_at

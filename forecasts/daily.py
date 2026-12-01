@@ -24,13 +24,14 @@ from forecasts.model.window import TrainingWindow, required_training_window, sch
 from forecasts.model.contracts import Reference
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import checkout_identity, digest, source_hashes
-from forecasts.market import BERLIN, cutoff, quarters, require_quarters
+from forecasts import market
+from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.model.prediction import predict_day
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_delivery_day_features
+from forecasts.model.features import build_issue_features, live_issue, replay_issue
 from forecasts.model.training import load_models
 
 
@@ -88,7 +89,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     The optional live publication deadline permits the file to finish later that day.
     """
     started = datetime.now(timezone.utc)
-    information_cutoff = cutoff(day)
+    information_cutoff = market.cutoff(day)
     if replay and publication_deadline is not None:
         raise ValueError("Publication deadline applies to live editions")
     deadline = _publication_deadline(information_cutoff, publication_deadline)
@@ -193,8 +194,8 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         snapshot_manifest, tables = read_local(snapshot)
         input_evidence = {"snapshot_id": snapshot_manifest["snapshot_id"]}
         reader = InputReader(tables)
-    rows = build_delivery_day_features(reader, day, live=not replay, issue_time=input_cutoff if not replay else started,
-                              require_complete=True)
+    issue = replay_issue(day, require_complete=True) if replay else live_issue(day, input_cutoff, require_complete=True)
+    rows = build_issue_features(reader, (issue,))
     forecast = predict_day(rows, models, reference, config)
     created = datetime.now(timezone.utc)
     if not replay and created > deadline:
@@ -284,7 +285,7 @@ def validate_publication_times(edition: IssuedEdition, *, published_at: datetime
 
 
 def _check_issued_times(edition: IssuedEdition, publication_deadline: datetime | None) -> None:
-    expected = _publication_deadline(cutoff(edition.delivery_date), publication_deadline)
+    expected = _publication_deadline(market.cutoff(edition.delivery_date), publication_deadline)
     if edition.deadline != expected:
         raise ValueError("Issued forecast deadline does not match the expected publication deadline")
 
@@ -439,7 +440,7 @@ class IssuedEdition(_Edition):
     def check_live_inputs(self) -> "IssuedEdition":
         if not self.input_cutoff <= self.created_at <= self.issued_at <= self.deadline:
             raise ValueError("Issued forecast times do not meet the delivery deadline")
-        if self.input_cutoff > cutoff(self.delivery_date):
+        if self.input_cutoff > market.cutoff(self.delivery_date):
             raise ValueError("Issued forecast input cutoff exceeds the information cutoff")
         self._check_inputs(self.input_manifest)
         return self
@@ -456,7 +457,7 @@ class ReconstructedEdition(_Edition):
 
     @model_validator(mode="after")
     def check_replay_inputs(self) -> "ReconstructedEdition":
-        if self.deadline != cutoff(self.delivery_date) or self.input_cutoff != self.deadline:
+        if self.deadline != market.cutoff(self.delivery_date) or self.input_cutoff != self.deadline:
             raise ValueError("Reconstruction must use the historical information cutoff")
         if (self.snapshot_id is None) == (self.input_manifest is None):
             raise ValueError("Reconstruction requires exactly one input source")

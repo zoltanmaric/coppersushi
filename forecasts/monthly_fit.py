@@ -22,7 +22,8 @@ from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.training_editions import TrainingEditions
 from forecasts.inputs.snapshot import canonical, identity, read_local
-from forecasts.model.training import train_model, build_training_window_features
+from forecasts.model.features import build_issue_features
+from forecasts.model.training import train_model, training_issues
 
 
 def main() -> None:
@@ -102,7 +103,7 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         "config": config.to_dict(),
     }
     print(f"Building training features for {fit_day}", flush=True)
-    features = build_training_window_features(reader, window)
+    features = build_issue_features(reader, training_issues(window))
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".forecast-fit-", dir=output.parent) as temporary:
         staging = Path(temporary) / "bundle"
