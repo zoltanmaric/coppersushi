@@ -25,7 +25,7 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 
 ## Backtest with a new snapshot
 
-Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
+Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **declared_prices** for a sample of the stored quarters, and **declared_run_config** for the settings used by the completed run. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
 
 From `forecasts/kedro`, choose fresh snapshot and result directories. The checked-in [declaration](snapshot-declaration.json) uses the three [registered archives](../inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
 

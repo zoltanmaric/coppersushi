@@ -8,8 +8,10 @@ from catboost import CatBoostRegressor
 from kedro.io import DatasetError
 import pytest
 
+from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig, SnapshotId
-from forecasts.evaluation.fit_dataset import FitBatch, FitBundleDataset, ModelFit, RestoreFitDataset, plan_training_windows
+from forecasts.evaluation.fit_dataset import (FitBatch, FitBundleDataset, FitComponentDataset, ModelFit,
+                                           RestoreFitDataset, plan_training_windows)
 from forecasts.evaluation.fit_pipeline import calibrate_references
 from forecasts.inputs.prices import PriceVersions
 from forecasts.model.contracts import Reference
@@ -93,3 +95,31 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
     (saved / "models/2026-04-01/prices.cbm").write_bytes(b"wrong fold")
     with pytest.raises(DatasetError, match="checksum mismatch"):
         dataset.load()
+
+
+def test_catalog_previews_show_published_fit_components_after_release(saved: Path) -> None:
+    catalog = forecast_catalog({"backtest_output": str(saved), "restore_models": str(saved / "models")})
+    day = "2026-04-01"
+    record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
+    for name in ("train_model.training_windows", "train_model.price_models", "train_model.seasonal_references",
+                 "forecast_delivery_days.scheduled_fits"):
+        dataset = catalog[name]
+        assert isinstance(dataset, FitComponentDataset)
+        marker = object()
+        dataset.save(marker)
+        assert dataset.load() is marker
+        dataset.release()
+        preview = json.loads(dataset.preview())[day]
+        if name.endswith(".training_windows"):
+            assert preview["train_start"] == record["train_start"]
+            assert preview["train_end_exclusive"] == day
+        elif name.endswith(".price_models"):
+            assert preview["models_sha256"]["prices.cbm"] == record["files_sha256"]["prices.cbm"]
+        elif name.endswith(".seasonal_references"):
+            assert preview == record["reference"]
+        else:
+            assert preview["forecast_end_exclusive"] == record["end_exclusive"]
+    source = catalog["restore_fit_source"]
+    assert isinstance(source, RestoreFitDataset)
+    assert json.loads(source.preview())["fits"] == [record]
+    assert json.loads(RestoreFitDataset(None).preview()) == {"mode": "train from scratch"}

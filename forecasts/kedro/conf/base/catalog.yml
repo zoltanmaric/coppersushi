@@ -162,6 +162,23 @@ quarter_trace:
   type: MemoryDataset
   copy_mode: assign
 
+train_model.training_windows: &fit_component
+  type: forecasts.evaluation.fit_dataset.FitComponentDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}
+  component: training_windows
+
+train_model.price_models:
+  <<: *fit_component
+  component: price_models
+
+train_model.seasonal_references:
+  <<: *fit_component
+  component: seasonal_references
+
+forecast_delivery_days.scheduled_fits:
+  <<: *fit_component
+  component: scheduled_fits
+
 train_model.fit_labels: &fit_partitions
   type: forecasts.kedro.price_flow.datasets.FitPartitionedTable
   path: ${runtime_params:backtest_output,${globals:backtest_output}}/fit_labels
@@ -226,3 +243,15 @@ snapshot_declaration:
 backtest_settings:
   type: json.JSONDataset
   filepath: ${runtime_params:config_path,${globals:config_path}}
+
+declare_snapshot.collected_snapshot:
+  type: forecasts.kedro.price_flow.datasets.SnapshotJSONHandoff
+  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/manifest.json
+
+declared_run_config:
+  type: forecasts.kedro.price_flow.datasets.SnapshotJSONHandoff
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
+
+declared_prices:
+  type: forecasts.kedro.price_flow.datasets.SnapshotPriceHandoff
+  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/prices.parquet

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from enum import StrEnum
 from functools import cached_property
 from hashlib import sha256
 from itertools import groupby
@@ -13,7 +14,7 @@ from tempfile import TemporaryDirectory
 from typing import Annotated, Iterator, Self
 
 from catboost import CatBoostRegressor
-from kedro.io import AbstractDataset, DatasetError
+from kedro.io import AbstractDataset, DatasetError, MemoryDataset
 from kedro_datasets._typing import JSONPreview
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -155,8 +156,13 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         )
 
     def preview(self) -> JSONPreview:
-        fits = self.load().fits
-        return JSONPreview(TypeAdapter(list[FitRecord]).dump_json([fit.record for fit in fits.values()]).decode())
+        records, _ = self.read_manifest()
+        return JSONPreview(TypeAdapter(list[FitRecord]).dump_json(records).decode())
+
+    def read_manifest(self) -> tuple[list[FitRecord], RunConfig]:
+        """Read the recorded schedule and fingerprints without loading the models they describe."""
+        with _locked(self.output, fcntl.LOCK_SH):
+            return self._manifest()
 
     def _manifest(self) -> tuple[list[FitRecord], RunConfig]:
         config = RunConfig.from_dict(json.loads((self.output / "config.json").read_bytes()))
@@ -268,6 +274,43 @@ def _verified_legacy_records(output: Path, records: list[dict] | None, config: R
     return upgraded
 
 
+class FitComponent(StrEnum):
+    TRAINING_WINDOWS = "training_windows"
+    PRICE_MODELS = "price_models"
+    SEASONAL_REFERENCES = "seasonal_references"
+    SCHEDULED_FITS = "scheduled_fits"
+
+
+class FitComponentDataset(MemoryDataset):
+    """Pass the original runtime value and preview its evidence from the last published fit bundle."""
+
+    def __init__(self, filepath: str | Path, component: str) -> None:
+        super().__init__(copy_mode="assign")
+        self.bundle = FitBundleDataset(filepath)
+        self.component = FitComponent(component)
+
+    def preview(self) -> JSONPreview:
+        records, config = self.bundle.read_manifest()
+        rows = {}
+        for fit in records:
+            day = fit.first_delivery_day
+            record = fit.model_dump(mode="json")
+            match self.component:
+                case FitComponent.TRAINING_WINDOWS:
+                    value = {"train_start": record["train_start"], "train_end_exclusive": day.isoformat(),
+                             "label_cutoff_utc": record["fit_cutoff"]}
+                case FitComponent.PRICE_MODELS:
+                    value = {"training_rows": record["training_rows"], "models_sha256": {
+                        f"{name}.cbm": fit.files_sha256[f"{name}.cbm"] for name in config.features}}
+                case FitComponent.SEASONAL_REFERENCES:
+                    value = record["reference"]
+                case FitComponent.SCHEDULED_FITS:
+                    value = {"forecast_start": max(config.evaluation_start, day).isoformat(),
+                             "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
+            rows[day.isoformat()] = value
+        return JSONPreview(json.dumps(rows))
+
+
 class RestoreFitDataset(AbstractDataset[None, FitBundle | None]):
     """Read verified fits from a previous backtest when restoration was requested."""
 
@@ -275,12 +318,23 @@ class RestoreFitDataset(AbstractDataset[None, FitBundle | None]):
         self.path = Path(filepath) if filepath is not None else None
         self.metadata = metadata
 
-    def load(self) -> FitBundle | None:
+    def _source(self) -> FitBundleDataset | None:
         if self.path is None:
             return None
         if self.path.name != "models" or not self.path.is_dir():
             raise ValueError(f"Expected a saved run's models directory: {self.path}")
-        return FitBundleDataset(self.path.parent).load()
+        return FitBundleDataset(self.path.parent)
+
+    def load(self) -> FitBundle | None:
+        source = self._source()
+        return source.load() if source else None
+
+    def preview(self) -> JSONPreview:
+        source = self._source()
+        if source is None:
+            return JSONPreview(json.dumps({"mode": "train from scratch"}))
+        records, _ = source.read_manifest()
+        return JSONPreview(json.dumps({"mode": "restore", "fits": [fit.model_dump(mode="json") for fit in records]}))
 
     def save(self, data: None) -> None:
         raise DatasetError("The restore source is read-only")

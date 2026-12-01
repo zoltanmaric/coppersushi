@@ -7,6 +7,8 @@ from typing import Annotated, Literal, Self
 
 from kedro.io import AbstractDataset, DatasetError
 from kedro.pipeline import Node, Pipeline
+from kedro_datasets._typing import JSONPreview
+from kedro_datasets.json import JSONDataset
 from pandera.typing.polars import DataFrame
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -66,6 +68,9 @@ class SnapshotDeclarationDataset(AbstractDataset[SnapshotDeclaration, SnapshotDe
 
     def save(self, data: SnapshotDeclaration) -> None:
         raise DatasetError("Snapshot declarations are read-only")
+
+    def preview(self) -> JSONPreview:
+        return JSONDataset(filepath=str(self.filepath)).preview()
 
     def _describe(self) -> dict[str, str]:
         return {"filepath": str(self.filepath)}

@@ -36,12 +36,21 @@ def test_receipted_collection_and_replay_bind_same_source(tmp_path: Path) -> Non
     settings = json.loads((PROJECT.parent / "run-config.json").read_bytes())
     del settings["snapshot_id"]
     bound = bind_snapshot(settings, snapshot)
-    config_path = tmp_path / "bound.json"
+    config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(bound.to_dict()))
-    params = {"snapshot_path": str(snapshot_path), "config_path": str(config_path)}
+    params = {"snapshot_path": str(snapshot_path), "config_path": str(config_path),
+              "snapshot_declaration": str(declaration_path), "backtest_output": str(tmp_path)}
     loader = ReplayConfigLoader(str(PROJECT / "conf"), runtime_params=params, **CONFIG_LOADER_ARGS)
     assert loader["parameters"]["snapshot_path"] == snapshot_path
-    assert forecast_catalog(params).load("verified_price_snapshot").equals(rows)
+    catalog = forecast_catalog(params)
+    assert catalog.load("verified_price_snapshot").equals(rows)
+    assert json.loads(catalog["snapshot_declaration"].preview())["archive_root"] == "source"
+    assert json.loads(catalog["declare_snapshot.collected_snapshot"].preview())["snapshot_id"] == snapshot.snapshot_id
+    assert json.loads(catalog["declared_run_config"].preview()) == bound.to_dict()
+    preview = catalog["declared_prices"].preview(nrows=2)
+    assert len(preview["data"]) == 2
+    assert preview["data"][0] == list(rows.row(0))
+    assert preview["columns"] == [f"{name} · {dtype}" for name, dtype in rows.schema.items()]
 
 
 def test_failed_collection_leaves_no_published_snapshot(tmp_path: Path) -> None:

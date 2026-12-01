@@ -21,9 +21,10 @@ from forecasts.model.window import TrainingWindow
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
 from forecasts.model.training import ModelFit, read_model_files, save_models
-from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
+from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, MemoryDataset, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import JSONPreview, TablePreview
+from kedro_datasets.json import JSONDataset
 from kedro_datasets.partitions import PartitionedDataset
 from kedro_datasets.polars import EagerPolarsDataset
 
@@ -87,6 +88,28 @@ def _parquet_stats(path: Path) -> dict[str, int]:
         footer = pq.read_metadata(source)
         return {"rows": footer.num_rows, "columns": len(footer.schema.to_arrow_schema()),
                 "file_size": os.fstat(source.fileno()).st_size}
+
+
+class SnapshotJSONHandoff(MemoryDataset):
+    """Pass the typed value to Kedro and preview its saved JSON in a later Viz process."""
+
+    def __init__(self, filepath: str) -> None:
+        super().__init__(copy_mode="assign")
+        self.artifact = JSONDataset(filepath=filepath)
+
+    def preview(self) -> JSONPreview:
+        return self.artifact.preview()
+
+
+class SnapshotPriceHandoff(MemoryDataset):
+    """Pass verified prices to Kedro and preview rows from their snapshot Parquet."""
+
+    def __init__(self, filepath: str) -> None:
+        super().__init__(copy_mode="assign")
+        self.filepath = Path(filepath)
+
+    def preview(self, nrows: int = 100) -> TablePreview:
+        return preview_rows(pl.read_parquet(self.filepath, n_rows=nrows))
 
 
 class FitPartitionedTable(PartitionedDataset):
