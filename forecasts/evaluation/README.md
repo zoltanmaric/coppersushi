@@ -2,7 +2,7 @@
 
 [Forecasts](../README.md) · [Inputs](../inputs/README.md) · [Model](../model/README.md) · [Tracked execution](../execution/README.md)
 
-[The registered Kedro backtest](workflow.py) builds point-in-time features for the complete period. [Scheduled fitting and forecasting](backtest.py) expand the training history at each refit date, save a fit, then reload it once for all delivery days it serves. [Scoring](scoring.py) joins the fixed forecasts to realised prices. The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
+[The registered Kedro backtest](workflow.py) builds point-in-time features for the complete period. [Training](fit_pipeline.py) expands the history at each refit date and publishes the fit. [Forecasting](forecast_pipeline.py) reloads it for the delivery days it serves. [Scoring](scoring.py) joins the fixed forecasts to realised prices. The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
 
 ```sh
 pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loaded-snapshot --output data/forecasts/evaluations/baseline

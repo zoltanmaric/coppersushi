@@ -8,7 +8,7 @@ from kedro.framework.hooks import hook_impl
 from kedro.io import DataCatalog
 from kedro.pipeline import Pipeline
 
-from .datasets import PublishedFitDataset, PriceTable
+from .datasets import FitPartitionedTable, PriceTable, PublishedFitDataset, VerifiedPriceSnapshot
 
 
 class ReplayStatsHook:
@@ -19,9 +19,10 @@ class ReplayStatsHook:
         # Viz writes its own dataset statistics first.
         stats = json.loads(stats_file.read_text()) if stats_file.exists() else {}
         # Inspect the current catalog so a quarter-only run retains the full backtest statistics.
-        for name in sorted(catalog.filter(by_type=PriceTable)):
+        table_types = (PriceTable, FitPartitionedTable, VerifiedPriceSnapshot)
+        for name in sorted(catalog.filter(by_type=list(table_types))):
             dataset = catalog.get(name)
-            if isinstance(dataset, PriceTable) and dataset.exists():
+            if isinstance(dataset, table_types) and dataset.exists():
                 stats[name] = dataset.parquet_stats()
 
         for name in sorted(pipeline.datasets() & set(catalog.filter(by_type=PublishedFitDataset))):

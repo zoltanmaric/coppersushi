@@ -2,70 +2,56 @@
 import argparse
 import json
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import cast
 
 from kedro.io import AbstractDataset, DataCatalog, MemoryDataset
-from kedro.pipeline import Node, Pipeline
+from kedro.pipeline import Pipeline
 from kedro.runner import SequentialRunner
 from kedro_datasets.json import JSONDataset
 from kedro_datasets.polars import EagerPolarsDataset
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import BacktestArtifacts, FitRecord
+from forecasts.evaluation.backtest import BacktestArtifacts
 from forecasts.evaluation.fit_pipeline import training_partitions_catalog, training_pipeline
 from forecasts.evaluation.forecast_pipeline import forecast_pipeline
-from forecasts.evaluation.contracts import BacktestPredictions, Predictions, ScoredPredictions
-from forecasts.evaluation.scoring import score_forecasts
+from forecasts.evaluation.score_pipeline import scoring_pipeline
 from forecasts.inputs.input_types import Report
-from forecasts.inputs.prices import PriceVersions
-from forecasts.inputs.selection import InputReader, realized_prices
+from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_day_ahead_price_features, historical_feature_requests
+from forecasts.model.features import RequestedQuarters, historical_feature_requests, period_feature_operation, requested_quarters
 from forecasts.model.operations import table_node
-from forecasts.model.tables import Features
 
 
-class ScoredEvaluation(TypedDict):
-    scored_predictions: DataFrame[ScoredPredictions]
-    evaluation_report: Report
-
-
-def prepare_features(prices: DataFrame[PriceVersions], config: RunConfig) -> DataFrame[Features]:
-    """Build the training history and scored delivery days at their original cutoffs."""
+def schedule_delivery_quarters(config: RunConfig) -> DataFrame[RequestedQuarters]:
+    """Identify every physical quarter and its forecast information cutoff."""
     requests = historical_feature_requests(config.history_start, config.end_exclusive, complete_from=config.train_start)
-    return build_day_ahead_price_features(prices, requests)
-
-
-def score_predictions(rows: DataFrame[Predictions], fits: list[FitRecord], crossings: dict[str, int],
-                      prices: DataFrame[PriceVersions], config: RunConfig) -> ScoredEvaluation:
-    """Join realised outcomes only after the period's predictions are fixed."""
-    folds = [{k: v for k, v in fit.items() if k != "files_sha256"} for fit in fits]
-    predictions = BacktestPredictions(rows, folds, [], crossings)
-    result = score_forecasts(predictions, realized_prices(prices), config)
-    return ScoredEvaluation(scored_predictions=result.rows, evaluation_report=result.report)
+    return requested_quarters(requests)
 
 
 def backtest_pipeline() -> Pipeline:
     """The executable evaluation shared by the tracked runner, local CLI and Viz."""
     prices, config = "verified_price_snapshot", "forecast_run_config"
-    features, fits, predictions = "day_ahead_price_features", "fit_diagnostics", "evaluation_predictions"
+    features = "day_ahead_price_features"
     return Pipeline([
-        table_node(prepare_features, [prices, config], features),
+        Pipeline([table_node(schedule_delivery_quarters, config, "delivery_quarters"), period_feature_operation()],
+                 namespace="prepare_day_ahead_features", inputs={"prices": prices, config: config}, outputs=features),
         training_pipeline(),
         forecast_pipeline(),
-        Node(score_predictions, [predictions, fits, "raw_crossings", prices, config],
-             {"scored_predictions": "scored_predictions", "evaluation_report": "evaluation_report"}),
+        scoring_pipeline(),
     ])
 
 
 BACKTEST_RESULT_FILES = {
+    "prepare_day_ahead_features.delivery_quarters": "delivery_quarters.parquet",
+    "prepare_day_ahead_features.as_of_price_features": "as_of_price_features.parquet",
+    "prepare_day_ahead_features.calendar_features": "calendar_features.parquet",
     "day_ahead_price_features": "features.parquet",
-    "fit_diagnostics": "fit_diagnostics.json",
+    "published_fit_records": "fit_diagnostics.json",
     "forecast_delivery_days.forecast_quarters": "forecast_quarters.parquet",
-    "evaluation_predictions": "evaluation_predictions.parquet",
-    "raw_crossings": "raw_crossings.json",
-    "scored_predictions": "predictions.parquet",
+    "day_ahead_forecasts": "evaluation_predictions.parquet",
+    "evaluate_forecasts.raw_crossings": "raw_crossings.json",
+    "evaluate_forecasts.scored_predictions": "predictions.parquet",
     "evaluation_report": "report.json",
 }
 
@@ -90,7 +76,7 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_model
         **backtest_results_catalog(output),
         "verified_price_snapshot": MemoryDataset(data=reader.price_snapshot, copy_mode="assign"),
         "forecast_run_config": MemoryDataset(data=config, copy_mode="assign"),
-        "backtest_artifacts": MemoryDataset(data=BacktestArtifacts(output, restore_models), copy_mode="assign"),
+        "params:fit_storage": MemoryDataset(data=BacktestArtifacts(output, restore_models), copy_mode="assign"),
     })
     SequentialRunner().run(graph, catalog)
     return cast(Report, catalog.load("evaluation_report"))

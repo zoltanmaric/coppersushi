@@ -28,18 +28,31 @@ def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
     Require the complete registered grid, baseline and benchmark forecasts and realised
     prices before calculating any score.
     """
-    require_quarters(backtest.rows["delivery_utc"], config.evaluation_start, config.end_exclusive,
-                     "Evaluation forecast delivery grid")
     if backtest.failures:
         raise ValueError(f"Static scoring rejects prediction failures: {backtest.failures[0]}")
-    fallback = backtest.rows.filter((pl.col("selected_model") != config.model_method) | (pl.col("fallback_reason") != ""))
+    rows = match_realised_prices(backtest.rows, truth, config)
+    report = evaluation_summary(rows, backtest.folds, backtest.crossing_rows, config)
+    return EvaluationResult(rows, report)
+
+
+def match_realised_prices(rows: DataFrame[Predictions], truth: PriceSeries,
+                          config: RunConfig) -> DataFrame[ScoredPredictions]:
+    """Pair every fixed forecast with its realised price after checking coverage."""
+    require_quarters(rows["delivery_utc"], config.evaluation_start, config.end_exclusive,
+                     "Evaluation forecast delivery grid")
+    fallback = rows.filter((pl.col("selected_model") != config.model_method) | (pl.col("fallback_reason") != ""))
     if not fallback.is_empty():
         row = fallback.select("delivery_date", "selected_model", "fallback_reason").row(0, named=True)
         raise ValueError(f"Static scoring rejects a fallback on {row['delivery_date']}: "
                          f"{row['selected_model']} {row['fallback_reason']}")
-    _require_recorded_inputs(backtest.rows)
+    _require_recorded_inputs(rows)
     _require_realised_prices(truth, config.evaluation_start, config.end_exclusive)
-    predictions = _join_truth(backtest.rows, truth)
+    return _join_truth(rows, truth)
+
+
+def evaluation_summary(predictions: DataFrame[ScoredPredictions], folds: list[Report],
+                       crossings: dict[str, int], config: RunConfig) -> Report:
+    """Compare model and reference forecasts on the same realised delivery quarters."""
     names = [config.model_method, "reference"]
     monthly: Report = {}
     grouped = predictions.with_columns(pl.col("delivery_date").dt.strftime("%Y-%m").alias("_month"))
@@ -57,14 +70,14 @@ def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
             predictions["delivery_date"].to_list(), config.bootstrap),
         "delivery_rows": len(predictions), "scored_rows": len(predictions),
         "missing_truth": 0, "forecast_coverage": 1.,
-        "fallback_rows": {}, "prediction_failures": backtest.failures,
-        "raw_crossing_rows": backtest.crossing_rows,
-        "raw_crossing_fraction": {name: count / len(predictions) for name, count in backtest.crossing_rows.items()},
-        "folds": backtest.folds, "timing_limits": {"prices": TIMING["prices"]},
+        "fallback_rows": {}, "prediction_failures": [],
+        "raw_crossing_rows": crossings,
+        "raw_crossing_fraction": {name: count / len(predictions) for name, count in crossings.items()},
+        "folds": folds, "timing_limits": {"prices": TIMING["prices"]},
         "limitations": ["Retrospective single-year evaluation; January–September 2026 was inspected in the earlier baseline.",
                         "Historical price availability is assumed.",
                         "Intervals are marginal per quarter; no trading-profitability or daily-readiness claim."]}
-    return EvaluationResult(predictions, report)
+    return report
 
 
 def wis(y: ArrayLike, q: ArrayLike) -> FloatArray:

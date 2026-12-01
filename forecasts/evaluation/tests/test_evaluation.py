@@ -108,13 +108,13 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(graph.nodes, backtest_pipeline().nodes)
         consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
         self.assertEqual({node.namespace for node in consumers}, {"train_model", "forecast_delivery_days"})
-        for namespace in ("train_model", "forecast_delivery_days"):
+        for namespace in ("prepare_day_ahead_features", "train_model", "forecast_delivery_days", "evaluate_forecasts"):
             self.assertGreater(len(graph.only_nodes_with_namespaces([namespace]).nodes), 1)
-        predict, = graph.only_nodes_with_outputs("evaluation_predictions").nodes
+        predict, = graph.only_nodes_with_outputs("day_ahead_forecasts").nodes
         self.assertNotIn("verified_price_snapshot", predict.inputs)
-        score, = graph.only_nodes_with_outputs("evaluation_report").nodes
+        score, = graph.only_nodes_with_outputs("evaluate_forecasts.scored_predictions").nodes
         self.assertIn("verified_price_snapshot", score.inputs)
-        self.assertIn("evaluation_predictions", score.inputs)
+        self.assertIn("day_ahead_forecasts", score.inputs)
 
     def test_replay_selects_fit_across_month_boundary(self) -> None:
         from forecasts.kedro.price_flow.datasets import PublishedFit

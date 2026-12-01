@@ -115,7 +115,7 @@ def publish_scheduled_fits(schedule: dict[str, ScheduledFit], models: dict[str, 
 
 def training_pipeline() -> Pipeline:
     prices, config, features, artifacts = ("verified_price_snapshot", "forecast_run_config",
-                                          "day_ahead_price_features", "backtest_artifacts")
+                                          "day_ahead_price_features", "params:fit_storage")
     return Pipeline([
         Node(plan_training_windows, config, "training_windows"),
         Node(select_fit_labels, [prices, "training_windows"], "fit_labels", preview_fn=schema_preview(PriceVersions)),
@@ -124,8 +124,8 @@ def training_pipeline() -> Pipeline:
         Node(fit_price_models, ["training_rows", "training_windows", config, artifacts], "price_models"),
         Node(calibrate_references, [prices, "training_rows", "fit_labels", config], "seasonal_references"),
         Node(publish_scheduled_fits, ["training_windows", "price_models", "seasonal_references", config, artifacts],
-             "fit_diagnostics"),
-    ], namespace="train_model", inputs={prices, config, features, artifacts}, outputs="fit_diagnostics")
+             "published_fit_records"),
+    ], namespace="train_model", inputs={prices, config, features}, parameters="fit_storage", outputs="published_fit_records")
 
 
 def training_partitions_catalog(output: Path) -> dict[str, AbstractDataset]:

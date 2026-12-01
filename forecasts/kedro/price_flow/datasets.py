@@ -15,7 +15,6 @@ from zipfile import ZipFile
 from catboost import CatBoostRegressor
 from pandera.typing.polars import DataFrame
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import BacktestArtifacts
 from forecasts.inputs.prices import PriceVersions, read_prices
 from forecasts.inputs.snapshot import read_local
 from forecasts.model.window import TrainingWindow
@@ -25,6 +24,7 @@ from forecasts.model.training import ModelFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import JSONPreview, TablePreview
+from kedro_datasets.partitions import PartitionedDataset
 from kedro_datasets.polars import EagerPolarsDataset
 
 
@@ -69,21 +69,11 @@ class VerifiedPriceSnapshot(AbstractDataset[DataFrame[PriceVersions], DataFrame[
     def preview(self, nrows: int = 100) -> TablePreview:
         return preview_rows(self.load().head(nrows))
 
+    def _exists(self) -> bool:
+        return (self.directory / "prices.parquet").is_file() and (self.directory / "manifest.json").is_file()
 
-class BacktestArtifactPaths(AbstractDataset[BacktestArtifacts, BacktestArtifacts]):
-    """Resolve the same model output and restore directories as the backtest CLI."""
-
-    def __init__(self, output: str, restore_models: str | None) -> None:
-        self.paths = BacktestArtifacts(Path(output), Path(restore_models) if restore_models else None)
-
-    def load(self) -> BacktestArtifacts:
-        return self.paths
-
-    def save(self, data: BacktestArtifacts) -> None:
-        raise DatasetError("Backtest paths are read-only")
-
-    def _describe(self) -> dict[str, str]:
-        return {"filepath": str(self.paths.output)}
+    def parquet_stats(self) -> dict[str, int]:
+        return _parquet_stats(self.directory / "prices.parquet")
 
 
 def preview_rows(sample: pl.DataFrame) -> TablePreview:
@@ -92,14 +82,40 @@ def preview_rows(sample: pl.DataFrame) -> TablePreview:
                          'data': [list(row) for row in sample.iter_rows()]})
 
 
+def _parquet_stats(path: Path) -> dict[str, int]:
+    with path.open("rb") as source:
+        footer = pq.read_metadata(source)
+        return {"rows": footer.num_rows, "columns": len(footer.schema.to_arrow_schema()),
+                "file_size": os.fstat(source.fileno()).st_size}
+
+
+class FitPartitionedTable(PartitionedDataset):
+    """Local Parquet tables keyed by the fit's effective delivery date."""
+
+    def _parquet_files(self) -> list[Path]:
+        files = sorted(Path(self._path).glob("*.parquet"))
+        if not files:
+            raise DatasetError(f"No fit partitions found in {self._path}")
+        return files
+
+    def preview(self, nrows: int = 100) -> TablePreview:
+        """Sample the latest fit, identifying its partition beside the stored row values."""
+        latest = self._parquet_files()[-1]
+        sample = pl.read_parquet(latest, n_rows=nrows)
+        return preview_rows(sample.select(pl.lit(date.fromisoformat(latest.stem)).alias("fit_partition"), pl.all()))
+
+    def parquet_stats(self) -> dict[str, int]:
+        partitions = [_parquet_stats(path) for path in self._parquet_files()]
+        columns, = {part["columns"] for part in partitions}
+        return {"rows": sum(part["rows"] for part in partitions), "columns": columns,
+                "file_size": sum(part["file_size"] for part in partitions)}
+
+
 class PriceTable(EagerPolarsDataset):
     """Preserve null timestamps as JSON null when previewing a price revision."""
 
     def parquet_stats(self) -> dict[str, int]:
-        with Path(self._get_load_path()).open("rb") as source:
-            footer = pq.read_metadata(source)
-            return {"rows": footer.num_rows, "columns": len(footer.schema.to_arrow_schema()),
-                    "file_size": os.fstat(source.fileno()).st_size}
+        return _parquet_stats(Path(self._get_load_path()))
 
     def preview(self, nrows: int = 100) -> TablePreview:
         return preview_rows(self.load().head(nrows))

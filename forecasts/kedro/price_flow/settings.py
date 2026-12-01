@@ -32,6 +32,9 @@ class ReplayConfigLoader(OmegaConfigLoader):
             values["delivery_utc"] = instant.astimezone(UTC)
             for name in ("backtest_output", "snapshot_path"):
                 values[name] = Path(values[name]).resolve()
+            restore = values.get("restore_models")
+            values["fit_storage"] = {"output": values["backtest_output"],
+                                     "restore_models": Path(restore).resolve() if restore else None}
         return values
 
 

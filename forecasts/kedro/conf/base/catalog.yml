@@ -41,7 +41,7 @@ prepare_price_history.decoded_prices:
 
 day_ahead_price_features:
   <<: *table
-  filepath: ${globals:backtest_output}/features.parquet
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
@@ -121,48 +121,46 @@ verified_price_snapshot:
   filepath: ${globals:snapshot_path}
   config_path: ${globals:config_path}
 
-backtest_artifacts:
-  type: price_flow.datasets.BacktestArtifactPaths
-  output: ${globals:backtest_output}
-  restore_models: ${oc.env:FORECAST_RESTORE_MODELS,null}
-
-evaluation_predictions:
+day_ahead_forecasts:
   <<: *table
-  filepath: ${globals:backtest_output}/evaluation_predictions.parquet
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/evaluation_predictions.parquet
   metadata:
     kedro-viz:
       layer: Models and forecasts
 
-scored_predictions:
+evaluate_forecasts.scored_predictions:
   <<: *table
-  filepath: ${globals:backtest_output}/predictions.parquet
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/predictions.parquet
   metadata:
     kedro-viz:
       layer: Evaluation
 
-raw_crossings:
+evaluate_forecasts.raw_crossings:
   type: json.JSONDataset
-  filepath: ${globals:backtest_output}/raw_crossings.json
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/raw_crossings.json
 
-fit_diagnostics:
+published_fit_records:
   type: json.JSONDataset
-  filepath: ${globals:backtest_output}/fit_diagnostics.json
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/fit_diagnostics.json
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
 
 evaluation_report:
   type: json.JSONDataset
-  filepath: ${globals:backtest_output}/report.json
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/report.json
 
 quarter_trace:
   type: json.JSONDataset
-  filepath: ${globals:backtest_output}/quarter_trace.json
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/quarter_trace.json
 
 '{intermediate}':
   type: MemoryDataset
   copy_mode: assign
 
 train_model.fit_labels: &fit_partitions
-  type: partitions.PartitionedDataset
-  path: ${globals:backtest_output}/fit_labels
+  type: price_flow.datasets.FitPartitionedTable
+  path: ${runtime_params:backtest_output,${globals:backtest_output}}/fit_labels
   dataset:
     type: polars.EagerPolarsDataset
     file_format: parquet
@@ -173,11 +171,32 @@ train_model.fit_labels: &fit_partitions
 
 train_model.training_rows:
   <<: *fit_partitions
-  path: ${globals:backtest_output}/training_rows
+  path: ${runtime_params:backtest_output,${globals:backtest_output}}/training_rows
 
 forecast_delivery_days.forecast_quarters:
   <<: *table
-  filepath: ${globals:backtest_output}/forecast_quarters.parquet
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/forecast_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.delivery_quarters:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.as_of_price_features:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/as_of_price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.calendar_features:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/calendar_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs

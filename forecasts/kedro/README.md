@@ -12,9 +12,16 @@ pixi run --manifest-path ../../pyproject.toml kedro run
 pixi run --manifest-path ../../pyproject.toml kedro viz run --host 127.0.0.1 --port 18748
 ```
 
-Use one Viz server for this forecast project. The pipeline selector switches between the backtest, individual jobs and the saved-quarter inspector. In the default backtest, expand **train_model** to see how each training window selects eligible revisions, pairs labels with features, fits the price model, calibrates the reference and publishes the fit. Expand **forecast_delivery_days** to follow the forecast quarters and verified fits into daily predictions. Training partitions are saved by fit date under `fit_labels/` and `training_rows/`.
+Use one Viz server for this forecast project. The pipeline selector switches between the backtest, individual jobs and the saved-quarter inspector.
 
-Open **evaluation_predictions** for forecasts before scoring, **scored_predictions** for the same quarters with their realised outcomes, and **evaluation_report** for the aggregate result. **fit_diagnostics** identifies the fits reused across delivery days. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
+| Expand | Follow the data |
+|---|---|
+| **prepare_day_ahead_features** | Open the delivery quarters to see their information cutoffs. Follow the price-lag and Berlin calendar branches into the shared feature table. |
+| **train_model** | Follow each training window from eligible price revisions to labelled examples, then through the price model and seasonal reference to the published fit record. The partition previews show the latest fit date. The saved files under `fit_labels/` and `training_rows/` cover every fit. |
+| **forecast_delivery_days** | See which quarters were selected for prediction and which verified fit served them. **day_ahead_forecasts** contains the fixed quantiles before scoring. |
+| **evaluate_forecasts** | Open **scored_predictions** to see those quantiles alongside the realised price. **evaluation_report** compares the model and reference on the same quarters. |
+
+**published_fit_records** lists each fit’s effective dates and file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and launch Viz without rerunning the backtest.
 
 ## Follow one quarter
 

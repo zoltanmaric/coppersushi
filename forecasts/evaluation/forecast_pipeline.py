@@ -1,8 +1,7 @@
 """Issue fixed, unscored predictions with the fits published by this backtest."""
-from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TypedDict, cast
+from typing import cast
 
 from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
@@ -31,11 +30,6 @@ class ScheduledFit:
     reference: Reference
 
 
-class ForecastPeriod(TypedDict):
-    evaluation_predictions: DataFrame[Predictions]
-    raw_crossings: dict[str, int]
-
-
 def select_forecast_quarters(features: DataFrame[Features], config: RunConfig) -> DataFrame[Features]:
     """Select the complete physical quarters in the evaluation period."""
     rows = cast(DataFrame[Features], features.filter(
@@ -59,29 +53,26 @@ def load_scheduled_fits(records: list[FitRecord], config: RunConfig, artifacts: 
     return fits
 
 
-def predict_delivery_days(quarters: DataFrame[Features], fits: list[ScheduledFit], config: RunConfig) -> ForecastPeriod:
+def predict_delivery_days(quarters: DataFrame[Features], fits: list[ScheduledFit], config: RunConfig) -> DataFrame[Predictions]:
     """Apply the serving fit to each complete day and retain its date on every forecast."""
     by_day = quarters.partition_by("delivery_date", as_dict=True, maintain_order=True)
     predictions: list[pl.DataFrame] = []
-    crossings: Counter[str] = Counter()
     for fit in fits:
         day = max(config.evaluation_start, fit.first_delivery_day)
         while day < fit.end_exclusive:
             rows = cast(DataFrame[Features], by_day[(day,)])
             forecast = predict_day(rows, fit.models, fit.reference, config)
             predictions.append(prediction_table(rows, forecast, fit.first_delivery_day, config))
-            crossings.update(forecast.crossings)
             day += timedelta(days=1)
-    issued = Predictions.validate(pl.concat(predictions))
-    return ForecastPeriod(evaluation_predictions=issued, raw_crossings=dict(crossings))
+    return Predictions.validate(pl.concat(predictions))
 
 
 def forecast_pipeline() -> Pipeline:
     return Pipeline([
         table_node(select_forecast_quarters, ["day_ahead_price_features", "forecast_run_config"], "forecast_quarters"),
-        Node(load_scheduled_fits, ["fit_diagnostics", "forecast_run_config", "backtest_artifacts"], "scheduled_fits"),
-        Node(predict_delivery_days, ["forecast_quarters", "scheduled_fits", "forecast_run_config"],
-             {"evaluation_predictions": "evaluation_predictions", "raw_crossings": "raw_crossings"}),
+        Node(load_scheduled_fits, ["published_fit_records", "forecast_run_config", "params:fit_storage"], "scheduled_fits"),
+        table_node(predict_delivery_days, ["forecast_quarters", "scheduled_fits", "forecast_run_config"],
+             "day_ahead_forecasts"),
     ], namespace="forecast_delivery_days",
-       inputs={"day_ahead_price_features", "fit_diagnostics", "forecast_run_config", "backtest_artifacts"},
-       outputs={"evaluation_predictions", "raw_crossings"})
+       inputs={"day_ahead_price_features", "published_fit_records", "forecast_run_config"}, parameters="fit_storage",
+       outputs="day_ahead_forecasts")
