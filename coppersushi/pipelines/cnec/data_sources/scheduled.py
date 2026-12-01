@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def attempt(job: PublicationJob, bucket: str, deadline: PublicationDeadline, *,
-            clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> PublicationResult:
+            clock: Callable[[], datetime] = lambda: datetime.now(tz=UTC)) -> PublicationResult:
     day = job.day
     state, etag = bundles.publication_state(day, bucket)
     if state == "complete":

@@ -157,7 +157,7 @@ def handler(event: dict, context: Invocation) -> dict:
     request = DeadlineCheck.model_validate(event)
     client = boto3.client("s3")
     bucket = os.environ["COPPERSUSHI_CACHE_BUCKET"]
-    now = datetime.now(UTC)
+    now = datetime.now(tz=UTC)
     if request.scheduled_at > now:
         raise ValueError("Deadline check cannot run before its scheduled tick")
     # Allow for clock skew after Lambda kills a crashed or timed-out owner.
@@ -168,7 +168,7 @@ def handler(event: dict, context: Invocation) -> dict:
         return {"status": "check_in_progress"}
     try:
         result = check(client, _report_count, bucket, date.fromisoformat(os.environ["FIRST_DELIVERY_DAY"]),
-                       PublicationDeadline.model_validate_json(os.environ["PUBLICATION_DEADLINE"]), datetime.now(UTC))
+                       PublicationDeadline.model_validate_json(os.environ["PUBLICATION_DEADLINE"]), datetime.now(tz=UTC))
         return result.model_dump(mode="json")
     finally:
         client.delete_object(Bucket=bucket, Key=_LEASE, IfMatch=etag)
