@@ -1,17 +1,17 @@
 """Bind forecast functions to the historical replay catalog."""
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import TypedDict
 
 from kedro.pipeline import Node, Pipeline
 import pandera.polars as pa
 from pandera.typing.polars import DataFrame
-from catboost import CatBoostRegressor
-from pydantic import BaseModel, ConfigDict
 import pyarrow as arrow
 import polars as pl
 
 from forecasts.evaluation.contracts import Predictions
-from forecasts.model.contracts import DayForecast, Reference
+from forecasts.model.contracts import DayForecast
 from forecasts.model.tables import Features
 from .datasets import PublishedFit
 
@@ -39,17 +39,12 @@ def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchi
     return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
 
 
-class ReplayDates(BaseModel):
+class ReplayDates(TypedDict):
     """Berlin delivery day, first issue of its fit window, and first training day."""
-    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     delivery_day: date
     fit_day: date
     train_start: date
-
-    def as_datasets(self) -> dict[str, date]:
-        """Expose the named dates to downstream Kedro nodes."""
-        return self.model_dump(mode="python")
 
 
 def parse_delivery_date(value: str) -> date:
@@ -72,18 +67,26 @@ class IssuedPredictions(Predictions):
     fit_id: str = pa.Field(str_length={"min_value": 1})
 
 
-def open_monthly_fit(fit: PublishedFit, fit_day: date,
-                     config: RunConfig) -> tuple[dict[str, CatBoostRegressor], Reference, str]:
-    """Admit a published fit for this window and return its native prediction inputs."""
+@dataclass(frozen=True)
+class ReplayForecast:
+    """Daily predictions with the identity and settings of their generating fit."""
+    forecast: DayForecast
+    fit_id: str
+    fit_day: date
+    config: RunConfig
+
+
+def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, fit_day: date,
+                      config: RunConfig) -> ReplayForecast:
     if fit.fit_day != fit_day or fit.config != config:
         raise ValueError(f"Fit {fit.fit_id} does not match the requested fit day and configuration")
-    return fit.models, fit.reference, fit.fit_id
+    forecast = predict_day(rows, fit.models, fit.reference, fit.config)
+    return ReplayForecast(forecast, fit.fit_id, fit.fit_day, fit.config)
 
 
-def issued_predictions(rows: DataFrame[Features], forecast: DayForecast, fit_day: date,
-                       config: RunConfig, fit_id: str) -> DataFrame[IssuedPredictions]:
-    result = prediction_table(rows, forecast, fit_day, config)
-    return IssuedPredictions.validate(result.with_columns(pl.lit(fit_id).alias("fit_id")))
+def issued_predictions(rows: DataFrame[Features], issued: ReplayForecast) -> DataFrame[IssuedPredictions]:
+    result = prediction_table(rows, issued.forecast, issued.fit_day, issued.config)
+    return IssuedPredictions.validate(result.with_columns(pl.lit(issued.fit_id).alias("fit_id")))
 
 
 def register_pipelines() -> dict[str, Pipeline]:
@@ -94,9 +97,8 @@ def register_pipelines() -> dict[str, Pipeline]:
     dates = Pipeline([
         Node(RunConfig.from_dict, "run_settings", "config", name="parse_run_config"),
         Node(parse_delivery_date, "params:delivery_date", "delivery_date"),
-        Node(replay_dates, ["delivery_date", "config"], "replay_window"),
-        Node(ReplayDates.as_datasets, "replay_window",
-             {"delivery_day": "day", "fit_day": "fit_day", "train_start": "train_start"}, name="unpack_replay_dates"),
+        Node(replay_dates, ["delivery_date", "config"],
+             {"delivery_day": "day", "fit_day": "fit_day", "train_start": "train_start"}),
     ], namespace="resolve_replay_dates", inputs="run_settings", parameters="delivery_date",
        outputs={"day", "config", "fit_day", "train_start"})
     inputs = snapshot + dates
@@ -110,9 +112,8 @@ def register_pipelines() -> dict[str, Pipeline]:
                      namespace="build_day_features", inputs={"day": "day", "prices": "price_snapshot"}, parameters="require_complete",
                      outputs="model_inputs")
     predict = daily + Pipeline([
-        Node(open_monthly_fit, ["monthly_fit", "fit_day", "config"], ["fitted_models", "fitted_reference", "fit_id"]),
-        Node(predict_day, ["model_inputs", "fitted_models", "fitted_reference", "config"], "day_forecast"),
-        table_node(issued_predictions, ["model_inputs", "day_forecast", "fit_day", "config", "fit_id"], "final_forecast"),
+        Node(forecast_with_fit, ["model_inputs", "monthly_fit", "fit_day", "config"], "day_forecast"),
+        table_node(issued_predictions, ["model_inputs", "day_forecast"], "final_forecast"),
     ], namespace="forecast_delivery_day", inputs={"monthly_fit", "fit_day", "config", "model_inputs"},
        outputs="final_forecast")
     return {"__default__": inputs + train + predict, "training": inputs + train, "inference": inputs + predict}
