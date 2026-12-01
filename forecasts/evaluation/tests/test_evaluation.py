@@ -32,7 +32,7 @@ from forecasts.model.features import build_day_ahead_price_features, historical_
 from forecasts.model.prediction import predict_day
 from forecasts.model.training import train_model, select_training_data
 from forecasts.inputs.schemas import SCHEMAS, validate
-from forecasts.evaluation.score_pipeline import join_realised_prices
+from forecasts.evaluation.score_pipeline import compare_forecasts, join_realised_prices
 from forecasts.evaluation.scoring import metrics, paired_blocks, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
 
@@ -283,6 +283,17 @@ class EvaluationTests(unittest.TestCase):
             ScoredPredictions.validate(scored)
             from forecasts.evaluation.fit_dataset import FitBundleDataset
             published = FitBundleDataset(original).load()
+            with self.assertRaisesRegex(ValueError, "2876 missing quarters"):
+                compare_forecasts(ScoredPredictions.validate(scored.head(96)), published, c)
+            missing_target = scored.with_columns(
+                pl.when(pl.int_range(pl.len()) == 0).then(None).otherwise(pl.col("target")).alias("target"),
+                (pl.int_range(pl.len()) == 0).cast(pl.Int64).alias("target_missing"))
+            with self.assertRaisesRegex(ValueError, "Missing realised scoring target for 1 quarter"):
+                compare_forecasts(ScoredPredictions.validate(missing_target), published, c)
+            crossed = scored.with_columns((pl.col("prices_raw_q0.25") + 1).alias("prices_raw_q0.025"))
+            crossed_report = compare_forecasts(ScoredPredictions.validate(crossed), published, c)
+            self.assertEqual(crossed_report["raw_crossing_rows"], {"prices": len(scored)})
+            self.assertEqual(crossed_report["raw_crossing_fraction"], {"prices": 1.})
             rows = Predictions.validate(scored.drop("target", "target_missing"))
             incomplete_truth = r.price_snapshot.filter(pl.col("valid_utc") != rows["delivery_utc"][-1])
             with self.assertRaisesRegex(ValueError, "Realised SMARD prices.*1 missing quarter"):

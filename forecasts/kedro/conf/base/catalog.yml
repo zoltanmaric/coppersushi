@@ -132,10 +132,6 @@ evaluate_forecasts.scored_predictions:
     kedro-viz:
       layer: Evaluation
 
-evaluate_forecasts.raw_crossings:
-  type: json.JSONDataset
-  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/raw_crossings.json
-
 restore_fit_source:
   type: forecasts.evaluation.fit_dataset.RestoreFitDataset
   filepath: ${runtime_params:restore_models,${globals:restore_models}}

@@ -91,7 +91,7 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
         join_realised_prices(issued, reader(records).price_snapshot, settings, replacement)
     scored = ScoredPredictions.validate(pl.read_parquet(output / "predictions.parquet"))
     with pytest.raises(ValueError, match="Issued fit identity"):
-        compare_forecasts(scored, replacement, {"prices": 0}, settings)
+        compare_forecasts(scored, replacement, settings)
 
     model.write_bytes(b"replaced model")
     with pytest.raises((DatasetError, ValueError), match="checksum mismatch"):
