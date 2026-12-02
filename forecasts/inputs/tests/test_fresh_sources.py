@@ -48,7 +48,8 @@ class FreshSourceTests(unittest.TestCase):
                 collect(root, root / "missing", delivery_date=day)
 
     def test_receipt_requires_aware_acquisition_and_protects_collector_evidence(self) -> None:
-        from forecasts.inputs.fresh_sources import source_receipts
+        from forecasts.inputs.fresh_sources import price_archive_receipt
+        from forecasts.inputs.sources import SmardArchive
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = root / PAYLOADS["prices"]
@@ -63,4 +64,4 @@ class FreshSourceTests(unittest.TestCase):
                     with ZipFile(archive, "w") as data:
                         data.writestr("retrieval.json", json.dumps(receipt))
                     with self.assertRaises(ValueError):
-                        source_receipts(root)
+                        price_archive_receipt(SmardArchive.read(archive))

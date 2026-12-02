@@ -1,5 +1,7 @@
 """Fetch SMARD price history for a specified Berlin date range."""
 from datetime import date, datetime, timedelta, timezone
+from http.client import HTTPException
+from io import BytesIO
 import json
 from pathlib import Path
 from typing import Annotated, Self
@@ -9,8 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, model_validator
 
 from forecasts.inputs.input_config import PRICE_LAG_DAYS
-from forecasts.inputs.sources import PAYLOADS
-from forecasts.provenance import digest
+from forecasts.inputs.sources import PAYLOADS, SmardArchive
 from forecasts.market import BERLIN, quarters
 from forecasts.inputs.input_types import PriceSeries, Report
 
@@ -68,15 +69,13 @@ def require_coverage(start: date, end: date, prices: PriceSeries) -> None:
         raise ValueError(f"Missing {len(missing)} price quarters, first at {missing[0]}")
 
 
-def source_receipts(root: Path) -> tuple[dict[str, Report], dict[str, Report]]:
-    """Return the original price archive's identity and acquisition record."""
-    relative = PAYLOADS["prices"]
-    path = root / relative
-    with ZipFile(path) as archive:
+def price_archive_receipt(source: SmardArchive) -> Report:
+    """Read the acquisition record from the exact bytes that supply the prices."""
+    with ZipFile(BytesIO(source.payload)) as archive:
         receipt = json.loads(archive.read(RECEIPT))
-        # Preserve the recorded timestamp spelling in the content-addressed provenance.
-        PriceArchiveReceipt.model_validate(receipt)
-    return {"prices": {"path": relative, "bytes": path.stat().st_size, "sha256": digest(path)}}, {"prices": receipt}
+    # Preserve the recorded timestamp spelling in the content-addressed provenance.
+    PriceArchiveReceipt.model_validate(receipt)
+    return receipt
 
 
 def _fetch_prices(path: Path, start: date, end: date) -> None:
@@ -103,7 +102,7 @@ def _fetch_smard(filename: str, period: str) -> tuple[bytes, Report]:
     url = SMARD + filename
     try:
         return _fetch(Request(url))
-    except OSError as exc:
+    except (OSError, HTTPException) as exc:
         raise OSError(f"SMARD {period} request failed at {url}: {exc}") from exc
 
 

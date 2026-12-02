@@ -15,7 +15,7 @@ from forecasts.inputs.prices import PriceHistory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from forecasts.inputs.fresh_sources import fetch_sources, require_coverage, required_lag_dates, source_receipts
+from forecasts.inputs.fresh_sources import fetch_sources, require_coverage, required_lag_dates, price_archive_receipt
 from forecasts.inputs.input_config import FIELDS, WEATHER_LOCATIONS
 from forecasts.inputs.input_types import DemandSeries, Report, Row, WeatherSeries
 from forecasts.inputs.schemas import SCHEMAS, VERSION, describe, validate
@@ -55,8 +55,14 @@ def collect(data_root: Path, output: Path, *,
         lag_days = required_lag_dates(delivery_date)
         period = min(lag_days), delivery_date
     start, end = period if period is not None else (START, END)
-    inputs, receipts = source_receipts(data_root) if period is not None else (verify_payloads(data_root), {})
-    archive = SmardArchive.read(data_root / PAYLOADS["prices"], inputs["prices"]["sha256"])
+    price_path = data_root / PAYLOADS["prices"]
+    if period is None:
+        inputs, receipts = verify_payloads(data_root), {}
+        archive = SmardArchive.read(price_path, inputs["prices"]["sha256"])
+    else:
+        archive = SmardArchive.read(price_path)
+        inputs = {"prices": {"path": PAYLOADS["prices"], "bytes": len(archive.payload), "sha256": archive.checksum}}
+        receipts = {"prices": price_archive_receipt(archive)}
     prices = decode_smard_prices(archive)
     weather: WeatherSeries = {}
     demand: DemandSeries = {}

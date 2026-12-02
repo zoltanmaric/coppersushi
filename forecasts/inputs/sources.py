@@ -66,11 +66,12 @@ class SmardArchive:
     checksum: str
 
     @classmethod
-    def read(cls, path: Path, expected_sha256: str) -> "SmardArchive":
+    def read(cls, path: Path, expected_sha256: str | None = None) -> "SmardArchive":
         payload = path.read_bytes()
-        if sha256(payload).hexdigest() != expected_sha256:
+        checksum = sha256(payload).hexdigest()
+        if expected_sha256 is not None and checksum != expected_sha256:
             raise ValueError(f"SMARD archive checksum mismatch: {path}")
-        return cls(payload, expected_sha256)
+        return cls(payload, checksum)
 
 
 def decode_smard_prices(source: SmardArchive) -> DataFrame[PriceHistory]:

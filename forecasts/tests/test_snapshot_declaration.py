@@ -1,6 +1,8 @@
 """Declared sources and pinned replay share the persisted snapshot identity."""
 from datetime import date
 from email.message import Message
+from hashlib import sha256
+from http.client import IncompleteRead
 import json
 from pathlib import Path
 from urllib.error import HTTPError
@@ -148,7 +150,12 @@ def test_downloaded_source_keeps_archive_and_aware_receipts(tmp_path: Path, monk
     assert len(evidence["files"]) == 2
     assert evidence["timing_evidence"] == "assumed"
 
-def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("failure,detail", [
+    (HTTPError("", 503, "Service Unavailable", Message(), None), "503"),
+    (IncompleteRead(b"partial", 40), "bytes read"),
+])
+def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                     failure: Exception, detail: str) -> None:
     from forecasts.inputs import fresh_sources
     from forecasts.inputs.declared_snapshot import DownloadPrices
 
@@ -156,7 +163,6 @@ def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatc
     first, second = [int(next(quarters(day, end)).timestamp() * 1000)
                      for day in (start, date(2026, 9, 14))]
     failed_url = fresh_sources.SMARD + f"4169_DE_quarterhour_{second}.json"
-    failure = HTTPError(failed_url, 503, "Service Unavailable", Message(), None)
 
     def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
         if request.full_url == failed_url:
@@ -170,6 +176,39 @@ def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatc
     with pytest.raises(OSError, match="Berlin week starting 2026-09-14") as error:
         publish_price_snapshot(declaration, destination)
     assert failed_url in str(error.value)
-    assert "503" in str(error.value)
+    assert detail in str(error.value)
     assert error.value.__cause__ is failure
     assert not destination.exists()
+
+
+def test_receipted_collection_uses_one_archive_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forecasts.inputs.declared_snapshot import ReceiptedPrices
+
+    start, end = date(2026, 9, 28), date(2026, 9, 29)
+    path = tmp_path / PAYLOADS["prices"]
+    path.parent.mkdir(parents=True)
+    replacement = tmp_path / "replacement.zip"
+    for target, price, hour in ((path, 12, 9), (replacement, 37, 10)):
+        with ZipFile(target, "w") as archive:
+            archive.writestr("prices/week.json", json.dumps({"series": [
+                [int(q.timestamp() * 1000), price] for q in quarters(start, end)]}))
+            archive.writestr("retrieval.json", json.dumps({"retrieved_at_utc": f"2026-09-30T{hour:02d}:00:00Z"}))
+    original = path.read_bytes()
+    read_member = ZipFile.read
+
+    def replace_after_receipt(archive: ZipFile, name: str, pwd: bytes | None = None) -> bytes:
+        data = read_member(archive, name, pwd)
+        if name == "retrieval.json" and replacement.exists():
+            replacement.replace(path)
+        return data
+
+    monkeypatch.setattr(ZipFile, "read", replace_after_receipt)
+    declaration = ReceiptedPrices(source="receipted_prices", archive_root=tmp_path, start=start, end_exclusive=end)
+    snapshot = publish_price_snapshot(declaration, tmp_path / "snapshot")
+    prices = load_verified_snapshot_prices(snapshot)
+    manifest = json.loads((snapshot.directory / "manifest.json").read_bytes())
+    receipt = json.loads((snapshot.directory / "prices-retrieval.json").read_bytes())
+    assert path.read_bytes() != original
+    assert manifest["raw"]["prices"]["sha256"] == sha256(original).hexdigest()
+    assert receipt["retrieved_at_utc"] == "2026-09-30T09:00:00Z"
+    assert prices["price_eur_mwh"].unique().to_list() == [12]
