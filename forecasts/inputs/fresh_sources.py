@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, model_validator
 
 from forecasts.inputs.input_config import PRICE_LAG_DAYS
-from forecasts.inputs.sources import PAYLOADS, SmardArchive
+from forecasts.inputs.sources import PAYLOADS, SourceArchive
 from forecasts.market import BERLIN, quarters
 from forecasts.inputs.input_types import PriceSeries, Report
 
@@ -69,7 +69,7 @@ def require_coverage(start: date, end: date, prices: PriceSeries) -> None:
         raise ValueError(f"Missing {len(missing)} price quarters, first at {missing[0]}")
 
 
-def price_archive_receipt(source: SmardArchive) -> Report:
+def price_archive_receipt(source: SourceArchive) -> Report:
     """Read the acquisition record from the exact bytes that supply the prices."""
     with ZipFile(BytesIO(source.payload)) as archive:
         receipt = json.loads(archive.read(RECEIPT))

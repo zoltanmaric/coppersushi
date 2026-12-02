@@ -221,3 +221,45 @@ def test_receipted_collection_uses_one_archive_version(tmp_path: Path, monkeypat
     assert manifest["raw"]["prices"]["sha256"] == sha256(original).hexdigest()
     assert receipt["retrieved_at_utc"] == "2026-09-30T09:00:00Z"
     assert prices["price_eur_mwh"].unique().to_list() == [12]
+
+
+def test_registered_archive_replacement_preserves_decoded_and_retained_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forecasts.inputs import snapshot, sources
+    from forecasts.inputs.declared_snapshot import RegisteredArchives
+
+    fixtures = PROJECT / "source_audit/tests/fixtures"
+    root = tmp_path / "source"
+    (root / "inputs").mkdir(parents=True)
+    with ZipFile(root / PAYLOADS["prices"], "w") as archive:
+        archive.writestr("prices/week.json", '{"series":[[1774742400000,42]]}')
+    with ZipFile(root / PAYLOADS["weather"], "w") as archive:
+        archive.write(fixtures / "history.json", "history.json")
+    with ZipFile(root / PAYLOADS["demand"], "w") as archive:
+        archive.write(PROJECT / "inputs/tests/fixtures/demand.csv", "DayAheadTotalLoadForecast_6.1.B_r3.csv")
+    for name, relative in PAYLOADS.items():
+        payload = (root / relative).read_bytes()
+        monkeypatch.setitem(sources.BASELINE_INPUTS, name, {
+            "path": relative, "bytes": len(payload), "sha256": sha256(payload).hexdigest(),
+        })
+    monkeypatch.setattr(snapshot, "WEATHER_LOCATIONS", [("Hamburg", 53.55, 9.99)])
+
+    def replace_after_verification(data_root: Path) -> dict[str, sources.SourceArchive]:
+        archives = sources.read_registered_archives(data_root)
+        for name in ("weather", "demand"):
+            replacement = tmp_path / "replacement.zip"
+            replacement.write_bytes(b"replaced")
+            replacement.replace(data_root / PAYLOADS[name])
+        return archives
+
+    monkeypatch.setattr(snapshot, "read_registered_archives", replace_after_verification)
+    published = publish_price_snapshot(RegisteredArchives(source="registered_archives", archive_root=root), tmp_path / "snapshot")
+    manifest, tables = snapshot.read_local(published.directory)
+    assert 8.0 in tables["weather"]["value"].to_pylist()
+    assert 1100.0 in tables["demand"]["demand_mw"].to_pylist()
+    for name in ("weather", "demand"):
+        receipt = (published.directory / f"{name}-retrieval.json").read_bytes()
+        entry = manifest["raw"][name]
+        assert sha256(receipt).hexdigest() == entry["metadata_sha256"]
+        assert json.loads(receipt)["source_archive_sha256"] == entry["sha256"] == sources.BASELINE_INPUTS[name]["sha256"]
+    receipt = json.loads((published.directory / "weather-retrieval.json").read_bytes())
+    assert receipt["retrieved_at_utc"] == json.loads((fixtures / "history.json").read_bytes())["retrieved_at_utc"]

@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import pyarrow as pa
 
 from forecasts.inputs.schemas import SCHEMAS
-from forecasts.inputs.sources import COUNTRY, load_weather, stamp
+from forecasts.inputs.sources import SourceArchive, COUNTRY, load_weather, stamp
 from forecasts.market import cutoff
 from forecasts.source_audit.dataset import build_rows, replay_snapshot
 
@@ -30,7 +30,7 @@ class SourceAuditTests(unittest.TestCase):
             path = Path(directory) / "weather.zip"
             with ZipFile(path, "w") as archive:
                 archive.write(FIXTURES / "history.json", "history.json")
-            weather, metadata = load_weather(path, [("Hamburg", 53.55, 9.99)])
+            weather, metadata = load_weather(SourceArchive.read(path), [("Hamburg", 53.55, 9.99)])
         rows = build_rows(self.prices, weather, {}, date(2026, 3, 29), date(2026, 3, 30))
         first_hour = [r for r in rows if r["delivery_utc"].startswith("2026-03-29T00:")]
         self.assertEqual(len(first_hour), 4)

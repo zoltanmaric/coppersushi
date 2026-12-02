@@ -18,7 +18,6 @@ from forecasts.inputs.prices import PriceHistory
 from forecasts.inputs.input_config import FIELDS
 from forecasts.inputs.input_types import DemandSeries, PriceSeries, Report, WeatherSeries
 from forecasts.market import BERLIN, UTC
-from forecasts.provenance import digest
 
 COUNTRY = "10Y1001A1001A83F"
 START, END = date(2025, 10, 1), date(2026, 10, 1)
@@ -47,34 +46,34 @@ def number(value: str | int | float | None) -> float | None:
     return result
 
 
-def verify_payloads(data_root: Path) -> dict[str, Report]:
-    """Verify archived source bytes against the recorded payload manifest."""
-    result = {}
-    for source, relative in PAYLOADS.items():
-        path = data_root / relative
-        entry = BASELINE_INPUTS[source]
-        if path.stat().st_size != entry["bytes"] or digest(path) != entry["sha256"]:
-            raise ValueError(f"Snapshot checksum mismatch: {relative}")
-        result[source] = {"path": relative, "bytes": entry["bytes"], "sha256": entry["sha256"]}
-    return result
-
-
 @dataclass(frozen=True)
-class SmardArchive:
-    """Verified source bytes and their registered identity."""
+class SourceArchive:
+    """Immutable archive bytes and their SHA-256 digest."""
     payload: bytes
     checksum: str
 
     @classmethod
-    def read(cls, path: Path, expected_sha256: str | None = None) -> "SmardArchive":
+    def read(cls, path: Path, expected_sha256: str | None = None) -> "SourceArchive":
         payload = path.read_bytes()
         checksum = sha256(payload).hexdigest()
         if expected_sha256 is not None and checksum != expected_sha256:
-            raise ValueError(f"SMARD archive checksum mismatch: {path}")
+            raise ValueError(f"Source archive checksum mismatch: {path}")
         return cls(payload, checksum)
 
 
-def decode_smard_prices(source: SmardArchive) -> DataFrame[PriceHistory]:
+def read_registered_archives(data_root: Path) -> dict[str, SourceArchive]:
+    """Bind the registered checksums and all decoded evidence to the same bytes."""
+    archives = {}
+    for source, entry in BASELINE_INPUTS.items():
+        path = data_root / entry["path"]
+        archive = SourceArchive.read(path, entry["sha256"])
+        if len(archive.payload) != entry["bytes"]:
+            raise ValueError(f"Source archive size mismatch: {path}")
+        archives[source] = archive
+    return archives
+
+
+def decode_smard_prices(source: SourceArchive) -> DataFrame[PriceHistory]:
     """Load validated quarter-hour prices from the source archive."""
     prices: PriceSeries = {}
     with zipfile.ZipFile(io.BytesIO(source.payload)) as archive:
@@ -102,9 +101,9 @@ def decode_smard_prices(source: SmardArchive) -> DataFrame[PriceHistory]:
     return PriceHistory.validate(pl.DataFrame(list(prices.items()), schema=schema, orient="row"))
 
 
-def load_weather(path: Path, locations: Sequence[tuple[str, float, float]]) -> tuple[WeatherSeries, Report]:
+def load_weather(source: SourceArchive, locations: Sequence[tuple[str, float, float]]) -> tuple[WeatherSeries, Report]:
     """Load hourly forecast fields and align radiation to the preceding hour."""
-    with zipfile.ZipFile(path) as archive:
+    with zipfile.ZipFile(io.BytesIO(source.payload)) as archive:
         snapshot = json.loads(archive.read("history.json"))
     payload = snapshot["data"]
     if len(payload) != len(locations):
@@ -132,11 +131,11 @@ def load_weather(path: Path, locations: Sequence[tuple[str, float, float]]) -> t
     return frames, {"request_url": snapshot["url"], "retrieved_at_utc": snapshot["retrieved_at_utc"], "locations": metadata}
 
 
-def load_demand(path: Path, start: date, end: date, *,
+def load_demand(source: SourceArchive, start: date, end: date, *,
                 require_country_metadata: bool = False) -> DemandSeries:
     """Load archived country-demand versions for local dates in [start, end)."""
     versions: DemandSeries = defaultdict(list)
-    with zipfile.ZipFile(path) as archive:
+    with zipfile.ZipFile(io.BytesIO(source.payload)) as archive:
         for name in sorted(archive.namelist()):
             if not name.endswith(".csv") or "DayAheadTotalLoadForecast_6.1.B_r3" not in name:
                 continue

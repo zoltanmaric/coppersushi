@@ -20,7 +20,7 @@ from forecasts.inputs.input_config import FIELDS, WEATHER_LOCATIONS
 from forecasts.inputs.input_types import DemandSeries, Report, Row, WeatherSeries
 from forecasts.inputs.schemas import SCHEMAS, VERSION, describe, validate
 from forecasts.inputs.sources import (
-    COUNTRY, END, PAYLOADS, START, TIMING, SmardArchive, decode_smard_prices, load_demand, load_weather, stamp, verify_payloads,
+    BASELINE_INPUTS, COUNTRY, END, PAYLOADS, START, TIMING, SourceArchive, decode_smard_prices, load_demand, load_weather, stamp, read_registered_archives,
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.inputs.storage import get_verified, put_verified, verify_bucket
@@ -55,12 +55,12 @@ def collect(data_root: Path, output: Path, *,
         lag_days = required_lag_dates(delivery_date)
         period = min(lag_days), delivery_date
     start, end = period if period is not None else (START, END)
-    price_path = data_root / PAYLOADS["prices"]
     if period is None:
-        inputs, receipts = verify_payloads(data_root), {}
-        archive = SmardArchive.read(price_path, inputs["prices"]["sha256"])
+        archives = read_registered_archives(data_root)
+        inputs, receipts = BASELINE_INPUTS, {}
+        archive = archives["prices"]
     else:
-        archive = SmardArchive.read(price_path)
+        archive = SourceArchive.read(data_root / PAYLOADS["prices"])
         inputs = {"prices": {"path": PAYLOADS["prices"], "bytes": len(archive.payload), "sha256": archive.checksum}}
         receipts = {"prices": price_archive_receipt(archive)}
     prices = decode_smard_prices(archive)
@@ -68,8 +68,8 @@ def collect(data_root: Path, output: Path, *,
     demand: DemandSeries = {}
     weather_metadata: Report = {}
     if period is None:
-        weather, weather_metadata = load_weather(data_root / PAYLOADS["weather"], WEATHER_LOCATIONS)
-        demand = load_demand(data_root / PAYLOADS["demand"], start, end)
+        weather, weather_metadata = load_weather(archives["weather"], WEATHER_LOCATIONS)
+        demand = load_demand(archives["demand"], start, end)
     elif delivery_date is not None:
         price_values = dict(prices.iter_rows())
         for day in lag_days:

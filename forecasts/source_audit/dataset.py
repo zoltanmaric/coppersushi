@@ -20,7 +20,7 @@ from forecasts.inputs.prices import PriceHistory, UTC
 from forecasts.inputs.selection import InputReader, select_covariates, select_demand
 from forecasts.inputs.snapshot import read_local
 from forecasts.inputs.sources import (
-    COUNTRY, END, PAYLOADS, START, TIMING, load_demand, SmardArchive, decode_smard_prices, load_weather, verify_payloads,
+    BASELINE_INPUTS, COUNTRY, END, START, TIMING, load_demand, decode_smard_prices, load_weather, read_registered_archives,
 )
 from forecasts.provenance import ROOT, digest
 from forecasts.market import BERLIN, cutoff, quarters
@@ -51,12 +51,12 @@ def main() -> None:
         rows = replay_snapshot(tables, START, END)
         weather_fields = WEATHER_FIELDS
     else:
-        inputs = verify_payloads(args.data_root)
+        archives = read_registered_archives(args.data_root)
+        inputs = BASELINE_INPUTS
         print("Verified three input archives", flush=True)
-        archive = SmardArchive.read(args.data_root / PAYLOADS["prices"], inputs["prices"]["sha256"])
-        prices = dict(decode_smard_prices(archive).iter_rows())
-        weather, metadata = load_weather(args.data_root / PAYLOADS["weather"], WEATHER_LOCATIONS)
-        demand = load_demand(args.data_root / PAYLOADS["demand"], START, END)
+        prices = dict(decode_smard_prices(archives["prices"]).iter_rows())
+        weather, metadata = load_weather(archives["weather"], WEATHER_LOCATIONS)
+        demand = load_demand(archives["demand"], START, END)
         rows = build_rows(prices, weather, demand)
         weather_fields = list(weather)
     counts = summarize(rows, weather_fields)
