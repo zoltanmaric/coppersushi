@@ -81,14 +81,23 @@ def decode_smard_prices(source: SmardArchive) -> DataFrame[PriceHistory]:
         for name in sorted(archive.namelist()):
             if not name.startswith("prices/") or not name.endswith(".json") or name == "prices/index.json":
                 continue
-            for milliseconds, value in json.loads(archive.read(name))["series"]:
-                timestamp = datetime.fromtimestamp(milliseconds / 1000, UTC)
-                if timestamp.second or timestamp.microsecond or timestamp.minute % 15:
-                    raise ValueError("Price timestamp is not a delivery quarter")
-                value = number(value)
-                if timestamp in prices and prices[timestamp] != value:
-                    raise ValueError(f"Conflicting price snapshots at {timestamp}")
-                prices[timestamp] = value
+            try:
+                for milliseconds, value in json.loads(archive.read(name))["series"]:
+                    timestamp = datetime.fromtimestamp(milliseconds / 1000, UTC)
+                    if timestamp.second or timestamp.microsecond or timestamp.minute % 15:
+                        raise ValueError("Price timestamp is not a delivery quarter")
+                    value = number(value)
+                    if timestamp in prices and prices[timestamp] != value:
+                        raise ValueError(f"Conflicting price snapshots at {timestamp}")
+                    prices[timestamp] = value
+            except (ValueError, KeyError, TypeError, OverflowError, OSError) as exc:
+                # A failed staged collection is discarded. Carry its request context into the error.
+                detail = name
+                if "retrieval.json" in archive.namelist():
+                    receipts = json.loads(archive.read("retrieval.json")).get("files") or {}
+                    request = receipts.get(name, {})
+                    detail = " ".join(filter(None, (name, request.get("period"), request.get("url"))))
+                raise ValueError(f"Invalid SMARD prices in {detail}: {exc}") from exc
     schema = {name: dtype.type for name, dtype in PriceHistory.to_schema().dtypes.items()}
     return PriceHistory.validate(pl.DataFrame(list(prices.items()), schema=schema, orient="row"))
 

@@ -80,7 +80,10 @@ def price_archive_receipt(source: SmardArchive) -> Report:
 
 def _fetch_prices(path: Path, start: date, end: date) -> None:
     raw, index_receipt = _fetch_smard("index_quarterhour.json", "quarter-hour index")
-    available = set(json.loads(raw)["timestamps"])
+    try:
+        available = set(json.loads(raw)["timestamps"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"Invalid SMARD quarter-hour index at {index_receipt['url']}: {exc}") from exc
     first = start - timedelta(days=start.weekday())
     with ZipFile(path, "x", compression=ZIP_DEFLATED) as archive:
         archive.writestr("prices/index.json", raw)
@@ -101,7 +104,8 @@ def _fetch_prices(path: Path, start: date, end: date) -> None:
 def _fetch_smard(filename: str, period: str) -> tuple[bytes, Report]:
     url = SMARD + filename
     try:
-        return _fetch(Request(url))
+        payload, receipt = _fetch(Request(url))
+        return payload, {**receipt, "url": url, "period": period}
     except (OSError, HTTPException) as exc:
         raise OSError(f"SMARD {period} request failed at {url}: {exc}") from exc
 

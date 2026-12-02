@@ -181,6 +181,33 @@ def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatc
     assert not destination.exists()
 
 
+def test_malformed_download_identifies_the_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forecasts.inputs import fresh_sources
+    from forecasts.inputs.declared_snapshot import DownloadPrices
+
+    start, end = date(2026, 9, 7), date(2026, 9, 19)
+    first, second = [int(next(quarters(day, end)).timestamp() * 1000)
+                     for day in (start, date(2026, 9, 14))]
+    failed_url = fresh_sources.SMARD + f"4169_DE_quarterhour_{second}.json"
+
+    def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
+        if request.full_url == failed_url:
+            body = b'{"series":'
+        elif request.full_url.endswith("index_quarterhour.json"):
+            body = json.dumps({"timestamps": [first, second]}).encode()
+        else:
+            body = b'{"series":[]}'
+        return body, {"retrieved_at_utc": "2026-09-20T10:00:00Z"}
+
+    monkeypatch.setattr(fresh_sources, "_fetch", fetch)
+    destination = tmp_path / "snapshot"
+    with pytest.raises(ValueError, match="Berlin week starting 2026-09-14") as error:
+        publish_price_snapshot(DownloadPrices(source="download_prices", start=start, end_exclusive=end), destination)
+    assert failed_url in str(error.value)
+    assert isinstance(error.value.__cause__, json.JSONDecodeError)
+    assert not destination.exists()
+
+
 def test_receipted_collection_uses_one_archive_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from forecasts.inputs.declared_snapshot import ReceiptedPrices
 
