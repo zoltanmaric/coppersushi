@@ -21,7 +21,7 @@ from forecasts.inputs.prices import read_prices
 from forecasts.inputs.snapshot import canonical, identity, read_local
 from forecasts.model.features import build_day_ahead_price_features, build_feature_requests
 from forecasts.provenance import digest
-from forecasts.run_directory import bind_saved_model_evaluation
+from forecasts.run_directory import bind_run_config, bind_saved_model_evaluation
 
 
 class EvaluationOutputTests(unittest.TestCase):
@@ -33,6 +33,48 @@ class EvaluationOutputTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "separate output directory"):
                 bind_saved_model_evaluation(directory, directory / "models", config)
             self.assertEqual(list(directory.iterdir()), [])
+
+    def test_replay_claims_one_source_and_preserves_a_different_producer(self) -> None:
+        config_path = Path(__file__).resolve().parents[1] / "run-config.json"
+        config = RunConfig.from_dict(json.loads(config_path.read_bytes()))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b, replay = root / "a", root / "b", root / "replay"
+            for run in (a, b):
+                (run / "models").mkdir(parents=True)
+                (run / "fit_diagnostics.json").write_text(json.dumps({"model": run.name}))
+                (run / "predictions.parquet").write_bytes(run.name.encode())
+                (run / "config.json").write_bytes(canonical(config.to_dict()))
+            with self.assertRaisesRegex(ValueError, "producing backtest"):
+                evaluate_model_versions(root / "snapshot", config, b, restore_models=a / "models")
+            self.assertEqual((b / "predictions.parquet").read_bytes(), b"b")
+            self.assertFalse((b / "evaluation_source.json").exists())
+            bind_saved_model_evaluation(replay, a / "models", config)
+            (replay / "predictions.parquet").write_bytes(b"first replay")
+            bind_saved_model_evaluation(replay, a / "models", config)
+            with self.assertRaisesRegex(ValueError, "Different model source"):
+                evaluate_model_versions(root / "snapshot", config, replay, restore_models=b / "models")
+            with self.assertRaisesRegex(ValueError, "saved-model evaluation"):
+                bind_run_config(replay, config)
+            self.assertEqual((replay / "predictions.parquet").read_bytes(), b"first replay")
+            (replay / "evaluation_source.json").unlink()
+            with self.assertRaisesRegex(ValueError, "Cannot establish the source"):
+                bind_saved_model_evaluation(replay, a / "models", config)
+
+    def test_completed_tracked_run_rejects_another_run_with_identical_settings(self) -> None:
+        config_path = Path(__file__).resolve().parents[1] / "run-config.json"
+        config = RunConfig.from_dict(json.loads(config_path.read_bytes()))
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            (run / "config.json").write_bytes(canonical(config.to_dict()))
+            tracked = run / "manifest.json"
+            tracked.write_text(json.dumps({"run_id": "original"}))
+            bind_run_config(run, config)
+            contents = canonical({"run_id": "original", "artifacts": {"report.json": "a" * 64}})
+            tracked.write_bytes(contents)
+            with self.assertRaisesRegex(ValueError, "Completed tracked run"):
+                bind_run_config(run, config)
+            self.assertEqual(tracked.read_bytes(), contents)
 
 
 @unittest.skipUnless(os.environ.get("FORECAST_SAVED_BACKTEST") and os.environ.get("FORECAST_BASELINE_SNAPSHOT"),
