@@ -822,3 +822,11 @@ Standalone training accepted a snapshot ID unrelated to its registered archive. 
 ## [2026-12-02] update | Forecast workflow entry points
 
 [Price forecasting](price-forecasting.md#inspecting-price-features) identifies the three public forecast pipelines and the runbook for reproducing a quarter.
+
+## [2026-12-02] decision | Forecast model identifiers
+
+Recorded the [model identity vocabulary](price-forecasting.md#model-identity) and the preference for concise, descriptive identifiers.
+
+## [2026-12-02] decision | Forecast domain terms
+
+The forecast component owns its [terms and relationships](../forecasts/ONTOLOGY.md) alongside its README.

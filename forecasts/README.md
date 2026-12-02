@@ -2,6 +2,8 @@
 
 Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin delivery day. Each issue contains five price quantiles from the fitted model and five from the seasonal reference. Inputs close at 11:00 Berlin on the preceding day. The live edition must be retrievable by 11:15 Berlin. [Scientific contract](../coppersushi-wiki/price-forecasting/germany-luxembourg.md) · [Recorded result](../coppersushi-wiki/price-forecasting/evaluation.md#result)
 
+[Forecast terms and relationships](ONTOLOGY.md)
+
 ## Run a pipeline
 
 From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../pyproject.toml kedro registry list`. Each workflow has a public graph in its own package.
@@ -30,7 +32,7 @@ The product root holds the public commands and three shared contracts: [run sett
 
 ## AWS operations
 
-A **fit** is the saved result of training. One fit supplies the CatBoost model and seasonal reference for every delivery day in a month. Each morning at 11:00 Berlin time, the daily job loads the fit for tomorrow’s delivery month and uses the latest eligible price history to produce five estimates per quarter-hour for each method.
+Every delivery day in a month uses the same [forecast model version](ONTOLOGY.md#forecast-model-version). Each morning at 11:00 Berlin time, the daily job loads the fit for tomorrow’s delivery month and uses the latest eligible price history to produce five estimates per quarter-hour for each method.
 
 On November 29, the daily job uses the November fit for November 30. On November 30 at 11:00, both jobs start. Training builds the December fit using inputs eligible at the cutoff. The daily job waits for that fit, then forecasts December 1. If the forecast and its validated read receipt are unavailable when the clock reaches 11:15, December 1 is a missed issue.
 

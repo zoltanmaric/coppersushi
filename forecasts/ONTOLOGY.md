@@ -1,0 +1,37 @@
+# Forecast terms and relationships
+
+## Delivery day
+
+One market-local calendar day for which prices are forecast. In DE–LU its boundaries are Berlin midnights. A clock change can shorten or lengthen the day. [DE–LU forecast contract](../coppersushi-wiki/price-forecasting/germany-luxembourg.md#contract)
+
+## Delivery interval
+
+One period of electricity delivery with a market price. A delivery day contains many intervals. The current forecast uses quarter-hours and identifies each interval by its UTC start, including when a local clock time occurs twice.
+
+## Delivery day feature request
+
+The information cutoff and coverage requirements for building features for one delivery day. Expanding one request produces one row per delivery interval. [Feature definitions](model/features.py)
+
+## Price actual
+
+The observed auction price for one delivery interval. A source may revise it. Training pairs an interval’s features with the price revision eligible at the training cutoff. Evaluation pairs the saved forecast with the latest revision in the evaluation snapshot. That pair is the input to scoring. [Price sources and revision policy](../coppersushi-wiki/price-forecasting/data-sources.md)
+
+## Training schedule
+
+The training window for each model version and the delivery days it serves. The monthly schedule expands the training history and assigns each month’s delivery days to its version. The agreed dataset name is `training_schedule`. [Training windows](model/window.py)
+
+## Training run
+
+One execution of the training workflow. The run produces a forecast model version. A replay can load the same version from saved artifacts.
+
+## Forecast model version
+
+The saved price models and calibrated seasonal reference for one training window. Prefer a concise, descriptive `model_version_id` that identifies the exact artifacts and their training evidence, distinguishes versions from the same window, and remains stable on replay. The agreed names for published versions and replay inputs are `published_model_versions` and `model_versions_to_restore`. Existing forecast records use `fit_id`. [Version fingerprint](evaluation/fit_dataset.py)
+
+## Selected model
+
+The prediction method that supplied the forecast in a particular row. The `selected_model` field identifies the method. The model version identifies the saved artifacts used for that forecast. [Forecast row](evaluation/backtest.py)
+
+## Forecast trace
+
+The saved evidence for one interval’s forecast, including the input price revisions, feature values, model version and training window, forecast quantiles, and price actual used for scoring. The agreed operation name is `inspect_delivery_interval` and its result is a `forecast_trace`. [Inspection implementation](evaluation/trace.py)

@@ -21,6 +21,10 @@ Scientific contracts and decisions remain in the design pages linked above. The 
 
 The [research index](price-forecasting/research/index.md) owns proposals, relationships, status and the recommended next choice. The [baseline review](price-forecasting/research/baseline-review.md) records the retrospective evidence and links to actual MLflow executions. The [baseline result](price-forecasting/evaluation.md#result) records the selected comparison. [Research-record contract](price-forecasting/forecast-infrastructure.md#research-history).
 
+## Model identity
+
+See [Forecast terms and relationships](../forecasts/ONTOLOGY.md#forecast-model-version) for model identifiers, training runs and replay vocabulary.
+
 ## Inspecting price features
 
 The forecast project exposes training, inference and backtest as named Kedro pipelines. Its [default backtest graph](../forecasts/pipelines/README.md) runs the full evaluation from the verified snapshot through scoring. The evaluation CLI and the tracked Metaflow runner execute that graph. Each issued row records the identity of its serving fit. Scoring and quarter inspection check that identity against the published bundle, so replacing a fit for the same date cannot silently change the attribution. The inspector reads the saved feature, forecast, score, label and revision datasets from the same catalog as the backtest. Historical SMARD publication timing is assumed.
