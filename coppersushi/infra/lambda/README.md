@@ -264,18 +264,25 @@ and invoke it with an aware `scheduled_at` timestamp to catch up from its checkp
 A conditional S3 lease serializes overlapping checks through metric delivery. A crashed check’s lease expires
 one minute after its Lambda timeout. The next check then resumes from the saved checkpoint.
 
-### ENTSO-E timeout notifications
+### Collector timeout notifications
 
-Deploy the collector image with `route_entsoe_failures=false`. Grant the two Critical Elements ⚡️ alarms above and
-`coppersushi-market-entsoe-destination-failed` and `coppersushi-market-entsoe-alert-delivery-failed`
-permission to publish on the operator topic. The first routing alarm covers Lambda delivery to the bus.
-The second covers the rule’s delivery to SNS.
+ENTSO-E and JAO share the EventBridge failure rule. Each Lambda still retries twice.
+The rule suppresses an exhausted invocation only when the collector confirms upstream read timeouts
+across the entire retry budget. Archive writes, malformed responses, HTTP errors, mixed failures
+and missing evidence still notify the operator.
 
-Before switching, verify a successful scheduled checker sample, alarm entry and recovery, and a missing-check
-alarm action. Use labelled test events on the dedicated `coppersushi-entsoe-failures` bus. Verify the deployed
-`coppersushi-entsoe-actionable-failure` rule against an exhausted typed timeout, mixed failures, missing fields
-and an aged-out event. Compare matching events with SNS publication and delivery metrics. The exhausted
-`EntsoeReadTimeoutOnly` case stays quiet. Mixed and unknown events reach SNS.
+For a new publisher cutover, deploy its collector image and rule before enabling its routing flag.
+Grant the topic's resource policy permission for the CloudWatch alarms
+`coppersushi-market-entsoe-destination-failed`, `coppersushi-market-jao-destination-failed` and
+`coppersushi-market-entsoe-alert-delivery-failed`, in addition to the product and scheduler alarms.
+The first two cover Lambda destination delivery. The third covers the shared rule's SNS target.
 
-Apply `route_entsoe_failures=true` after verification. Inspect the ENTSO-E async destination and its two retries.
-Other publishers keep their SNS destinations. To roll back, set the flag to false and apply the reviewed full plan.
+Verify a successful checker sample and evidence of product alarm entry, automatic recovery and a
+missing-check notification. Reuse verified rollout evidence while those alarm actions are unchanged.
+Use EventBridge's TestEventPattern on the deployed
+`coppersushi-entsoe-actionable-failure` rule. Exhausted `PublisherReadTimeoutOnly` and legacy
+`EntsoeReadTimeoutOnly` records stay quiet. Mixed, aged-out and unknown records match.
+Before cutover, send a labelled actionable record and a timeout-only control on
+`coppersushi-entsoe-failures`. Verify one rule invocation and one delivered SNS notification. Enable `route_jao_failures=true` or `route_entsoe_failures=true` for the verified
+publisher and apply a reviewed full plan. Confirm the Lambda destination and retry count.
+Set that publisher's flag to false to restore direct SNS delivery.
