@@ -65,8 +65,8 @@ def prices(body: bytes, zone: str, day: MarketDay) -> list[PriceRow]:
     return rows
 
 
-def reports_only_gateway_connect_timeout(body: bytes) -> bool:
-    """Recognize the ENTSO-E gateway's single, explicit connect-timeout error."""
+def is_gateway_connect_timeout(body: bytes) -> bool:
+    """Return True when the sole ENTSO-E gateway error is a connect timeout."""
     def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
         obj = dict(pairs)
         if len(obj) != len(pairs):
