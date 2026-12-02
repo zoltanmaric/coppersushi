@@ -833,7 +833,7 @@ The forecast component owns its [terms and relationships](../forecasts/ONTOLOGY.
 
 ## [2026-12-02] verification | Forecast model version replay
 
-The [forecast workflows](../forecasts/pipelines/README.md) share delivery interval and feature preparation. A pinned backtest reproduced all 26,204 recorded interval forecasts across 273 days. Restoring its nine model versions reproduced the saved rows, including their version IDs.
+The [forecast workflows](../forecasts/WORKFLOWS.md) share delivery interval and feature preparation. A pinned backtest reproduced all 26,204 recorded interval forecasts across 273 days. Restoring its nine model versions reproduced the saved rows, including their version IDs.
 
 ## [2026-12-02] decision | Evaluate saved forecast model versions
 

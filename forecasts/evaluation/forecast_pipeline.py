@@ -6,12 +6,15 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import predict_delivery_day_prices
-from forecasts.evaluation.fit_dataset import FitBundle
-from forecasts.evaluation.contracts import Predictions
+from forecasts.inference.prediction import predict_delivery_day_prices
+from forecasts.training.fit_records import FitBundle
+from forecasts.inference.contracts import Predictions
 from forecasts.model.coverage import require_static_features
 from forecasts.model.operations import table_node
 from forecasts.model.tables import Features
+
+
+FORECAST_DAY_AHEAD_PRICES_NAMESPACE = "forecast_day_ahead_prices"
 
 
 def select_evaluation_features(features: DataFrame[Features], config: RunConfig) -> DataFrame[Features]:
@@ -39,6 +42,6 @@ def forecast_day_ahead_prices() -> Pipeline:
         table_node(select_evaluation_features, ["backtest.day_ahead_features", "forecast_run_config"], "evaluation_features"),
         table_node(predict_prices_by_delivery_day, ["evaluation_features", "scheduled_model_versions", "forecast_run_config"],
              "backtest.day_ahead_forecasts"),
-    ], namespace="forecast_day_ahead_prices",
+    ], namespace=FORECAST_DAY_AHEAD_PRICES_NAMESPACE,
        inputs={"backtest.day_ahead_features", "scheduled_model_versions", "forecast_run_config"},
        outputs="backtest.day_ahead_forecasts")

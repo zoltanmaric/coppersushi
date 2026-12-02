@@ -2,7 +2,7 @@
 
 [Forecast overview](../README.md) · [Reproducibility contract](../../coppersushi-wiki/price-forecasting/forecast-infrastructure.md#promise)
 
-[Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) runs the [registered Kedro backtest](../pipelines/backtest/pipeline.py) in its backtest step and checkpoints the resulting report. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
+[Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) runs the [registered Kedro backtest](../backtest/pipeline.py) in its backtest step and checkpoints the resulting report. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
 
 Resuming the backtest step runs feature construction, training and evaluation again. Resuming at tracking reuses the saved report and original MLflow run ID. Start a fresh tracked run for a result you intend to retain.
 

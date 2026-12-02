@@ -11,7 +11,8 @@ from kedro.io.core import VersionNotFoundError
 from kedro.pipeline import Pipeline
 from polars.exceptions import PolarsError
 
-from forecasts.evaluation.fit_dataset import bind_run_config
+from forecasts.pipeline_names import PipelineName
+from forecasts.run_directory import bind_run_config
 from forecasts.datasets import (DeliveryFeatureTable, FitPartitionedTable, PriceTable, PublishedFitDataset,
                                                StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
 
@@ -31,7 +32,8 @@ class PinnedBacktestHook:
     @hook_impl
     def before_pipeline_run(self, run_params: dict, catalog: DataCatalog) -> None:
         """Check the selected output even when a partial run skips the config's consumers."""
-        if {"__default__", "backtest", "evaluate_model_versions"}.intersection(run_params["pipeline_names"] or ["__default__"]):
+        selected = run_params["pipeline_names"] or [PipelineName.DEFAULT]
+        if {PipelineName.DEFAULT, PipelineName.BACKTEST, PipelineName.EVALUATE_MODEL_VERSIONS}.intersection(selected):
             bind_run_config(catalog.load("params:backtest_output"), catalog.load("forecast_run_config"))
 
 

@@ -4,13 +4,17 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_dataset import FitBundle
-from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
+from forecasts.training.fit_records import FitBundle
+from forecasts.inference.contracts import Predictions
+from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.evaluation.scoring import evaluation_summary, match_price_actuals
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions
 from forecasts.inputs.selection import realized_prices
 from forecasts.model.operations import table_node
+
+
+EVALUATE_FORECASTS_NAMESPACE = "evaluate_forecasts"
 
 
 def _verify_forecast_fits(rows: pl.DataFrame, fits: FitBundle) -> None:
@@ -46,4 +50,4 @@ def evaluate_forecasts() -> Pipeline:
     return Pipeline([
         table_node(join_price_actuals, [forecasts, prices, config, fits], "forecasts_with_actuals"),
         Node(score_forecasts, ["forecasts_with_actuals", fits, config], "evaluation_report"),
-    ], namespace="evaluate_forecasts", inputs={forecasts, prices, config, fits}, outputs="evaluation_report")
+    ], namespace=EVALUATE_FORECASTS_NAMESPACE, inputs={forecasts, prices, config, fits}, outputs="evaluation_report")

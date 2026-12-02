@@ -7,8 +7,8 @@ from kedro.pipeline import Pipeline
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import predict_delivery_day_prices
-from forecasts.evaluation.contracts import Predictions
+from forecasts.inference.prediction import predict_delivery_day_prices
+from forecasts.inference.contracts import Predictions
 from forecasts.inputs.selection import PriceSource
 from forecasts.market import issue_deadline, require_quarters
 from forecasts.model.features import (
@@ -16,7 +16,7 @@ from forecasts.model.features import (
 )
 from forecasts.model.operations import execute, table_node
 from forecasts.model.tables import Features
-from forecasts.model.training import PublishedFit
+from forecasts.training.fit import PublishedFit
 from forecasts.model.window import TrainingWindow, required_training_window
 
 

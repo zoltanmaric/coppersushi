@@ -12,8 +12,9 @@ import pytest
 
 from forecasts.catalog import forecast_catalog
 from forecasts.config import SnapshotId
-from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
-from forecasts.evaluation.fit_dataset import FitBundleDataset
+from forecasts.inference.contracts import Predictions
+from forecasts.evaluation.contracts import ForecastsWithActuals
+from forecasts.backtest.fit_dataset import FitBundleDataset
 from forecasts.evaluation.score_pipeline import score_forecasts, join_price_actuals
 from forecasts.provenance import digest
 from forecasts.tests.test_evaluation import config, history, reader

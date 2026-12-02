@@ -6,7 +6,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.contracts import Predictions
+from forecasts.inference.contracts import Predictions
 from forecasts.model.contracts import Predictor, Reference
 from forecasts.model.prediction import predict_day
 from forecasts.model.tables import Features

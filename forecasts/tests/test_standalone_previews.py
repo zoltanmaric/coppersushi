@@ -266,7 +266,7 @@ def test_published_fit_checks_saved_artifacts_before_reload_or_preview(tmp_path:
     from forecasts.config import RunConfig
     from forecasts.datasets import PublishedFitDataset
     from forecasts.model.contracts import Reference
-    from forecasts.model.training import ModelFit, model_artifact_names
+    from forecasts.training.fit import ModelFit, model_artifact_names
     from forecasts.model.window import required_training_window
     from forecasts.provenance import digest
 

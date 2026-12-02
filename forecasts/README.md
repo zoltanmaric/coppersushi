@@ -6,16 +6,37 @@ Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin deliv
 
 ## Run a pipeline
 
-From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../pyproject.toml kedro registry list`. Each workflow has a public graph in its own package.
+From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../pyproject.toml kedro registry list`. The [registry](pipeline_registry.py) maps each public name to its graph.
 
 | Workflow | Read the graph | Result |
 |---|---|---|
-| Training | [training/pipeline.py](pipelines/training/pipeline.py) | A published forecast model version |
-| Inference | [inference/pipeline.py](pipelines/inference/pipeline.py) | Day-ahead forecasts linked to their model version |
-| Backtest | [backtest/pipeline.py](pipelines/backtest/pipeline.py) | Point-in-time features, trained model versions, forecasts and scores |
-| Evaluate saved model versions | [evaluate_model_versions/pipeline.py](pipelines/evaluate_model_versions/pipeline.py) | Forecasts and scores from a saved backtest’s features and model versions |
+| Training | [training/pipeline.py](training/pipeline.py) | A published forecast model version |
+| Inference | [inference/pipeline.py](inference/pipeline.py) | Day-ahead forecasts linked to their model version |
+| Backtest | [backtest/pipeline.py](backtest/pipeline.py) | Point-in-time features, trained model versions, forecasts and scores |
+| Backtest from sources | [backtest/from_sources.py](backtest/from_sources.py) | A new verified snapshot bound to a backtest |
+| Evaluate saved model versions | [evaluation/pipeline.py](evaluation/pipeline.py) | Forecasts and scores from a saved backtest’s features and model versions |
+| Inspect a delivery interval | [evaluation/trace.py](evaluation/trace.py) | One quarter traced to the source revisions and model version used |
 
-[Run training, load a model version for inference, replay a backtest or inspect a delivery interval in Kedro-Viz](pipelines/README.md).
+```mermaid
+flowchart TD
+    sources["Declared sources"] -->|Collect and verify| snapshot[("Price snapshot")]
+    snapshot --> backtest["Backtest · prepare features and train"]
+    backtest --> artifacts[("Features and model versions")]
+    artifacts --> evaluate["Evaluation · issue and score forecasts"]
+    snapshot -->|Price actuals| evaluate
+    evaluate --> report[("Scored forecasts and report")]
+    snapshot --> training["Training · fit one model version"]
+    training --> version[("Published model version")]
+    version --> inference["Inference · forecast a delivery day"]
+    snapshot -->|Eligible price history| inference
+    click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
+    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#backtest-with-a-new-snapshot"
+    click evaluate "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md"
+    click training "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#standalone-training-and-inference"
+    click inference "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#standalone-training-and-inference"
+```
+
+[Run training, load a model version for inference, replay a backtest or inspect a delivery interval in Kedro-Viz](WORKFLOWS.md).
 
 ## Follow one forecast
 
@@ -23,7 +44,7 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 |---|---|
 | What did AWS issue for each delivery day, and when was it verified? | [Issued forecasts in the Observatory](web/README.md#daily-aws-editions) |
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
-| How do I follow a scored backtest quarter to its features and fitted model? | [Executable backtest in Kedro-Viz](pipelines/README.md) |
+| How do I follow a scored backtest quarter to its features and fitted model? | [Executable backtest in Kedro-Viz](WORKFLOWS.md) |
 | Which features enter the monthly fit and the daily prediction? | [Model](model/README.md) |
 | Where do price actuals enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
 | Which inputs, code and models produced this run? How can I reproduce it? | [Execution](execution/README.md) |

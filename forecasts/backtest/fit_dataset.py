@@ -1,108 +1,27 @@
 """Publish and verify the native fitted models consumed by one backtest."""
-from contextlib import contextmanager
-from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from enum import StrEnum
-from functools import cached_property
 from hashlib import sha256
-from itertools import groupby
 import fcntl
 import json
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Iterator, Self
 
 from catboost import CatBoostRegressor
 from kedro.io import AbstractDataset, DatasetError, MemoryDataset
 from kedro_datasets._typing import JSONPreview
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import TypeAdapter
 
+from forecasts.backtest.windows import BacktestWindow, build_backtest_windows
 from forecasts.config import RunConfig
-from forecasts.date_range import DateRange
-from forecasts.inputs.input_types import Report
 from forecasts.inputs.snapshot import canonical
 from forecasts.model.contracts import Reference
-from forecasts.model.training import model_artifact_names
-from forecasts.model.window import TrainingWindow, required_training_window
-from forecasts.model.version import version_fingerprint, version_id
+from forecasts.model.window import TrainingWindow
 from forecasts.provenance import digest
-
-
-Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
-class BacktestWindow(BaseModel):
-    """The training history and forecast dates assigned to one model version."""
-    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
-    training_window: TrainingWindow
-    forecast_period: DateRange
-
-    @model_validator(mode="after")
-    def serves_deliveries(self) -> Self:
-        if self.forecast_period.start < self.training_window.end_exclusive:
-            raise ValueError("The forecast period overlaps the training window")
-        return self
-
-
-def build_backtest_windows(config: RunConfig) -> dict[TrainingWindow, BacktestWindow]:
-    """Assign each evaluation day to its model version’s expanding training window."""
-    evaluation = DateRange(start=config.evaluation_start, end_exclusive=config.end_exclusive)
-    windows = {}
-    for training, days in groupby(evaluation.days(), key=lambda day: required_training_window(day, config.train_start)):
-        start = next(days)
-        period = DateRange(start=start, end_exclusive=max(days, default=start) + timedelta(days=1))
-        windows[training] = BacktestWindow(training_window=training, forecast_period=period)
-    return windows
-
-
-
-class FoldReport(BaseModel):
-    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
-    first_delivery_day: date
-    end_exclusive: date
-    fit_cutoff: AwareDatetime
-    training_rows: int = Field(gt=0)
-    reference: Reference
-    fit_failures: dict[str, str]
-
-    def scoring_record(self) -> Report:
-        return dict(first_delivery_day=self.first_delivery_day.isoformat(), end_exclusive=self.end_exclusive.isoformat(),
-                    fit_cutoff=self.fit_cutoff.isoformat(), training_rows=self.training_rows,
-                    reference=self.reference, fit_failures=self.fit_failures)
-
-
-class FitRecord(FoldReport):
-    """Provenance required before native model bytes can serve a forecast."""
-    published_at: AwareDatetime | None = None
-    train_start: date
-    snapshot_id: Fingerprint
-    config_sha256: Fingerprint
-    files_sha256: dict[str, Fingerprint]
-
-    @property
-    def model_fingerprint(self) -> str:
-        return version_fingerprint(self.files_sha256, self.snapshot_id, self.train_start, self.first_delivery_day,
-                                   self.fit_cutoff, self.training_rows)
-
-    @property
-    def model_version_id(self) -> str:
-        return version_id(self.first_delivery_day, self.model_fingerprint)
-
-    def published_forecast_period(self, config: RunConfig) -> DateRange:
-        return DateRange(start=max(config.evaluation_start, self.first_delivery_day), end_exclusive=self.end_exclusive)
-
-    def preview_fields(self) -> Report:
-        return {"model_version_id": self.model_version_id, **self.model_dump(mode="json")}
-
-    def verify(self, plan: BacktestWindow, config: RunConfig) -> None:
-        if (self.train_start != plan.training_window.start or self.first_delivery_day != plan.training_window.end_exclusive
-                or self.end_exclusive != plan.forecast_period.end_exclusive or self.fit_cutoff != plan.training_window.label_cutoff_utc):
-            raise ValueError(f"Fit {self.first_delivery_day} disagrees with the scheduled training window or cutoff")
-        if self.config_sha256 != sha256(canonical(config.to_dict())).hexdigest() or self.snapshot_id != config.snapshot_id:
-            raise ValueError(f"Fit {self.first_delivery_day} has a different training configuration or snapshot")
-        if self.fit_failures or set(self.files_sha256) != set(model_artifact_names(config)):
-            raise ValueError(f"Fit {self.first_delivery_day} has failures or an incomplete artifact manifest")
+from forecasts.run_directory import bind_run_config, lock_run_directory
+from forecasts.training.fit import model_artifact_names
+from forecasts.training.fit_records import FitBundle, FitRecord, LoadedFit
 
 
 @dataclass(frozen=True)
@@ -113,92 +32,11 @@ class ModelFit:
 
 
 @dataclass(frozen=True)
-class LoadedFit:
-    record: FitRecord
-    files: dict[str, bytes]
-    forecast_period: DateRange
-
-    @cached_property
-    def models(self) -> dict[str, CatBoostRegressor]:
-        """Decode each verified native model once when this fit serves predictions."""
-        return {Path(name).stem: CatBoostRegressor().load_model(blob=payload)
-                for name, payload in self.files.items() if name.endswith(".cbm")}
-
-    @property
-    def reference(self) -> Reference:
-        return self.record.reference
-
-
-@dataclass(frozen=True)
 class FitBatch:
     config: RunConfig
     windows: dict[TrainingWindow, BacktestWindow]
     models: dict[TrainingWindow, ModelFit]
     references: dict[TrainingWindow, Reference]
-
-
-@dataclass(frozen=True)
-class FitBundle:
-    config: RunConfig
-    fits: dict[date, LoadedFit]
-
-    def serving_fit(self, day: date, fold: date, model_version_id: str) -> LoadedFit:
-        fit = self.fits.get(fold)
-        if fit is None or not fit.forecast_period.start <= day < fit.forecast_period.end_exclusive:
-            raise ValueError(f"Fit {fold} did not serve delivery day {day}")
-        if model_version_id not in (fit.record.model_version_id, fit.record.model_fingerprint):
-            raise ValueError(f"Issued fit identity for delivery day {day} differs from published fit {fold}")
-        return fit
-
-
-def select_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> FitBundle:
-    """Select the verified versions serving the requested dates and retain their training configuration."""
-    training_config = replace(bundle.config, evaluation_start=config.evaluation_start, end_exclusive=config.end_exclusive)
-    if training_config != config:
-        raise ValueError("Published fit training configuration or snapshot differs from the requested run")
-    windows = {window.end_exclusive: slot for window, slot in build_backtest_windows(config).items()}
-    if missing := windows.keys() - bundle.fits.keys():
-        raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
-    if config.evaluation_start < bundle.config.evaluation_start or config.end_exclusive > bundle.config.end_exclusive:
-        raise ValueError(f"Requested deliveries [{config.evaluation_start}, {config.end_exclusive}) exceed "
-                         f"the published model coverage [{bundle.config.evaluation_start}, {bundle.config.end_exclusive})")
-    selected = {}
-    for day, slot in windows.items():
-        fit = bundle.fits[day]
-        requested = slot.forecast_period
-        available = fit.forecast_period
-        if fit.record.first_delivery_day != day or not available.start <= requested.start < requested.end_exclusive <= available.end_exclusive:
-            raise ValueError(f"Published model for {day} does not cover [{requested.start}, {requested.end_exclusive})")
-        selected[day] = replace(fit, forecast_period=requested)
-    return FitBundle(bundle.config, selected)
-
-
-
-@contextmanager
-def _locked(output: Path, mode: int) -> Iterator[None]:
-    fd = os.open(output, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, mode)
-        yield
-    finally:
-        os.close(fd)
-
-
-def bind_run_config(output: Path, config: RunConfig) -> None:
-    """Claim an empty evaluation directory or verify its previously recorded settings."""
-    output.mkdir(parents=True, exist_ok=True)
-    with _locked(output, fcntl.LOCK_EX):
-        recorded = output / "config.json"
-        if recorded.exists():
-            if RunConfig.from_dict(json.loads(recorded.read_bytes())) != config:
-                raise ValueError(f"Different run settings or snapshot already bound to {output}")
-            return
-        if any(output.iterdir()):
-            raise ValueError(f"Cannot establish the producing settings of existing files in {output}; use a fresh directory")
-        with TemporaryDirectory(dir=output) as temp:
-            staged = Path(temp) / "config.json"
-            staged.write_bytes(canonical(config.to_dict()))
-            staged.replace(recorded)
 
 
 class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
@@ -223,7 +61,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
 
     def read_manifest(self) -> tuple[list[FitRecord], RunConfig]:
         """Read the recorded windows and fingerprints without loading the models they describe."""
-        with _locked(self.output, fcntl.LOCK_SH):
+        with lock_run_directory(self.output, fcntl.LOCK_SH):
             return self._manifest()
 
     def _manifest(self) -> tuple[list[FitRecord], RunConfig]:
@@ -237,11 +75,11 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         if [r.first_delivery_day for r in typed] != list(plans):
             raise ValueError("Published fit dates disagree with the configured windows")
         for record in typed:
-            record.verify(plans[record.first_delivery_day], config)
+            _verify_record(record, plans[record.first_delivery_day], config)
         return typed, config
 
     def load(self) -> FitBundle:
-        with _locked(self.output, fcntl.LOCK_SH):
+        with lock_run_directory(self.output, fcntl.LOCK_SH):
             return self._load_verified()
 
     def _load_verified(self) -> FitBundle:
@@ -290,7 +128,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                     training_rows=training_rows, reference=data.references[window], fit_failures={},
                     files_sha256={name: digest(directory / name) for name in model_artifact_names(data.config)}))
             (staging / "fit_diagnostics.json").write_bytes(TypeAdapter(list[FitRecord]).dump_json(records, indent=2))
-            with _locked(self.output, fcntl.LOCK_EX):
+            with lock_run_directory(self.output, fcntl.LOCK_EX):
                 return self._install(staging)
 
     def _install(self, staging: Path) -> FitBundle:
@@ -383,3 +221,13 @@ class FitComponentDataset(MemoryDataset):
                              "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
             rows[day.isoformat()] = value
         return JSONPreview(json.dumps(rows))
+
+
+def _verify_record(record: FitRecord, plan: BacktestWindow, config: RunConfig) -> None:
+    if (record.train_start != plan.training_window.start or record.first_delivery_day != plan.training_window.end_exclusive
+            or record.end_exclusive != plan.forecast_period.end_exclusive or record.fit_cutoff != plan.training_window.label_cutoff_utc):
+        raise ValueError(f"Fit {record.first_delivery_day} disagrees with the scheduled training window or cutoff")
+    if record.config_sha256 != sha256(canonical(config.to_dict())).hexdigest() or record.snapshot_id != config.snapshot_id:
+        raise ValueError(f"Fit {record.first_delivery_day} has a different training configuration or snapshot")
+    if record.fit_failures or set(record.files_sha256) != set(model_artifact_names(config)):
+        raise ValueError(f"Fit {record.first_delivery_day} has failures or an incomplete artifact manifest")

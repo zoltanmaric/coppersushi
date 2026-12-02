@@ -13,8 +13,9 @@ from kedro.io import DatasetError
 from forecasts.config import RunConfig
 from forecasts.catalog import CONFIG_LOADER_ARGS, PROJECT, ReplayConfigLoader, forecast_catalog
 from forecasts.inputs.sources import PAYLOADS
-from forecasts.pipelines.backtest_from_sources.pipeline import (
-    SnapshotDeclarationDataset, bind_snapshot_to_run_config, publish_price_snapshot, load_verified_snapshot_prices,
+from forecasts.backtest.from_sources import bind_snapshot_to_run_config
+from forecasts.inputs.declared_snapshot import (
+    SnapshotDeclarationDataset, publish_price_snapshot, load_verified_snapshot_prices,
 )
 from forecasts.market import quarters
 
@@ -149,7 +150,7 @@ def test_downloaded_source_keeps_archive_and_aware_receipts(tmp_path: Path, monk
 
 def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from forecasts.inputs import fresh_sources
-    from forecasts.pipelines.backtest_from_sources.pipeline import DownloadPrices
+    from forecasts.inputs.declared_snapshot import DownloadPrices
 
     start, end = date(2026, 9, 7), date(2026, 9, 19)
     first, second = [int(next(quarters(day, end)).timestamp() * 1000)

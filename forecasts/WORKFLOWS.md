@@ -1,8 +1,8 @@
 # Forecast pipelines
 
-The default [backtest](backtest/pipeline.py) builds point-in-time features, trains scheduled model versions and calls [evaluate_model_versions](evaluate_model_versions/pipeline.py) to forecast and score the delivery days they serve. You can also run the evaluator directly against a saved backtest. [Training](training/pipeline.py) and [inference](inference/pipeline.py) run for individual delivery dates. The [registry](../pipeline_registry.py) also exposes source collection and interval inspection.
+The default [backtest](backtest/pipeline.py) builds point-in-time features, trains scheduled model versions and calls [evaluate_model_versions](evaluation/pipeline.py) to forecast and score the delivery days they serve. You can also run the evaluator directly against a saved backtest. [Training](training/pipeline.py) and [inference](inference/pipeline.py) run for individual delivery dates. The [registry](pipeline_registry.py) also exposes source collection and interval inspection.
 
-Use the verified snapshot named in [run-config.json](../run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Use a fresh output directory for a new snapshot or settings. The first run records both in `config.json` before any backtest node executes. Full and partial retries check that binding before using or replacing saved tables. Earlier runs with matching saved settings can be resumed. Keep these environment variables set when opening Viz in a separate process.
+Use the verified snapshot named in [run-config.json](run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Use a fresh output directory for a new snapshot or settings. The first run records both in `config.json` before any backtest node executes. Full and partial retries check that binding before using or replacing saved tables. Earlier runs with matching saved settings can be resumed. Keep these environment variables set when opening Viz in a separate process.
 
 ```sh
 # From the repository root
@@ -41,7 +41,7 @@ The evaluator reads **stored_model_versions** and **stored_day_ahead_features** 
 
 Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **verified_snapshot_prices** for a sample of the stored quarters, and **snapshot_run_config** for the settings used by the completed run. Both snapshot previews verify the saved snapshot against the output directory’s bound settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
 
-From `forecasts/`, choose fresh snapshot and result directories. The checked-in [declaration](../snapshot-declaration.json) uses the three [registered archives](../inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
+From `forecasts/`, choose fresh snapshot and result directories. The checked-in [declaration](snapshot-declaration.json) uses the three [registered archives](inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
 
 ```sh
 export FORECAST_BACKTEST_OUTPUT="$PWD/data/new-evaluation"
@@ -80,9 +80,9 @@ In Viz select **inspect_delivery_interval** and open **forecast_trace**. The tra
 
 ## Standalone training and inference
 
-The [monthly fit command](../monthly_fit.py) and [daily issue command](../daily.py) run the same training and inference graphs with operational inputs. Monthly fitting audits the selected price history and publishes a model bundle. Daily issuance reads the bundle for the delivery month, applies the publication deadline, and records the edition. [Run these jobs](../README.md#on-demand-day-ahead-forecast).
+The [monthly fit command](monthly_fit.py) and [daily issue command](daily.py) run the same training and inference graphs with operational inputs. Monthly fitting audits the selected price history and publishes a model bundle. Daily issuance reads the bundle for the delivery month, applies the publication deadline, and records the edition. [Run these jobs](README.md#on-demand-day-ahead-forecast).
 
-To change a feature for all three workflows, start at [feature construction](../model/features.py). To change which price revision is eligible at a cutoff, follow [price selection](../inputs/selection.py) into the source for that run. Replay uses the snapshot’s availability evidence. Daily issuance uses [witnessed market receipts](../inputs/market_archive.py). Archive-backed monthly fitting [audits archive and frozen rows](../inputs/training_editions.py) at each training cutoff.
+To change a feature for all three workflows, start at [feature construction](model/features.py). To change which price revision is eligible at a cutoff, follow [price selection](inputs/selection.py) into the source for that run. Replay uses the snapshot’s availability evidence. Daily issuance uses [witnessed market receipts](inputs/market_archive.py). Archive-backed monthly fitting [audits archive and frozen rows](inputs/training_editions.py) at each training cutoff.
 
 The named **training** and **inference** pipelines train or load the model version serving the requested delivery day. They read the same verified snapshot as the backtest. The published model version records checksums for its native model files, reference, failure record and training price table. Loading the version verifies those files. Inference checks it against its snapshot before serving predictions. Standalone feature and training Parquets record their producing snapshot ID. Delivery tables also record the requested coverage policy. Regenerate retained inputs when the snapshot or coverage policy changes, or when their footer lacks that evidence. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. To build only the inputs for prediction, run `kedro run --pipeline inference --to-outputs inference.day_ahead_features` with the same delivery date. After standalone training finishes, open **train_model_version.training_examples** for the features and price actuals used to train that version.
 
@@ -99,7 +99,7 @@ flowchart LR
     forecast --> viz
 ```
 
-Use `FORECAST_SNAPSHOT` and `FORECAST_RUN_CONFIG` to select the snapshot and its bound settings. Earlier manifests identify the training price table by checksum or by the [audited original snapshot](../source_audit/verified-snapshot.json). Integrity checks on model and reference files require a manifest that records their checksums.
+Use `FORECAST_SNAPSHOT` and `FORECAST_RUN_CONFIG` to select the snapshot and its bound settings. Earlier manifests identify the training price table by checksum or by the [audited original snapshot](source_audit/verified-snapshot.json). Integrity checks on model and reference files require a manifest that records their checksums.
 
 ```sh
 # From forecasts, with the verified snapshot and its config selected

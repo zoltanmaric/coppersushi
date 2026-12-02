@@ -12,14 +12,17 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict
 from forecasts.catalog import forecast_catalog
 from forecasts.model.version import PRICE_MODEL
 from forecasts.config import PRICE_FEATURES
-from forecasts.evaluation.fit_dataset import FitBundle
-from forecasts.evaluation.fit_pipeline import TrainingPriceActualsByWindow, TrainingExamplesByWindow
-from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
+from forecasts.training.fit_records import FitBundle
+from forecasts.training.fit_records import TRAIN_MODEL_VERSIONS_NAMESPACE, TrainingPriceActualsByWindow, TrainingExamplesByWindow
+from forecasts.evaluation.forecast_pipeline import FORECAST_DAY_AHEAD_PRICES_NAMESPACE
+from forecasts.evaluation.score_pipeline import EVALUATE_FORECASTS_NAMESPACE
+from forecasts.inference.contracts import Predictions
+from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.inputs.prices import PriceVersions, latest_versions
 from forecasts.model.features import select_observations
 from forecasts.model.price_features import CutoffLagRevisions, CutoffPriceRevisions, DeliveryQuarters, LagRevisions, assemble_lag_features, match_lags
 from forecasts.model.tables import Features, TrainingRows
-from forecasts.model.training import select_price_actuals_at_cutoff
+from forecasts.training.fit import select_price_actuals_at_cutoff
 from forecasts.model.window import TrainingWindow
 
 
@@ -179,13 +182,13 @@ def inspect_delivery_interval() -> Pipeline:
         "bundle": "recorded_model_versions",
         "prices": "recorded_price_snapshot",
         "forecasts": "backtest.day_ahead_forecasts",
-        "forecasts_with_actuals": "evaluate_forecasts.forecasts_with_actuals",
-        "forecast_inputs": "forecast_day_ahead_prices.evaluation_features",
+        "forecasts_with_actuals": f"{EVALUATE_FORECASTS_NAMESPACE}.forecasts_with_actuals",
+        "forecast_inputs": f"{FORECAST_DAY_AHEAD_PRICES_NAMESPACE}.evaluation_features",
         "shared_features": "backtest.day_ahead_features",
         "selected": "backtest.selected_prices",
         "lags": "backtest.price_lag_matches",
-        "labels": "train_model_versions.training_price_actuals_by_window",
-        "examples": "train_model_versions.training_examples_by_window",
+        "labels": f"{TRAIN_MODEL_VERSIONS_NAMESPACE}.training_price_actuals_by_window",
+        "examples": f"{TRAIN_MODEL_VERSIONS_NAMESPACE}.training_examples_by_window",
     }, "forecast_trace")])
 
 

@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from catboost import CatBoostRegressor
 from pandera.typing.polars import DataFrame
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_dataset import Fingerprint
+from forecasts.training.fit_records import Fingerprint
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, read_prices
 from forecasts.inputs.snapshot import read_local, read_manifest
@@ -24,8 +24,8 @@ from forecasts.model.version import PRICE_MODEL, SEASONAL_MODEL, version_fingerp
 from forecasts.market import quarters
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter, ValidationError
-from forecasts.model.training import ModelFit, model_artifact_names, read_model_files, save_models
-from forecasts.model.training import PublishedFit as PublishedFit
+from forecasts.training.fit import ModelFit, model_artifact_names, read_model_files, save_models
+from forecasts.training.fit import PublishedFit as PublishedFit
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, MemoryDataset, Version
 from kedro_datasets._typing import JSONPreview, TablePreview
 from kedro_datasets.partitions import PartitionedDataset

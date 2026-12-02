@@ -10,8 +10,11 @@ from forecasts.model.features import (
     DeliveryDayFeatureRequest, build_feature_requests, build_day_ahead_features, prepare_delivery_intervals,
 )
 from forecasts.model.operations import execute
-from forecasts.model.training import TrainedFit, train_model_version
+from forecasts.training.fit import TrainedFit, train_model_version
 from forecasts.model.window import TrainingWindow, required_training_window
+
+
+TRAIN_MODEL_VERSION_NAMESPACE = "train_model_version"
 
 
 def resolve_training_window(config: RunConfig, delivery_date: date) -> TrainingWindow:
@@ -30,7 +33,7 @@ def create_pipeline() -> Pipeline:
         Node(resolve_training_window, [config, "params:delivery_date"], "training_window"),
         prepare_delivery_intervals(training_feature_requests, "training_window", "training"),
         build_day_ahead_features("price_history", "training.delivery_intervals", "training.day_ahead_features", "training"),
-        Pipeline(train_model_version(), namespace="train_model_version",
+        Pipeline(train_model_version(), namespace=TRAIN_MODEL_VERSION_NAMESPACE,
                  inputs={"prices": "price_history", features: "training.day_ahead_features",
                          config: config, "training_window": "training_window"},
                  outputs="published_model_version"),

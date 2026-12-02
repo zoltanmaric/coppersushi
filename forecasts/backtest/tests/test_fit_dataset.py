@@ -13,9 +13,11 @@ import pytest
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig, SnapshotId
 from forecasts.date_range import DateRange
-from forecasts.evaluation.fit_dataset import (BacktestWindow, FitBatch, FitBundle, FitBundleDataset, FitComponentDataset, ModelFit,
-                                           build_backtest_windows, select_scheduled_model_versions)
-from forecasts.evaluation.fit_pipeline import train_model_versions
+from forecasts.backtest.fit_dataset import FitBatch, FitBundleDataset, FitComponentDataset, ModelFit
+from forecasts.backtest.training import train_model_versions
+from forecasts.backtest.windows import BacktestWindow, build_backtest_windows
+from forecasts.evaluation.pipeline import select_scheduled_model_versions
+from forecasts.training.fit_records import FitBundle
 from forecasts.model.contracts import Reference
 from forecasts.model.window import TrainingWindow
 from forecasts.provenance import digest

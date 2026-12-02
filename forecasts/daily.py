@@ -33,8 +33,8 @@ from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.inputs.snapshot import read_local
 from forecasts.model.features import live_feature_request, historical_feature_request
-from forecasts.model.training import PublishedFit, read_model_files
-from forecasts.pipelines.inference.pipeline import run_inference
+from forecasts.training.fit import PublishedFit, read_model_files
+from forecasts.inference.pipeline import run_inference
 
 
 def main() -> None:

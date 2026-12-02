@@ -2,8 +2,8 @@
 from kedro.pipeline import Pipeline
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_pipeline import train_model_versions
-from forecasts.pipelines.evaluate_model_versions.pipeline import evaluate_model_versions
+from forecasts.backtest.training import train_model_versions
+from forecasts.evaluation.pipeline import evaluate_model_versions
 from forecasts.model.features import (
     DeliveryDayFeatureRequest, build_feature_requests, build_day_ahead_features, prepare_delivery_intervals,
 )

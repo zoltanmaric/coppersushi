@@ -199,7 +199,7 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
     """Verify the frozen inputs, predictions and scores from saved models."""
     import numpy as np
     import pyarrow.parquet as pq
-    from forecasts.evaluation.fit_dataset import bind_run_config
+    from forecasts.run_directory import bind_run_config
     from forecasts.evaluation.workflow import evaluate
     manifest = json.loads((source / "manifest.json").read_text())
     if _environment() != manifest["environment"]:

@@ -1,26 +1,20 @@
-"""Declare a new local snapshot and bind its verified identity to a backtest."""
+"""Publish and verify a local snapshot from explicitly declared sources."""
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
 from kedro.io import AbstractDataset, DatasetError
-from kedro.pipeline import Node, Pipeline
 from kedro_datasets._typing import JSONPreview
 from kedro_datasets.json import JSONDataset
 from pandera.typing.polars import DataFrame
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from forecasts.inputs.input_types import SnapshotId
 from forecasts.date_range import DateRange
-from forecasts.config import RunConfig, SnapshotId
-from forecasts.evaluation.fit_dataset import bind_run_config
 from forecasts.inputs.fresh_sources import fetch_sources
-from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, read_prices
 from forecasts.inputs.snapshot import collect, read_local
-from forecasts.datasets import RunConfigDataset
-from forecasts.pipelines.backtest.pipeline import create_pipeline as backtest_pipeline
-from forecasts.model.operations import table_node
 
 
 class RegisteredArchives(BaseModel):
@@ -67,16 +61,6 @@ class SnapshotDeclarationDataset(AbstractDataset[SnapshotDeclaration, SnapshotDe
         return {"filepath": str(self.filepath)}
 
 
-class BoundRunConfigDataset(RunConfigDataset):
-    """Publish the settings bound to the collected snapshot before fitting begins."""
-
-    def save(self, data: RunConfig) -> None:
-        bind_run_config(self.filepath.parent, data)
-
-    def _exists(self) -> bool:
-        return self.filepath.is_file()
-
-
 @dataclass(frozen=True)
 class CollectedSnapshot:
     """A newly published local snapshot and its content identity."""
@@ -110,30 +94,9 @@ def publish_price_snapshot(declaration: SnapshotDeclaration, destination: Path |
     return CollectedSnapshot(destination, snapshot_id)
 
 
-def bind_snapshot_to_run_config(run_settings: Report, snapshot: CollectedSnapshot) -> RunConfig:
-    """Validate the experiment settings with the identity emitted by collection."""
-    return RunConfig.from_dict({**run_settings, "snapshot_id": str(snapshot.snapshot_id)})
-
-
 def load_verified_snapshot_prices(snapshot: CollectedSnapshot) -> DataFrame[PriceVersions]:
     """Reload and verify the persisted snapshot before its prices enter the backtest."""
     manifest, tables = read_local(snapshot.directory)
     if manifest["snapshot_id"] != snapshot.snapshot_id:
         raise ValueError("Collected snapshot identity changed before evaluation")
     return read_prices(tables["prices"])
-
-
-def prepare_backtest_snapshot() -> Pipeline:
-    """Publish snapshot prices and bind their identity to the effective configuration."""
-    return Pipeline([
-        Node(publish_price_snapshot, ["snapshot_declaration", "params:snapshot_destination"], "collected_snapshot"),
-        Node(bind_snapshot_to_run_config, ["backtest_settings", "collected_snapshot"], "snapshot_run_config"),
-        table_node(load_verified_snapshot_prices, "collected_snapshot", "verified_snapshot_prices"),
-    ], namespace="prepare_backtest_snapshot", inputs={"snapshot_declaration", "backtest_settings"},
-       parameters="snapshot_destination", outputs={"verified_snapshot_prices", "snapshot_run_config"})
-
-
-def create_pipeline() -> Pipeline:
-    """Feed the collected snapshot and bound settings to the standard backtest."""
-    return prepare_backtest_snapshot() + Pipeline(backtest_pipeline(), inputs={
-        "verified_price_snapshot": "verified_snapshot_prices", "forecast_run_config": "snapshot_run_config"})

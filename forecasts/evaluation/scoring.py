@@ -11,7 +11,8 @@ import polars as pl
 
 from forecasts.model.version import PRICE_MODEL
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
-from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
+from forecasts.inference.contracts import Predictions
+from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.inputs.input_types import PriceSeries, Report
 from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters

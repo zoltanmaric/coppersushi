@@ -24,6 +24,10 @@ from forecasts.model.price_features import (CutoffPriceRevisions, CutoffPriceVal
 from forecasts.model.tables import CalendarFeatures, Features, TrainingRows
 
 
+PREPARE_DELIVERY_INTERVALS_NAMESPACE = "prepare_delivery_intervals"
+BUILD_DAY_AHEAD_FEATURES_NAMESPACE = "build_day_ahead_features"
+
+
 @dataclass(frozen=True)
 class DeliveryDayFeatureRequest:
     """Input cutoff and coverage requirements for one delivery day’s quarter-hour features."""
@@ -78,7 +82,7 @@ def prepare_delivery_intervals(request_builder: Callable[..., list[DeliveryDayFe
     return Pipeline([
         Node(request_builder, inputs, requests),
         table_node(build_delivery_intervals, requests, f"{product}.delivery_intervals"),
-    ], namespace="prepare_delivery_intervals", prefix_datasets_with_namespace=False)
+    ], namespace=PREPARE_DELIVERY_INTERVALS_NAMESPACE, prefix_datasets_with_namespace=False)
 
 
 def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedDeliveryIntervals]
@@ -122,7 +126,7 @@ def build_day_ahead_features(prices: str, quarters: str, output: str, partition:
         table_node(compute_price_lags_and_summaries, [selected, "delivery_intervals", lags], summaries),
         table_node(build_calendar_features, "delivery_intervals", calendar),
         table_node(join_price_and_calendar_features, [summaries, calendar, "delivery_intervals"], output),
-    ], namespace="build_day_ahead_features", inputs={"delivery_intervals": quarters}, prefix_datasets_with_namespace=False)
+    ], namespace=BUILD_DAY_AHEAD_FEATURES_NAMESPACE, inputs={"delivery_intervals": quarters}, prefix_datasets_with_namespace=False)
 
 
 def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:

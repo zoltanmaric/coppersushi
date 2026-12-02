@@ -9,7 +9,7 @@ from kedro.runner import SequentialRunner
 
 from forecasts.catalog import PROJECT, forecast_catalog
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_dataset import bind_run_config
+from forecasts.run_directory import bind_run_config
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import read_local
@@ -17,8 +17,8 @@ from forecasts.inputs.snapshot import read_local
 
 def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_models: Path | None = None) -> Report:
     """Run the registered evaluation on a verified snapshot and persist its scored outputs."""
-    from forecasts.pipelines.backtest.pipeline import create_pipeline as backtest
-    from forecasts.pipelines.evaluate_model_versions.pipeline import create_pipeline as evaluate_model_versions
+    from forecasts.backtest.pipeline import create_pipeline as backtest
+    from forecasts.evaluation.pipeline import create_pipeline as evaluate_model_versions
 
     bind_run_config(output, config)
     catalog = forecast_catalog({"backtest_output": str(output.resolve()),

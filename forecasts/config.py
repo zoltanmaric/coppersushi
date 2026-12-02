@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar, Literal, Mapping
 
 from forecasts.inputs.input_config import PRICE_LAG_DAYS as LAGS
+from forecasts.inputs.input_types import SnapshotId as SnapshotId
 
 MODEL_METHOD: Literal["prices"] = "prices"
 SUMMARY_DAYS = (1, 7)
@@ -115,15 +116,6 @@ class RunConfig:
                 raise ValueError(f"{name} must be a validated {kind.__name__}")
         _integer("reference_min_errors", self.reference_min_errors, minimum=1)
         _integer("reference_min_per_quarter", self.reference_min_per_quarter, minimum=1)
-
-
-class SnapshotId(str):
-    """A snapshot's validated lowercase SHA-256 content identifier."""
-
-    def __new__(cls, value: str) -> SnapshotId:
-        if type(value) is not str or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
-            raise ValueError("Snapshot ID must be a lowercase SHA-256 digest")
-        return super().__new__(cls, value)
 
 
 @dataclass(frozen=True)

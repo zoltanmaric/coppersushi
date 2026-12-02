@@ -51,7 +51,7 @@ class SavedArtifactTests(unittest.TestCase):
         self.write("reference.json", self.reference)
         self.write("failures.json", {})
         (self.month / "prices.cbm").write_bytes(b"prices")
-        model = patch("forecasts.model.training.CatBoostRegressor.load_model")
+        model = patch("forecasts.training.fit.CatBoostRegressor.load_model")
         model.start()
         self.addCleanup(model.stop)
 

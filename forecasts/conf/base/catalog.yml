@@ -164,11 +164,11 @@ stored_day_ahead_features:
   filepath: ${globals:catalog_bindings.stored_run}/features.parquet
 
 stored_model_versions:
-  type: forecasts.evaluation.fit_dataset.FitBundleDataset
+  type: forecasts.backtest.fit_dataset.FitBundleDataset
   filepath: ${globals:catalog_bindings.stored_run}
 
 published_model_versions:
-  type: forecasts.evaluation.fit_dataset.FitComponentDataset
+  type: forecasts.backtest.fit_dataset.FitComponentDataset
   filepath: ${globals:catalog_bindings.backtest_output}
   component: published_model_versions
   metadata:
@@ -176,7 +176,7 @@ published_model_versions:
       layer: Models and forecasts
 
 recorded_model_versions:
-  type: forecasts.evaluation.fit_dataset.FitBundleDataset
+  type: forecasts.backtest.fit_dataset.FitBundleDataset
   filepath: ${globals:catalog_bindings.backtest_output}
   metadata:
     kedro-viz:
@@ -195,7 +195,7 @@ forecast_trace:
   copy_mode: assign
 
 train_model_versions.backtest_windows: &fit_component
-  type: forecasts.evaluation.fit_dataset.FitComponentDataset
+  type: forecasts.backtest.fit_dataset.FitComponentDataset
   filepath: ${globals:catalog_bindings.backtest_output}
   component: backtest_windows
 
@@ -269,7 +269,7 @@ backtest.price_lag_matches:
       layer: Model inputs
 
 snapshot_declaration:
-  type: forecasts.pipelines.backtest_from_sources.pipeline.SnapshotDeclarationDataset
+  type: forecasts.inputs.declared_snapshot.SnapshotDeclarationDataset
   filepath: ${globals:catalog_bindings.snapshot_declaration}
 
 backtest_settings:
@@ -281,7 +281,7 @@ prepare_backtest_snapshot.collected_snapshot:
   type: forecasts.datasets.SnapshotJSONHandoff
 
 snapshot_run_config:
-  type: forecasts.pipelines.backtest_from_sources.pipeline.BoundRunConfigDataset
+  type: forecasts.backtest.from_sources.BoundRunConfigDataset
   filepath: ${globals:catalog_bindings.backtest_output}/config.json
 
 verified_snapshot_prices:

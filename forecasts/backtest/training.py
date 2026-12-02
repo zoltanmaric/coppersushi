@@ -1,5 +1,4 @@
 """Fit each scheduled window using the point-in-time price actuals and examples it owns."""
-from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import cast
@@ -8,18 +7,16 @@ from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_dataset import FitBatch, FitBundle, FitBundleDataset, ModelFit, BacktestWindow, build_backtest_windows
+from forecasts.backtest.fit_dataset import FitBatch, FitBundleDataset, ModelFit
+from forecasts.backtest.windows import BacktestWindow, build_backtest_windows
+from forecasts.training.fit_records import FitBundle, TRAIN_MODEL_VERSIONS_NAMESPACE, TrainingExamplesByWindow, TrainingPriceActualsByWindow
 from forecasts.inputs.prices import PriceVersions
 from forecasts.model.contracts import Reference
 from forecasts.model.operations import schema_preview
 from forecasts.model.reference import calibrate_seasonal_reference
 from forecasts.model.tables import Features, TrainingRows
-from forecasts.model.training import train_price_models, build_training_examples, select_price_actuals_at_cutoff
+from forecasts.training.fit import train_price_models, build_training_examples, select_price_actuals_at_cutoff
 from forecasts.model.window import TrainingWindow
-
-
-type TrainingPriceActualsByWindow = dict[str, Callable[[], DataFrame[PriceVersions]]]
-type TrainingExamplesByWindow = dict[str, Callable[[], DataFrame[TrainingRows]]]
 
 
 def select_training_price_actuals_by_window(prices: DataFrame[PriceVersions], windows: dict[TrainingWindow, BacktestWindow]) -> TrainingPriceActualsByWindow:
@@ -80,5 +77,5 @@ def train_model_versions() -> Pipeline:
         Node(calibrate_seasonal_references_by_window, [prices, examples, actuals, windows, config], "seasonal_references"),
         Node(publish_model_versions, [windows, "price_models", "seasonal_references", config, "params:backtest_output"],
              "published_model_versions"),
-    ], namespace="train_model_versions", inputs={prices, config, features}, parameters="backtest_output",
+    ], namespace=TRAIN_MODEL_VERSIONS_NAMESPACE, inputs={prices, config, features}, parameters="backtest_output",
        outputs="published_model_versions")

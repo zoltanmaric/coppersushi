@@ -1,11 +1,24 @@
-"""Discover the forecast graphs and use the standard backtest by default."""
-from kedro.framework.project import find_pipelines
+"""Register the public forecast workflows for Kedro and Kedro-Viz."""
 from kedro.pipeline import Pipeline
+
+from forecasts.backtest.from_sources import create_pipeline as backtest_from_sources
+from forecasts.backtest.pipeline import create_pipeline as backtest
+from forecasts.evaluation.pipeline import create_pipeline as evaluate_model_versions
+from forecasts.evaluation.trace import inspect_delivery_interval
+from forecasts.inference.pipeline import create_pipeline as inference
+from forecasts.pipeline_names import PipelineName
+from forecasts.training.pipeline import create_pipeline as training
 
 
 def register_pipelines() -> dict[str, Pipeline]:
-    """Register the discoverable Kedro graphs."""
-    pipelines = find_pipelines(raise_errors=True)
-    if "__default__" in pipelines:
-        pipelines["__default__"] = pipelines["backtest"]
-    return pipelines
+    """Expose the forecast workflows with the standard backtest as the default."""
+    standard_backtest = backtest()
+    return {
+        PipelineName.DEFAULT.value: standard_backtest,
+        PipelineName.BACKTEST.value: standard_backtest,
+        PipelineName.BACKTEST_FROM_SOURCES.value: backtest_from_sources(),
+        PipelineName.TRAINING.value: training(),
+        PipelineName.INFERENCE.value: inference(),
+        PipelineName.EVALUATE_MODEL_VERSIONS.value: evaluate_model_versions(),
+        PipelineName.INSPECT_DELIVERY_INTERVAL.value: inspect_delivery_interval(),
+    }

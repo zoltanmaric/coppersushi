@@ -26,11 +26,11 @@ One execution of the training workflow. The run produces a forecast model versio
 
 ## Forecast model version
 
-The saved price models and calibrated seasonal reference for one training window. The `model_version_id` begins with the first scheduled delivery date, followed by `de-lu-day-ahead` and a fingerprint suffix. The full fingerprint covers the saved files and training evidence. Replay retains the same ID. The publication record carries a separate UTC `published_at` timestamp so two publications for the same delivery month can be ordered. Training publishes model versions. A standalone evaluation reads the saved versions once and pins them for forecasting and scoring. Older forecasts used `fit_id`. [Version fingerprint](evaluation/fit_dataset.py)
+The saved price models and calibrated seasonal reference for one training window. The `model_version_id` begins with the first scheduled delivery date, followed by `de-lu-day-ahead` and a fingerprint suffix. The full fingerprint covers the saved files and training evidence. Replay retains the same ID. The publication record carries a separate UTC `published_at` timestamp so two publications for the same delivery month can be ordered. Training publishes model versions. A standalone evaluation reads the saved versions once and pins them for forecasting and scoring. Older forecasts used `fit_id`. [Version fingerprint](training/fit_records.py)
 
 ## Selected model
 
-The prediction method that supplied the forecast in a particular row. The `selected_model` field identifies the method. The model version identifies the saved artifacts used for that forecast. [Forecast row](evaluation/backtest.py)
+The prediction method that supplied the forecast in a particular row. The `selected_model` field identifies the method. The model version identifies the saved artifacts used for that forecast. [Forecast row](inference/prediction.py)
 
 ## Forecast trace
 

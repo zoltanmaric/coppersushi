@@ -41,7 +41,7 @@ class MonthlyCoverageTests(unittest.TestCase):
             snapshot, bundle = root / "complete", root / "bundle"
             snapshot.mkdir()
             write_snapshot(snapshot, records)
-            with patch("forecasts.model.training.CatBoostRegressor.fit", side_effect=ValueError("failed training")):
+            with patch("forecasts.training.fit.CatBoostRegressor.fit", side_effect=ValueError("failed training")):
                 with self.assertRaisesRegex(ValueError, f"prices CatBoost fit failed for {fit_day}"):
                     fit_bundle(fit_day, snapshot, config, bundle)
             self.assertFalse(bundle.exists())

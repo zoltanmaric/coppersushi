@@ -11,7 +11,7 @@ import pytest
 
 from forecasts.catalog import PROJECT
 from forecasts.config import RunConfig, SnapshotId
-from forecasts.evaluation.fit_dataset import bind_run_config
+from forecasts.run_directory import bind_run_config
 from forecasts.tests.test_evaluation import config, history, reader
 from forecasts.evaluation.workflow import evaluate
 from forecasts.inputs.tests.test_snapshot import write_snapshot

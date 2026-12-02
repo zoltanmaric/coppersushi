@@ -72,7 +72,7 @@ flowchart TB
     click power "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/powerflow/README.md"
     click monitor "https://github.com/zoltanmaric/coppersushi/blob/main/monitoring/README.md"
     click blog "https://github.com/zoltanmaric/coppersushi/blob/main/121gigawatts/hosting/README.md"
-    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/pipelines/README.md"
+    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md"
     click evaluation "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md"
     click forecast "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/README.md"
     click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"

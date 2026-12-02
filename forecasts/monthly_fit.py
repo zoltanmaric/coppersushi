@@ -22,8 +22,8 @@ from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.training_editions import TrainingEditions
 from forecasts.inputs.snapshot import canonical, identity, read_local
 from forecasts.model.version import version_fingerprint, version_id
-from forecasts.model.training import save_fit_files
-from forecasts.pipelines.training.pipeline import run_training
+from forecasts.training.fit import save_fit_files
+from forecasts.training.pipeline import run_training
 
 
 def main() -> None:

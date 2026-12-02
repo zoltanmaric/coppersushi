@@ -1,11 +1,17 @@
 """Scores and the complete selection, fit and prediction boundaries."""
-from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
+from forecasts.inference.contracts import Predictions
+from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
 from kedro.framework.project import configure_project
 from kedro.pipeline import Pipeline
 from polars.testing import assert_frame_equal
+from forecasts.training.fit_records import TRAIN_MODEL_VERSIONS_NAMESPACE
+from forecasts.evaluation.pipeline import EVALUATE_MODEL_VERSIONS_NAMESPACE
+from forecasts.evaluation.forecast_pipeline import FORECAST_DAY_AHEAD_PRICES_NAMESPACE
+from forecasts.model.features import BUILD_DAY_AHEAD_FEATURES_NAMESPACE
+from forecasts.pipeline_names import PipelineName
 from forecasts.pipeline_registry import register_pipelines
 from forecasts.model.window import required_training_window
 from forecasts.model.operations import execute
@@ -30,9 +36,9 @@ from forecasts.market import cutoff, quarters
 from forecasts.evaluation.workflow import evaluate
 from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import PublishedFit
-from forecasts.pipelines.inference.pipeline import run_inference
-from forecasts.pipelines.training.pipeline import run_training
+from forecasts.training.fit import PublishedFit
+from forecasts.inference.pipeline import run_inference
+from forecasts.training.pipeline import run_training
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.evaluation.score_pipeline import score_forecasts, join_price_actuals
 from forecasts.evaluation.scoring import metrics, paired_blocks, wis
@@ -73,6 +79,14 @@ class EvaluationTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         configure_project("forecasts")
 
+    def test_registered_workflows_and_default_alias(self) -> None:
+        graphs = register_pipelines()
+        self.assertEqual(set(graphs), {
+            "__default__", "backtest", "backtest_from_sources", "training", "inference",
+            "evaluate_model_versions", "inspect_delivery_interval",
+        })
+        self.assertIs(graphs[PipelineName.DEFAULT], graphs[PipelineName.BACKTEST])
+
     def test_delivery_date_at_configuration_boundary(self) -> None:
         from forecasts.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS
 
@@ -91,13 +105,13 @@ class EvaluationTests(unittest.TestCase):
 
     def test_training_and_inference_features_match_for_same_delivery_day(self) -> None:
         pipelines = register_pipelines()
-        training = pipelines["training"].to_outputs("train_model_version.training_examples")
-        inference = pipelines["inference"].to_outputs("inference.day_ahead_features")
+        training = pipelines[PipelineName.TRAINING].to_outputs("train_model_version.training_examples")
+        inference = pipelines[PipelineName.INFERENCE].to_outputs("inference.day_ahead_features")
         from forecasts.model.features import build_day_ahead_features
         feature_functions = {node.func for node in build_day_ahead_features("prices", "quarters", "features", "test").nodes}
-        for graph in [training, inference, pipelines["__default__"]]:
+        for graph in [training, inference, pipelines[PipelineName.DEFAULT]]:
             self.assertEqual(feature_functions, {node.func for node in graph.nodes
-                                                 if node.namespace == "build_day_ahead_features"})
+                                                 if node.namespace == BUILD_DAY_AHEAD_FEATURES_NAMESPACE})
         for day, expected_quarters in [(date(2026, 3, 29), 92), (date(2025, 10, 26), 100)]:
             with self.subTest(day=day):
                 next_fit = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
@@ -113,18 +127,20 @@ class EvaluationTests(unittest.TestCase):
                 same_day = window.filter(pl.col("delivery_date") == day).drop("target")
                 self.assertEqual(same_day.height, expected_quarters)
                 assert_frame_equal(same_day, issued, check_exact=True)
-                backtest_features = pipelines["__default__"].to_outputs("backtest.day_ahead_features")
+                backtest_features = pipelines[PipelineName.DEFAULT].to_outputs("backtest.day_ahead_features")
                 period = execute(backtest_features, verified_price_snapshot=prices.price_snapshot,
                                  forecast_run_config=settings)
                 assert isinstance(period, pl.DataFrame)
                 assert_frame_equal(issued, period.filter(pl.col("delivery_date") == day), check_exact=True)
 
     def test_default_graph_shares_features_and_scores_fixed_predictions(self) -> None:
-        from forecasts.pipelines.backtest.pipeline import create_pipeline
-        graph = register_pipelines()["__default__"]
+        from forecasts.backtest.pipeline import create_pipeline
+        graph = register_pipelines()[PipelineName.DEFAULT]
         self.assertEqual(graph.nodes, create_pipeline().nodes)
         consumers = graph.only_nodes_with_inputs("backtest.day_ahead_features").nodes
-        self.assertEqual({node.namespace for node in consumers}, {"train_model_versions", "evaluate_model_versions.forecast_day_ahead_prices"})
+        self.assertEqual({node.namespace for node in consumers}, {
+            TRAIN_MODEL_VERSIONS_NAMESPACE, f"{EVALUATE_MODEL_VERSIONS_NAMESPACE}.{FORECAST_DAY_AHEAD_PRICES_NAMESPACE}",
+        })
         predict, = graph.only_nodes_with_outputs("backtest.day_ahead_forecasts").nodes
         self.assertNotIn("verified_price_snapshot", predict.inputs)
         score, = graph.only_nodes_with_outputs("evaluate_forecasts.forecasts_with_actuals").nodes
@@ -132,7 +148,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertIn("backtest.day_ahead_forecasts", score.inputs)
 
     def test_replay_selects_fit_across_month_boundary(self) -> None:
-        from forecasts.pipelines.inference.pipeline import _validate_fit
+        from forecasts.inference.pipeline import _validate_fit
 
         settings = replace(config(), evaluation_start=date(2026, 9, 20), end_exclusive=date(2026, 10, 5))
         window = required_training_window(date(2026, 9, 30), settings.train_start)
@@ -210,7 +226,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(select_records(before, weather_day), select_records(after, weather_day))
         self.assertEqual(select_records(after, weather_day)['weather'][0]['version_id'], 'available-future')
         outcomes = []
-        training_rows = register_pipelines()["training"].to_outputs("train_model_version.training_examples")
+        training_rows = register_pipelines()[PipelineName.TRAINING].to_outputs("train_model_version.training_examples")
         for records in (before, after):
             prices = reader(records)
             rows = execute(training_rows, price_history=prices, forecast_run_config=c, **{"params:delivery_date": fit_day})
@@ -244,13 +260,13 @@ class EvaluationTests(unittest.TestCase):
             self.assertNotIn("target", unscored.columns)
             self.assertEqual(unscored["fold"].unique().to_list(), [date(2026, 3, 1)])
             # Issue the same DST day independently using the fit preserved by the backtest.
-            from forecasts.evaluation.fit_dataset import FitBundleDataset
+            from forecasts.backtest.fit_dataset import FitBundleDataset
             from forecasts.datasets import PublishedFit
             day = date(2026, 3, 29)
             window = required_training_window(day, c.train_start)
             fit = FitBundleDataset(original).load().fits[window.end_exclusive]
             published = PublishedFit(fit.models, fit.reference, window, c, fit.record.model_version_id)
-            named = register_pipelines()["inference"]
+            named = register_pipelines()[PipelineName.INFERENCE]
             issued = execute(named, price_history=r.price_snapshot, forecast_run_config=c, published_model_version=published,
                              **{"params:delivery_date": day, "params:require_complete": True, "params:issue_time": None})
             assert isinstance(issued, pl.DataFrame)
@@ -283,7 +299,7 @@ class EvaluationTests(unittest.TestCase):
                                      & (pl.col("delivery_date") < partial.end_exclusive))
             assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
             ForecastsWithActuals.validate(scored)
-            from forecasts.evaluation.fit_dataset import FitBundleDataset
+            from forecasts.backtest.fit_dataset import FitBundleDataset
             published = FitBundleDataset(original).load()
             with self.assertRaisesRegex(ValueError, "2876 missing quarters"):
                 score_forecasts(ForecastsWithActuals.validate(scored.head(96)), published, c)
@@ -355,7 +371,8 @@ if __name__ == '__main__':
 
 
 def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_path: Path) -> None:
-    from forecasts.evaluation.fit_dataset import FitBundleDataset, select_scheduled_model_versions
+    from forecasts.backtest.fit_dataset import FitBundleDataset
+    from forecasts.evaluation.pipeline import select_scheduled_model_versions
     from forecasts.evaluation.forecast_pipeline import forecast_day_ahead_prices
     import pytest
 
