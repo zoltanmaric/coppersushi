@@ -51,16 +51,12 @@ def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunC
 
 def create_pipeline() -> Pipeline:
     config, date_param, issue_time = "forecast_run_config", "params:delivery_date", "params:issue_time"
-    delivery_features = Pipeline([
-        table_node(build_delivery_quarters, [date_param, "params:require_complete", issue_time], "delivery_quarters"),
-        build_price_features(),
-    ], namespace="build_day_ahead_price_features", inputs={"prices": "price_history"},
-       parameters={"delivery_date", "require_complete", "issue_time"}, outputs={
-           "day_ahead_price_features": "requested_price_features",
-       })
-    forecast = table_node(forecast_with_fit, ["requested_price_features", "published_fit", config, date_param, issue_time],
-                          "final_forecast")
-    return delivery_features + Pipeline([forecast])
+    return Pipeline([
+        table_node(build_delivery_quarters, [date_param, "params:require_complete", issue_time], "issue_delivery_quarters"),
+        build_price_features("price_history", "issue_delivery_quarters", "requested_price_features", "issue"),
+        table_node(forecast_with_fit, ["requested_price_features", "published_fit", config, date_param, issue_time],
+                   "final_forecast"),
+    ])
 
 
 def run_inference(prices: PriceSource, fit: PublishedFit, request: FeatureRequest) -> DataFrame[Predictions]:

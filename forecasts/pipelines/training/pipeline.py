@@ -27,17 +27,15 @@ def training_quarters(window: TrainingWindow) -> DataFrame[RequestedQuarters]:
 def create_pipeline() -> Pipeline:
     config = "forecast_run_config"
     features = "day_ahead_price_features"
-    feature_preparation = Pipeline([
+    return Pipeline([
         Node(resolve_training_window, [config, "params:delivery_date"], "training_window"),
-        table_node(training_quarters, "training_window", "delivery_quarters"),
-        build_price_features(),
-    ], namespace="prepare_training_features", inputs={"prices": "price_history", config: config},
-       parameters="delivery_date", outputs={features: "historical_price_features", "training_window": "training_window"})
-    training = Pipeline(train_archive_fit(), namespace="train_archive_fit",
-                        inputs={"prices": "price_history", features: "historical_price_features",
-                                config: config, "training_window": "training_window"},
-                        outputs="published_fit")
-    return feature_preparation + training
+        table_node(training_quarters, "training_window", "training_delivery_quarters"),
+        build_price_features("price_history", "training_delivery_quarters", "historical_price_features", "training"),
+        Pipeline(train_archive_fit(), namespace="train_archive_fit",
+                 inputs={"prices": "price_history", features: "historical_price_features",
+                         config: config, "training_window": "training_window"},
+                 outputs="published_fit"),
+    ])
 
 
 def run_training(prices: PriceSource, config: RunConfig, delivery_day: date) -> TrainedFit:

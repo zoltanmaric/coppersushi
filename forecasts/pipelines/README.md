@@ -18,7 +18,7 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 
 | Expand | Follow the data |
 |---|---|
-| **prepare_day_ahead_features** | Open the delivery quarters to see their information cutoffs. Follow the price-lag and Berlin calendar branches into the shared feature table. |
+| **build_price_features** | Open the delivery quarters to see their information cutoffs. Follow the price-lag and Berlin calendar branches into the shared feature table. |
 | **train_model** | Follow each training window from eligible price revisions to labelled examples, then through the price model and seasonal reference to the published fit record. The partition previews show the latest fit date. The saved files under `fit_labels/` and `training_rows/` cover every fit. |
 | **forecast_delivery_days** | See which quarters were selected for prediction and which verified fit served them. **day_ahead_forecasts** contains the fixed quantiles before scoring. |
 | **evaluate_forecasts** | Open **scored_predictions** to see those quantiles alongside the realised price. **evaluation_report** compares the model and reference on the same quarters. |

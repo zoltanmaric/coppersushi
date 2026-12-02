@@ -25,7 +25,7 @@ day_ahead_price_features: &table
     kedro-viz:
       layer: Model inputs
 
-prepare_training_features.delivery_quarters: &training_table
+training_delivery_quarters: &training_table
   type: forecasts.datasets.StandaloneTrainingTable
   versioned: true
   file_format: parquet
@@ -35,19 +35,19 @@ prepare_training_features.delivery_quarters: &training_table
     kedro-viz:
       layer: Model inputs
 
-prepare_training_features.selected_price_revisions:
+training_selected_price_revisions:
   <<: *training_table
   filepath: data/training/selected_price_revisions.parquet
 
-prepare_training_features.lag_revisions:
+training_lag_revisions:
   <<: *training_table
   filepath: data/training/lag_revisions.parquet
 
-prepare_training_features.as_of_price_features:
+training_as_of_price_features:
   <<: *training_table
   filepath: data/training/as_of_price_features.parquet
 
-prepare_training_features.calendar_features:
+training_calendar_features:
   <<: *training_table
   filepath: data/training/calendar_features.parquet
 
@@ -79,7 +79,7 @@ train_archive_fit.seasonal_reference:
   <<: *standalone_component
   component: seasonal_reference
 
-build_day_ahead_price_features.delivery_quarters: &delivery_table
+issue_delivery_quarters: &delivery_table
   type: forecasts.datasets.DeliveryFeatureTable
   require_complete: ${globals:catalog_bindings.require_complete}
   config_path: ${globals:catalog_bindings.config_path}
@@ -89,28 +89,28 @@ build_day_ahead_price_features.delivery_quarters: &delivery_table
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.selected_price_revisions:
+issue_selected_price_revisions:
   <<: *delivery_table
   filepath: data/issues/${globals:catalog_bindings.delivery_date}/selected_price_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.lag_revisions:
+issue_lag_revisions:
   <<: *delivery_table
   filepath: data/issues/${globals:catalog_bindings.delivery_date}/lag_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.as_of_price_features:
+issue_as_of_price_features:
   <<: *delivery_table
   filepath: data/issues/${globals:catalog_bindings.delivery_date}/price_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-build_day_ahead_price_features.calendar_features:
+issue_calendar_features:
   <<: *delivery_table
   filepath: data/issues/${globals:catalog_bindings.delivery_date}/calendar_features.parquet
   metadata:
@@ -221,35 +221,35 @@ forecast_delivery_days.forecast_quarters:
     kedro-viz:
       layer: Model inputs
 
-prepare_day_ahead_features.delivery_quarters:
+backtest_delivery_quarters:
   <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/delivery_quarters.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-prepare_day_ahead_features.as_of_price_features:
+backtest_as_of_price_features:
   <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/as_of_price_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-prepare_day_ahead_features.calendar_features:
+backtest_calendar_features:
   <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/calendar_features.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-prepare_day_ahead_features.selected_price_revisions:
+backtest_selected_price_revisions:
   <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/selected_price_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
-prepare_day_ahead_features.lag_revisions:
+backtest_lag_revisions:
   <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/lag_revisions.parquet
   metadata:

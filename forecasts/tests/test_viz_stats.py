@@ -36,7 +36,7 @@ def test_viz_switches_statistics_without_changing_execution_history(tmp_path: Pa
         else:
             entry = extras.get("day_ahead_forecasts")
             assert entry is None or entry.stats is None
-        unreadable = extras.get("build_day_ahead_price_features.calendar_features")
+        unreadable = extras.get("issue_calendar_features")
         assert unreadable is None or unreadable.stats is None
         issued = extras.get("final_forecast")
         assert issued is None or issued.stats is None

@@ -50,7 +50,9 @@ def historical_feature_requests(start: date, end: date, *, complete_from: date) 
 def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[FeatureRequest]) -> DataFrame[Features]:
     """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
     grid = requested_quarters(requests)
-    return cast(DataFrame[Features], execute(build_price_features(), delivery_quarters=grid, prices=prices))
+    return cast(DataFrame[Features], execute(
+        build_price_features("prices", "delivery_quarters", "day_ahead_price_features", "request"),
+        delivery_quarters=grid, prices=prices))
 
 
 def requested_quarters(requests: Sequence[FeatureRequest]) -> DataFrame[RequestedQuarters]:
@@ -92,15 +94,18 @@ def assemble_period_features(prices: DataFrame[PriceFeatures], calendar: DataFra
 
 
 @cache
-def build_price_features() -> Pipeline:
+def build_price_features(prices: str, quarters: str, output: str, partition: str) -> Pipeline:
+    """Bind the shared feature operations to one workflow’s inputs and retained tables."""
+    selected = f"{partition}_selected_price_revisions"
+    lags = f"{partition}_lag_revisions"
+    summaries = f"{partition}_as_of_price_features"
+    calendar = f"{partition}_calendar_features"
     return Pipeline([
-        table_node(select_prices_at_cutoffs, ["prices", "delivery_quarters"], "selected_price_revisions"),
-        table_node(match_cutoff_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
-        table_node(summarize_cutoff_prices, ["selected_price_revisions", "delivery_quarters", "lag_revisions"],
-                   "as_of_price_features"),
-        table_node(build_calendar_features, "delivery_quarters", "calendar_features"),
-        table_node(assemble_period_features, ["as_of_price_features", "calendar_features", "delivery_quarters"],
-                   "day_ahead_price_features"),
+        table_node(select_prices_at_cutoffs, [prices, quarters], selected),
+        table_node(match_cutoff_lags, [selected, quarters], lags),
+        table_node(summarize_cutoff_prices, [selected, quarters, lags], summaries),
+        table_node(build_calendar_features, quarters, calendar),
+        table_node(assemble_period_features, [summaries, calendar, quarters], output),
     ], namespace="build_price_features", prefix_datasets_with_namespace=False)
 
 

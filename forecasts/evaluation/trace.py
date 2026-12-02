@@ -181,8 +181,8 @@ def quarter_inspection_pipeline() -> Pipeline:
         "scores": "evaluate_forecasts.scored_predictions",
         "forecast_inputs": "forecast_delivery_days.forecast_quarters",
         "shared_features": "day_ahead_price_features",
-        "selected": "prepare_day_ahead_features.selected_price_revisions",
-        "lags": "prepare_day_ahead_features.lag_revisions",
+        "selected": "backtest_selected_price_revisions",
+        "lags": "backtest_lag_revisions",
         "labels": "train_model.fit_labels",
         "examples": "train_model.training_rows",
     }, "quarter_trace", name="inspect_forecast_quarter")])

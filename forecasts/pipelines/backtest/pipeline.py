@@ -22,8 +22,8 @@ def create_pipeline() -> Pipeline:
     prices, config = "verified_price_snapshot", "forecast_run_config"
     features = "day_ahead_price_features"
     return Pipeline([
-        Pipeline([table_node(schedule_delivery_quarters, config, "delivery_quarters"), build_price_features()],
-                 namespace="prepare_day_ahead_features", inputs={"prices": prices, config: config}, outputs=features),
+        table_node(schedule_delivery_quarters, config, "backtest_delivery_quarters"),
+        build_price_features(prices, "backtest_delivery_quarters", features, "backtest"),
         train_model(),
         forecast_delivery_days(),
         evaluate_forecasts(),
