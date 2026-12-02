@@ -1,5 +1,6 @@
 """Price table contracts and issue-time version selection."""
 from datetime import date, datetime
+from hashlib import sha256
 from typing import cast
 
 import pandera.polars as pa
@@ -8,7 +9,7 @@ import pyarrow as arrow
 from pandera.typing.polars import DataFrame
 
 from forecasts.inputs.availability import available_at
-from forecasts.inputs.schemas import PriceVersions, UTC
+from forecasts.inputs.schemas import PriceVersions, SCHEMAS, UTC
 
 
 class PriceHistory(pa.DataFrameModel):
@@ -30,6 +31,13 @@ def read_prices(table: arrow.Table) -> DataFrame[PriceVersions]:
     frame = pl.from_arrow(table)
     assert isinstance(frame, pl.DataFrame)
     return PriceVersions.validate(frame)
+
+
+def price_revisions_sha256(prices: DataFrame[PriceVersions]) -> str:
+    """Identify ordered revision values independently of Parquet encoding and chunk boundaries."""
+    columns = SCHEMAS["prices"].names
+    payload = prices.select(columns).write_csv(datetime_format="%Y-%m-%dT%H:%M:%S%.6fZ", quote_style="always")
+    return sha256(payload.encode()).hexdigest()
 
 
 def select_history(prices: DataFrame[PriceVersions], day: date, deadline: datetime,

@@ -5,6 +5,7 @@ from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
 from kedro.framework.project import configure_project
+from kedro.io import DatasetError
 from kedro.pipeline import Pipeline
 from polars.testing import assert_frame_equal
 from forecasts.training.fit_records import TRAIN_MODEL_VERSIONS_NAMESPACE
@@ -25,6 +26,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pyarrow as pa
@@ -249,9 +251,23 @@ class EvaluationTests(unittest.TestCase):
         r = reader({"prices": records["prices"]})
         with tempfile.TemporaryDirectory() as temporary:
             original, restored = Path(temporary) / 'original', Path(temporary) / 'restored'
-            report = evaluate(r, c, original)
+            with patch("forecasts.model.feature_evidence.verify_saved_features",
+                       side_effect=AssertionError("A fresh feature table should be built only once")):
+                report = evaluate(r, c, original)
             replay = evaluate(r, c, restored, restore_models=original / 'models')
             self.assertEqual(report, replay)
+            from forecasts.model.feature_evidence import read_feature_artifact
+            feature_file = original / "features.parquet"
+            original_features = pl.read_parquet(feature_file)
+            altered = Path(temporary) / "changed.parquet"
+            original_features.with_columns((pl.col("price_lag_1") + 10).alias("price_lag_1")).write_parquet(
+                altered, metadata=pl.read_parquet_metadata(feature_file))
+            with self.assertRaisesRegex(ValueError, "forecast.features_sha256"):
+                read_feature_artifact(altered.read_bytes(), r.price_snapshot, c, altered)
+            changed = list(records["prices"])
+            changed[-1] = {**changed[-1], "price_eur_mwh": changed[-1]["price_eur_mwh"] + 10}
+            with self.assertRaisesRegex(DatasetError, "price revisions differ from the producing run"):
+                evaluate(reader({"prices": changed}), c, Path(temporary) / "wrong-truth", restore_models=original / "models")
             self.assertEqual(set(report["metrics"]), {"prices", "reference"})
             self.assertEqual(set(report["comparison"]), {"prices"})
             self.assertEqual(report["fallback_rows"], {})

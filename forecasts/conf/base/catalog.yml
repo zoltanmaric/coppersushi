@@ -17,8 +17,9 @@ published_model_version:
     kedro-viz:
       layer: Models and forecasts
 
-backtest.day_ahead_features: &table
-  type: forecasts.datasets.PriceTable
+backtest.day_ahead_features:
+  type: forecasts.datasets.BacktestFeatureTable
+  snapshot_path: ${globals:catalog_bindings.snapshot_path}
   file_format: parquet
   filepath: ${globals:catalog_bindings.backtest_output}/features.parquet
   metadata:
@@ -125,7 +126,7 @@ inference.day_ahead_features:
       layer: Model inputs
 
 inference.day_ahead_forecasts:
-  <<: *table
+  file_format: parquet
   type: forecasts.datasets.StandaloneForecastTable
   selection: *standalone_fit
   filepath: *final_forecast_path
@@ -145,8 +146,9 @@ recorded_price_snapshot: &recorded_prices
   <<: *verified_prices
   config_path: ${globals:catalog_bindings.backtest_output}/config.json
 
-backtest.day_ahead_forecasts:
-  <<: *table
+backtest.day_ahead_forecasts: &table
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
   filepath: ${globals:catalog_bindings.backtest_output}/evaluation_predictions.parquet
   metadata:
     kedro-viz:
@@ -160,7 +162,7 @@ evaluate_forecasts.forecasts_with_actuals:
       layer: Evaluation
 
 stored_day_ahead_features:
-  type: forecasts.evaluation.stored_features.StoredFeatureTable
+  type: forecasts.backtest.stored_features.StoredFeatureTable
   snapshot_path: ${globals:catalog_bindings.snapshot_path}
   file_format: parquet
   filepath: ${globals:catalog_bindings.stored_run}/features.parquet

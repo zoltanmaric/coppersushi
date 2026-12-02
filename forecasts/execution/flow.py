@@ -8,8 +8,7 @@ from metaflow import FlowSpec, IncludeFile, Parameter, current, step
 from forecasts.config import RunConfig
 from forecasts.evaluation.workflow import run_backtest
 from forecasts.execution.tracking import finish, record_comparisons
-from forecasts.inputs.selection import InputReader
-from forecasts.inputs.snapshot import canonical, read_local
+from forecasts.inputs.snapshot import canonical, read_manifest
 
 
 class ForecastEvaluation(FlowSpec):
@@ -25,7 +24,7 @@ class ForecastEvaluation(FlowSpec):
     def start(self) -> None:
         """Load and validate the exact snapshot frozen in the run configuration."""
         self.settings = RunConfig.from_dict(json.loads(self.config))
-        manifest, self.tables = read_local(Path(self.snapshot))
+        manifest = read_manifest(Path(self.snapshot))
         if manifest["snapshot_id"] != self.settings.snapshot_id:
             raise ValueError("Run requires its frozen input snapshot")
         self.snapshot_id = manifest["snapshot_id"]
@@ -35,7 +34,7 @@ class ForecastEvaluation(FlowSpec):
     @step
     def backtest(self) -> None:
         """Run the same Kedro graph used for local evaluation and reproduction."""
-        self.report = run_backtest(InputReader(self.tables), self.settings, Path(self.output))
+        self.report = run_backtest(Path(self.snapshot), self.settings, Path(self.output))
         self.next(self.track)
 
     @step

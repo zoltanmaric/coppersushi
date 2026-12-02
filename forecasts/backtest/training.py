@@ -1,5 +1,6 @@
 """Fit each scheduled window using the point-in-time price actuals and examples it owns."""
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from typing import cast
 
@@ -10,8 +11,9 @@ from forecasts.config import RunConfig
 from forecasts.backtest.fit_dataset import FitBatch, FitBundleDataset, ModelFit
 from forecasts.backtest.windows import BacktestWindow, build_backtest_windows
 from forecasts.training.fit_records import FitBundle, TRAIN_MODEL_VERSIONS_NAMESPACE, TrainingExamplesByWindow, TrainingPriceActualsByWindow
-from forecasts.inputs.prices import PriceVersions
+from forecasts.inputs.prices import PriceVersions, price_revisions_sha256
 from forecasts.model.contracts import Reference
+from forecasts.model.feature_evidence import read_feature_artifact
 from forecasts.model.operations import schema_preview
 from forecasts.model.reference import calibrate_seasonal_reference
 from forecasts.model.tables import Features, TrainingRows
@@ -57,9 +59,14 @@ def calibrate_seasonal_references_by_window(prices: DataFrame[PriceVersions], ex
 
 
 def publish_model_versions(windows: dict[TrainingWindow, BacktestWindow], models: dict[TrainingWindow, ModelFit],
-                           references: dict[TrainingWindow, Reference], config: RunConfig, output: Path) -> FitBundle:
+                           references: dict[TrainingWindow, Reference], config: RunConfig, output: Path,
+                           prices: DataFrame[PriceVersions]) -> FitBundle:
     """Return the exact published artifacts for this training run."""
-    return FitBundleDataset(output).publish(FitBatch(config, windows, models, references))
+    path = output / "features.parquet"
+    payload = path.read_bytes()
+    read_feature_artifact(payload, prices, config, path)
+    batch = FitBatch(config, windows, models, references, price_revisions_sha256(prices), sha256(payload).hexdigest())
+    return FitBundleDataset(output).publish(batch)
 
 
 def train_model_versions() -> Pipeline:
@@ -75,7 +82,7 @@ def train_model_versions() -> Pipeline:
              preview_fn=schema_preview(TrainingRows)),
         Node(train_price_models_by_window, [examples, windows, config], "price_models"),
         Node(calibrate_seasonal_references_by_window, [prices, examples, actuals, windows, config], "seasonal_references"),
-        Node(publish_model_versions, [windows, "price_models", "seasonal_references", config, "params:backtest_output"],
+        Node(publish_model_versions, [windows, "price_models", "seasonal_references", config, "params:backtest_output", prices],
              "published_model_versions"),
     ], namespace=TRAIN_MODEL_VERSIONS_NAMESPACE, inputs={prices, config, features}, parameters="backtest_output",
        outputs="published_model_versions")

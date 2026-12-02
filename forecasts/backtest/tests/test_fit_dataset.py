@@ -51,7 +51,7 @@ def saved(tmp_path: Path) -> Path:
     (tmp_path / "config.json").write_text(json.dumps(settings.to_dict()))
     pl.DataFrame({"price": [1.0]}).write_parquet(tmp_path / "features.parquet")
     FitBundleDataset(tmp_path).save(FitBatch(settings, plans, {window: ModelFit({"prices": price_model}, 3)},
-                                             {window: reference}))
+                                             {window: reference}, "a" * 64, digest(tmp_path / "features.parquet")))
     return tmp_path
 
 
@@ -129,7 +129,7 @@ def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: P
     assert other_history != window
     assert references[window.model_copy()] == original.reference
     with pytest.raises(ValueError, match="configured backtest windows"):
-        FitBundleDataset(saved).publish(FitBatch(config, windows, models, {other_history: original.reference}))
+        FitBundleDataset(saved).publish(FitBatch(config, windows, models, {other_history: original.reference}, "a" * 64, digest(saved / "features.parquet")))
     publisher = FitBundleDataset(saved)
     verify = publisher._load_verified
 
@@ -143,9 +143,9 @@ def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: P
         return verify()
 
     monkeypatch.setattr(publisher, "_load_verified", verify_while_other_readers_are_excluded)
-    first = publisher.publish(FitBatch(config, windows, models, references))
+    first = publisher.publish(FitBatch(config, windows, models, references, "a" * 64, digest(saved / "features.parquet")))
     changed: Reference = {**original.reference, "offsets": [1.0] * len(config.quantiles)}
-    second = FitBundleDataset(saved).publish(FitBatch(config, windows, models, {window: changed}))
+    second = FitBundleDataset(saved).publish(FitBatch(config, windows, models, {window: changed}, "a" * 64, digest(saved / "features.parquet")))
     handoff = FitComponentDataset(saved, "published_model_versions")
     handoff.save(first)
     assert json.loads(handoff.preview())[0]["model_version_id"] == first.fits[day].record.model_version_id
