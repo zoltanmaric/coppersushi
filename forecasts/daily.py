@@ -18,18 +18,20 @@ from pydantic import (
 from coppersushi.pipelines.market_data.resolution import (
     FORECAST_POLICY, ConflictingPrices, DerivedPrice, PolicyId, PublishedPrice,
 )
-from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
+from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig, scheduled_fit_date
 from forecasts.inputs.fresh_sources import required_lag_dates
+from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.contracts import Reference
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import checkout_identity, digest, source_hashes
-from forecasts.market import BERLIN, cutoff, quarters, require_quarters
+from forecasts import market
+from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.model.prediction import predict_day
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_day_features
+from forecasts.model.features import build_day_ahead_price_features, live_feature_request, historical_feature_request
 from forecasts.model.training import load_models
 
 
@@ -87,7 +89,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     The optional live publication deadline permits the file to finish later that day.
     """
     started = datetime.now(timezone.utc)
-    information_cutoff = cutoff(day)
+    information_cutoff = market.cutoff(day)
     if replay and publication_deadline is not None:
         raise ValueError("Publication deadline applies to live editions")
     deadline = _publication_deadline(information_cutoff, publication_deadline)
@@ -102,7 +104,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         raise ValueError("Live issue opens on the day before delivery")
     input_cutoff = information_cutoff if replay else min(started, information_cutoff)
     manifest = RunManifest.model_validate_json((run / "manifest.json").read_bytes())
-    fold = day.replace(day=1)
+    fold = scheduled_fit_date(day)
     if manifest.input_policy != STATIC_INPUT_POLICY:
         raise ValueError(f"Fit {manifest.run_id} lacks proof of complete historical training; refit {fold}")
     monthly_bundle = manifest.kind == "monthly_fit" or manifest.fit_day is not None
@@ -129,8 +131,11 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     if not monthly_bundle and not config.evaluation_start <= day < config.end_exclusive:
         raise ValueError("Delivery day is outside the saved monthly fit window")
     if monthly_bundle:
-        expected = sum(1 for _ in quarters(config.train_start, fold))
-        if (manifest.fit_cutoff_utc != cutoff(fold) or not expected
+        window = required_training_window(day, config.train_start)
+        if manifest.training_window is not None and manifest.training_window != window:
+            raise ValueError(f"Training window in fit {manifest.run_id} does not match the requested month and config")
+        expected = sum(1 for _ in quarters(window.start, window.end_exclusive))
+        if (manifest.fit_cutoff_utc != window.label_cutoff_utc or not expected
                 or manifest.training_rows != expected or manifest.expected_training_rows != expected):
             raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {expected} quarters")
     reference = _SavedReference.model_validate_json(reference_file.read_bytes()).to_reference(config)
@@ -189,8 +194,8 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         snapshot_manifest, tables = read_local(snapshot)
         input_evidence = {"snapshot_id": snapshot_manifest["snapshot_id"]}
         reader = InputReader(tables)
-    rows = build_day_features(reader, day, live=not replay, issue_time=input_cutoff if not replay else started,
-                              require_complete=True)
+    request = historical_feature_request(day, require_complete=True) if replay else live_feature_request(day, input_cutoff, require_complete=True)
+    rows = build_day_ahead_price_features(reader, (request,))
     forecast = predict_day(rows, models, reference, config)
     created = datetime.now(timezone.utc)
     if not replay and created > deadline:
@@ -280,7 +285,7 @@ def validate_publication_times(edition: IssuedEdition, *, published_at: datetime
 
 
 def _check_issued_times(edition: IssuedEdition, publication_deadline: datetime | None) -> None:
-    expected = _publication_deadline(cutoff(edition.delivery_date), publication_deadline)
+    expected = _publication_deadline(market.cutoff(edition.delivery_date), publication_deadline)
     if edition.deadline != expected:
         raise ValueError("Issued forecast deadline does not match the expected publication deadline")
 
@@ -396,7 +401,7 @@ class _Edition(BaseModel):
     @model_validator(mode="after")
     def check_edition(self) -> "_Edition":
         day = self.delivery_date
-        if self.fit_month != day.replace(day=1):
+        if self.fit_month != scheduled_fit_date(day):
             raise ValueError("Fit month must match the forecast delivery date")
         if self.method != MODEL_METHOD or tuple(self.quantiles) != QUANTILES:
             raise ValueError("Forecast must use the configured method and quantiles")
@@ -435,7 +440,7 @@ class IssuedEdition(_Edition):
     def check_live_inputs(self) -> "IssuedEdition":
         if not self.input_cutoff <= self.created_at <= self.issued_at <= self.deadline:
             raise ValueError("Issued forecast times do not meet the delivery deadline")
-        if self.input_cutoff > cutoff(self.delivery_date):
+        if self.input_cutoff > market.cutoff(self.delivery_date):
             raise ValueError("Issued forecast input cutoff exceeds the information cutoff")
         self._check_inputs(self.input_manifest)
         return self
@@ -452,7 +457,7 @@ class ReconstructedEdition(_Edition):
 
     @model_validator(mode="after")
     def check_replay_inputs(self) -> "ReconstructedEdition":
-        if self.deadline != cutoff(self.delivery_date) or self.input_cutoff != self.deadline:
+        if self.deadline != market.cutoff(self.delivery_date) or self.input_cutoff != self.deadline:
             raise ValueError("Reconstruction must use the historical information cutoff")
         if (self.snapshot_id is None) == (self.input_manifest is None):
             raise ValueError("Reconstruction requires exactly one input source")
@@ -477,6 +482,7 @@ class RunManifest(BaseModel):
     artifacts: dict[str, _Digest]
     kind: str | None = None
     fit_day: date | None = None
+    training_window: TrainingWindow | None = None
     input_policy: str | None = None
     model_method: str | None = None
     fit_cutoff_utc: datetime | None = None

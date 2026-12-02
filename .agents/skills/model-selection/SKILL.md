@@ -1,6 +1,6 @@
 ---
 name: model-selection
-description: Selects models for authorized delegation and independent reviews using available models, task difficulty and recorded quota usage. Use before launching a sub-agent, selecting a reviewer or escalating a model.
+description: Selects models for authorized delegation and independent reviews using available models, task difficulty, speed and recorded quota usage. Use for Fast/Standard decisions, before launching a sub-agent, selecting a reviewer or escalating a model.
 ---
 
 # Model selection
@@ -37,10 +37,22 @@ For follow-up reviews of specific fixes, default to the lightest suitable model.
 Match reasoning effort to difficulty. Do not launch duplicate attempts by default.
 
 Use all applicable quota windows: remaining capacity, time until reset and task scope.
-Compare observed consumption rates with the recorder's sustainable rate (remaining
-percentage points divided by hours until reset). Its early/late rates describe
-observations, not a forecast or per-model cost. Sparse or brief coverage does not
-establish a full-window trend. Do not infer spare capacity in one bucket from another.
+For the main Codex weekly allowance, read `weeklyProjection`. It extrapolates
+the observed rate nearest a one-hour interval and shows its start. Suggest the
+first credit at estimated depletion, or before the listed expiry if that comes
+first and the user is eligible. Expiry is an exclusive deadline. Give times in the user's timezone. Later entries
+assume eligible manual redemptions and continued usage at that pace. With no
+measured rate, report the expiry and leave the depletion time unknown.
+
+The planner uses known 5-hour eligibility until that window refreshes.
+For `checkEligibility`, recheck the covered allowances: any one below
+80% remaining can qualify for manual redemption. The projection skips that
+uncertain refill. Treat `depletionWithoutFurtherResetAt` as conditional on
+those skips. At that time, a credit listed in `reserveCreditExpiresAt` could
+bridge the gap; tell the user before suggesting a slowdown.
+Check short observation spans and other applicable windows before relying on it.
+See [Codex reset eligibility and timing](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex).
+
 Respect live availability flags and retry delays even if a percentage suggests room.
 
 If quota data is unavailable, keep concurrency modest and use task difficulty to
@@ -51,16 +63,24 @@ observation when checked, while each summary includes the live reading.
 
 ## Apply the choice at launch
 
-Before each launch, choose the effective model and concurrency from the task and the
-latest quota evidence. When remaining capacity is tight and recent consumption is
-materially above the sustainable rate, default to one delegated agent at a time.
-Treat a brief spike as a reason for caution.
+Whenever quota affects your staffing decision, give the user the next action in
+the same update, including while waiting for work to start. If a manual reset
+can cover the work, lead with when to use the earliest eligible credit. Recommend
+redeeming now if the next review or unattended interval could outlast the live
+balance. For `beforeExpiry` with a positive measured pace, expiry comes first.
+Use remaining points divided by points per hour to estimate the hours available
+even though the depletion timestamp is empty. When the review fits, start on the live
+balance and tell the user to redeem around projected depletion or just before
+expiry, whichever is earlier. When the credit expires after the review finishes,
+the user can start the review before redemption. Suggest checking eligibility only for an available credit.
+Include the remaining balance, local depletion clock time when known, and credit expiry
+in the user's timezone. Convert Unix timestamps with a timezone-aware calculation
+and cross-check depletion against the local clock plus estimated hours remaining.
 
-If continuing at the current pace is likely to exhaust quota before reset, tell
-the user before launching. Give the remaining quota, reset time, the lighter
-model you will use and any work it may leave unresolved. Proceed with that model
-on work it can handle. Identify any work that still needs stronger reasoning.
-Honor explicit user model choices and live availability limits.
+Choose the model and concurrency using live capacity until redemption is confirmed.
+If the work could run out before a refill is available, use one lighter agent
+and identify any work it may leave unresolved. Honor explicit model choices
+and live availability limits.
 
 Inherit the parent model only when it matches the chosen model. Otherwise pass the
 chosen model explicitly in the spawn call. For example, when an audit calls for Sol
@@ -72,3 +92,17 @@ Before escalating, distinguish missing context or tool failure from a capability
 gap. Give concrete feedback and escalate only when the remaining task needs it.
 The lead integrates and verifies delegated results. Give independent reviewers a fresh context and a self-contained brief, even
 when they inherit the parent model. In Codex, set `fork_turns: "none"` at launch.
+
+## Fast and Standard
+
+For Fast/Standard decisions, compare speed and manual redemption together with
+`quota.py speed --forecast FILE` on the same live JSON. Use the
+[workload and discount contract](references/speed-policy.md). Choose the action
+that maximizes discounted time saved while funding future work. Recommend
+stopping Fast when Standard wins or Fast cannot keep work funded. If both fit
+equally well, preserve the credit, then prefer Standard. Recheck at the next
+decision or after a refill. A historical burn rate alone cannot identify the
+cost or benefit of Fast. State assumptions or give conditional advice when
+workload evidence is missing. For `conditionalOnOtherWindows` or `weeklyInfeasibleUnderAssumptions`, check both speeds and reset eligibility
+against the returned live windows before recommending an action. Weekly cost in
+percentage points does not give the percentage cost in a five-hour window.

@@ -14,7 +14,7 @@ coppersushi/data/osm-locator/*
 !coppersushi/data/osm-locator/*.csv
 specs
 worktrees
-wiki
+coppersushi-wiki
 tests
 networks/candidates
 

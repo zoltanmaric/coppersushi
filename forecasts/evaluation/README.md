@@ -2,7 +2,7 @@
 
 [Forecasts](../README.md) · [Inputs](../inputs/README.md) · [Model](../model/README.md) · [Tracked execution](../execution/README.md)
 
-[evaluate()](workflow.py) builds point-in-time features, calls [forecast_months()](backtest.py) to fit and predict in expanding monthly windows, then passes fixed predictions and realised prices to [score_forecasts()](scoring.py). The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../wiki/price-forecasting/evaluation.md) for metrics and interpretation.
+[evaluate()](workflow.py) builds point-in-time features, calls [forecast_delivery_days()](backtest.py) to fit and predict in expanding monthly windows, then passes fixed predictions and realised prices to [score_forecasts()](scoring.py). The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
 
 ```sh
 pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loaded-snapshot --output data/forecasts/evaluations/baseline

@@ -14,7 +14,7 @@ import boto3
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
 
 from forecasts import daily
-from forecasts.config import MODEL_METHOD, RunConfig
+from forecasts.config import MODEL_METHOD, RunConfig, scheduled_fit_date
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
@@ -67,14 +67,14 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
     """Fit with pinned inputs and create the immutable delivery-month pointer last."""
     store = _store(settings)
     with _attempt(store, settings, fit_day, "fit", trace) as report, TemporaryDirectory() as temporary:
-        if fit_day.day != 1:
+        if fit_day != scheduled_fit_date(fit_day):
             raise ValueError(f"Fit date must be the first day of a delivery month: {fit_day}")
         if settings.replay is None and _now() < cutoff(fit_day):
             raise ValueError(f"Production fit cutoff has not arrived for {fit_day}")
         try:
             pointer, authority, _ = _resolve_fit(store, settings, fit_day)
         except MissingArtifact as error:
-            if error.key != store.key(_fit_path(fit_day)):
+            if error.key != store.key(fit_record_path(fit_day)):
                 raise
         else:
             report.update(_fit_report(pointer, authority))
@@ -113,7 +113,7 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                                  revision=manifest.code_revision, image_digest=settings.image_digest,
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
-        store.create(_fit_path(fit_day), canonical(authority.model_dump(mode="json")))
+        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json")))
         winner, accepted, _ = _resolve_fit(store, settings, fit_day)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
         return report
@@ -129,7 +129,7 @@ def issue(settings: Settings, delivery_day: date, trace: Trace) -> Report:
             raise ValueError(f"Scheduled issue cutoff has not arrived for {delivery_day}")
         if live and _now() >= deadline:
             raise ValueError(f"Publication deadline already elapsed for {delivery_day}: {deadline.isoformat()}")
-        fit_day = delivery_day.replace(day=1)
+        fit_day = scheduled_fit_date(delivery_day)
         pointer, authority, manifest = _resolve_fit(store, settings, fit_day)
         report.update(_fit_report(pointer, authority))
         root = Path(temporary)
@@ -213,8 +213,11 @@ def _store(settings: Settings) -> Artifacts:
     return Artifacts(boto3.client("s3"), settings.bucket, settings.replay)
 
 
-def _fit_path(day: date) -> str:
-    return f"fits/{day:%Y-%m}.json"
+def fit_record_path(fit_day: date) -> str:
+    """Relative authority key for the scheduled fit date, in live or replay storage."""
+    # First-day publishers and rollback readers must contend on the existing monthly key.
+    key = fit_day.strftime("%Y-%m") if fit_day.day == 1 else fit_day.isoformat()
+    return f"fits/{key}.json"
 
 
 def _issue_path(day: date) -> str:
@@ -240,7 +243,7 @@ def _snapshot(store: Artifacts, settings: Settings, directory: Path) -> Path:
 
 
 def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[StoredObject, FitAuthority, StoredObject]:
-    pointer = store.get(_fit_path(fit_day))
+    pointer = store.get(fit_record_path(fit_day))
     authority = FitAuthority.model_validate_json(pointer.data)
     if (authority.fit_day != fit_day or authority.fit_cutoff != cutoff(fit_day)
             or authority.snapshot_id != settings.snapshot_id or authority.snapshot_files != settings.snapshot_files
@@ -311,7 +314,7 @@ def _validate_edition(raw: bytes, settings: Settings, day: date, fit: FitAuthori
 def _read_candidate(store: Artifacts, settings: Settings, day: date) -> tuple[StoredObject, daily.IssuedEdition | daily.ReconstructedEdition, Report]:
     # Resolve the fit before the final GET so processing the forecast and its receipt can
     # begin as soon as the response body has been consumed.
-    pointer, fit, _ = _resolve_fit(store, settings, day.replace(day=1))
+    pointer, fit, _ = _resolve_fit(store, settings, scheduled_fit_date(day))
     candidate = store.get(_issue_path(day))
     edition = _validate_edition(candidate.data, settings, day, fit)
     return candidate, edition, _fit_report(pointer, fit)

@@ -2,12 +2,18 @@
 from collections import defaultdict
 from collections.abc import Sequence
 import csv
+from dataclasses import dataclass
+from hashlib import sha256
 from datetime import date, datetime
 import io
 import json
 import math
 from pathlib import Path
 import zipfile
+from pandera.typing.polars import DataFrame
+import polars as pl
+
+from forecasts.inputs.prices import PriceHistory
 
 from forecasts.inputs.input_config import FIELDS
 from forecasts.inputs.input_types import DemandSeries, PriceSeries, Report, WeatherSeries
@@ -53,10 +59,24 @@ def verify_payloads(data_root: Path) -> dict[str, Report]:
     return result
 
 
-def load_prices(path: Path) -> PriceSeries:
+@dataclass(frozen=True)
+class SmardArchive:
+    """Verified source bytes and their registered identity."""
+    payload: bytes
+    checksum: str
+
+    @classmethod
+    def read(cls, path: Path, expected_sha256: str) -> "SmardArchive":
+        payload = path.read_bytes()
+        if sha256(payload).hexdigest() != expected_sha256:
+            raise ValueError(f"SMARD archive checksum mismatch: {path}")
+        return cls(payload, expected_sha256)
+
+
+def decode_smard_prices(source: SmardArchive) -> DataFrame[PriceHistory]:
     """Load validated quarter-hour prices from the source archive."""
     prices: PriceSeries = {}
-    with zipfile.ZipFile(path) as archive:
+    with zipfile.ZipFile(io.BytesIO(source.payload)) as archive:
         for name in sorted(archive.namelist()):
             if not name.startswith("prices/") or not name.endswith(".json") or name == "prices/index.json":
                 continue
@@ -68,7 +88,8 @@ def load_prices(path: Path) -> PriceSeries:
                 if timestamp in prices and prices[timestamp] != value:
                     raise ValueError(f"Conflicting price snapshots at {timestamp}")
                 prices[timestamp] = value
-    return prices
+    schema = {name: dtype.type for name, dtype in PriceHistory.to_schema().dtypes.items()}
+    return PriceHistory.validate(pl.DataFrame(list(prices.items()), schema=schema, orient="row"))
 
 
 def load_weather(path: Path, locations: Sequence[tuple[str, float, float]]) -> tuple[WeatherSeries, Report]:

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Critical Elements ⚡️ publication deadline</title>
+  <link rel="stylesheet" href="../theme/article.css">
+</head>
+<body>
+<header><a class="brand" href="#deadline">COPPER SUSHI <span>/ OPERATIONS</span></a></header>
+<main>
+<div class="intro" id="deadline">
+  <p class="eyebrow">Critical Elements ⚡️ · Publication contract</p>
+  <h1>Is tomorrow’s map available by <em>20:50?</em></h1>
+  <p class="dek">One local deadline governs the publisher’s initial retry window and the independent check of what readers could open.</p>
+</div>
+<h2>One clock for both paths</h2>
+<p>Define <code>local.critical_elements_deadline</code> in the publication Terraform module with hour 20, minute 50 and timezone Europe/Brussels. The deadline falls on the local calendar day before delivery. The publisher and the alert schedule both consume this value. Berlin and Zagreb observe the same local time.</p>
+<table><thead><tr><th>Local time</th><th>Owner</th><th>Decision</th></tr></thead><tbody>
+<tr><td>15:50</td><td>Publisher</td><td>Start collecting inputs for tomorrow’s map. Anchor the deadline to the scheduled date even if dispatch is delayed.</td></tr>
+<tr><td>20:50</td><td>Publisher</td><td>Stop starting initial publication attempts. An in-flight attempt can still publish late.</td></tr>
+<tr><td>20:50</td><td>Independent check</td><td>Read publication evidence for the expected delivery day. A readable manifest published by the deadline meets the contract, including the supported partial-attribution edition.</td></tr>
+</tbody></table>
+<h2>What establishes publication?</h2>
+<p>The origin manifest is the commit point for the map. Validate its schema and delivery date after reading its bytes. An on-time partial edition counts. A later correction must preserve the evidence that the first edition was readable.</p>
+<p>Preserve the first valid manifest’s S3 timestamp and generation in a private, write-once receipt per delivery day. At the shared manifest writer, create the initial pointer conditionally. Before any replacement, validate the existing pointer, save its receipt if absent, and condition the replacement on its ETag. A failed receipt write blocks replacement. A checker can recover a missing receipt from the original pointer after an interrupted first write. Apply the same rule to corrections, backfills and operational restores for monitored dates. Conflicting evidence fails visibly.</p>
+<p>S3 LastModified has whole-second precision. Use the archive’s conservative visibility rule: the end of the recorded second is the earliest cutoff at which that write qualifies. A write stamped 20:49:59 qualifies at 20:50:00. A write stamped 20:50:00 is first eligible at 20:50:01. Record both the raw timestamp and the cutoff. This measures origin publication. CDN propagation has a separate cache lifetime.</p>
+<h2>How does the alarm recover?</h2>
+<p>At the deadline and every five minutes during recovery, an independent checker reads the expected manifest. Keep a private checkpoint with the last evaluated delivery date and all unresolved dates. On the first run start from the agreed rollout date. On restart enumerate every elapsed deadline since the checkpoint and recheck all unresolved days. Commit findings before advancing the checkpoint. Serialize checks and make repeated inputs idempotent.</p>
+<p>CloudWatch owns notification state. A successful check emits the total open gaps on one stable product metric. Missing samples retain the alarm state. A separate heartbeat runs every five minutes, even with no open gaps, and alerts on sustained missing successful checks. Emit zero only after every due date is accounted for. A delayed first check that discovers an already recovered miss records the dated miss and recovery without emailing. A missing map at observation sends one email on entry to ALARM, even if other days later join the gap. Include a runbook link to the affected dates, observed times and available input diagnostics.</p>
+<h2>Which retries and emails change?</h2>
+<p>Gate each initial producer attempt at entry using the scheduled local date and the shared deadline, including delayed dispatch, a two-minute wait and native Task retries. At or after cutoff, return an expired result before upstream work. Keep the six-hour attribution upgrade eligible for a day with a published partial map. An in-flight first publication can finish late. The independent check still runs if the publisher never starts.</p>
+<p>At the ENTSO-E transport boundary record a typed upstream read timeout. Raise a distinct timeout-only invocation error only when all outstanding failures for that invocation are recorded upstream read timeouts. Preserve Lambda’s two retries. Archive errors, malformed replies, mixed outcomes and unknown failures retain their actionable error. Earlier diagnostics without a typed cause cannot justify suppression.</p>
+<p>Route only the ENTSO-E exhausted invocation destination through EventBridge. Forward the failure record to the existing SNS topic unless its condition is RetriesExhausted and its error type is the dedicated timeout-only error. Match absent or unfamiliar fields explicitly so unknown failures reach the operator. Monitor failed destination deliveries and failed rule deliveries. The other publishers, scheduler-drop notifications and the forecast’s morning cutoff keep their existing paths.</p>
+<p>Roll out the product monitor first. Verify alarm entry, persistent failure, recovery and monitor failure. Exercise the new route with labelled records before switching ENTSO-E. Roll back routing by restoring the direct SNS destination. <a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html" target="_blank" rel="noopener">Lambda destination record</a> · <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html" target="_blank" rel="noopener">CloudWatch missing samples</a></p>
+<details open><summary>Acceptance checks</summary>
+<ul>
+<li>Change the deadline once in a test configuration. The rendered check schedule and producer expiry both move to the new local minute.</li>
+<li>Start the workflow late on winter and summer dates. Verify both paths resolve the same UTC instant for the original delivery day.</li>
+<li>Compare the recorded seconds on both sides of cutoff. Replace an on-time partial after cutoff before a delayed first check. Verify the initial generation still meets the deadline. Crash between first publication and receipt creation, retry, and repeat the check.</li>
+<li>Skip the producer entirely. The independent check detects the missing map. Repeat the check, cross midnight and recover. Verify one alarm entry and a dated recovery.</li>
+<li>Break the check’s read permission. Verify monitor failure stays visible and an open gap never clears on a failed read.</li>
+<li>Drive first dispatch, a wait and a native Task retry across cutoff. No initial upstream work starts. A partial-attribution refresh still runs the next morning.</li>
+<li>Replay timeout-only, mixed, untyped legacy, expired and malformed failure records through the deployed rule. Check the SNS delivery count for each and verify archive writes and both Lambda retries.</li>
+</ul></details>
+</main></body></html>

@@ -30,7 +30,7 @@ class MonthlyCoverageTests(unittest.TestCase):
                 {"snapshot_id": str(config.snapshot_id)}, {"prices": prices}
             )), patch("forecasts.monthly_fit.boto3.client"), patch(
                 "forecasts.monthly_fit.TrainingEditions"
-            ) as editions, patch("forecasts.monthly_fit.fit_month") as train:
+            ) as editions, patch("forecasts.monthly_fit.train_model") as train:
                 editions.return_value.audit.return_value = audit
                 with self.assertRaisesRegex(ValueError, "2 ineligible selections"):
                     fit_bundle(fit_day, root / "snapshot", config, root / "model",

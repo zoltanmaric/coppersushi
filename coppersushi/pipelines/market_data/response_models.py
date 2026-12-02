@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+TransportFailure = Literal["upstream_read_timeout"]
 Publisher = Literal["entsoe", "electricity_maps", "smard", "jao"]
 AuctionZone = Literal["AT", "BE", "CZ", "DE-LU", "FR", "HR", "HU", "NL", "PL", "RO", "SI", "SK"]
 
@@ -60,6 +61,7 @@ class FailedAttempt(Poll):
     kind: Literal["failure"]
     completed_at: AwareDatetime
     reason: Annotated[str, Field(min_length=1)]
+    transport_failure: TransportFailure | None = Field(default=None, exclude_if=lambda value: value is None)
     http_status: Annotated[int, Field(ge=100, le=599)] | None = Field(default=None, exclude_if=lambda status: status is None)
     headers: dict[str, str] = Field(default_factory=dict, exclude_if=lambda headers: not headers)
 
@@ -76,3 +78,4 @@ class AttemptOutcome(Poll):
     outcome: Literal["validated", "empty", "pending", "failed"]
     rows: Annotated[int, Field(ge=0)]
     diagnostic: str | None = None
+    transport_failure: TransportFailure | None = Field(default=None, exclude_if=lambda value: value is None)

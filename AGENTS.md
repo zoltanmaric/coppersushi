@@ -1,18 +1,20 @@
 # Agent Guidelines
 
-- **wiki-memory** — At the start of every conversation, read `wiki/index.md` and the pages relevant to the task before researching or proposing work. Treat the wiki as long-term project memory. Before finishing a turn that establishes new project knowledge, use the `llm-wiki` skill to save supported findings without waiting to be asked.
+- **wiki-memory** — At the start of every conversation, read `coppersushi-wiki/index.md` and the pages relevant to the task before researching or proposing work. Treat the wiki as long-term project memory.
 
-- **cross-agent** — Support Codex and Claude Code (at minimum). Agent instruction files must always be created in pairs: an `AGENTS.md` holding the actual content, and a `CLAUDE.md` next to it containing only an import of it (`@AGENTS.md`). Apply the same rule to any subdirectory that gets its own agent instructions (e.g. `wiki/`). The same principle applies to skills: skills live in `.agents/skills/` (the cross-agent location), and `.claude/skills` is a symlink to that folder so Claude Code sees the identical skill set.
+- **cross-agent** — Use `AGENTS.md` for shared Codex and Claude Code instructions. Keep skills in `.agents/skills/` and expose them to Claude Code through the `.claude/skills` symlink. When editing skills, read [.agents/skills/AGENTS.md](.agents/skills/AGENTS.md).
 
 - **public-repo** — Everything here is public: code, wiki, commit messages, PR bodies, review comments. Nothing enters that isn't already public — no secrets, no private repositories or their paths, no employer or client material, no personal information. When knowledge came from a private source, carry the idea, never the pointer. Secrets live in the gitignored `.secrets/`.
 
-- **main-push** — Ask before pushing directly to `main`. Push topic branches and create or update their pull requests without separate confirmation.
+- **main-push** — Ask before pushing directly to `main`. Push completed work on a requested task’s topic branch and open or update its PR without separate confirmation, including standalone PRs. A merge requires an explicit user request.
+
+- **post-PR cleanup** — After a PR closes or merges, remove this task’s unused local branch and worktree without separate confirmation once the pull-request skill’s ownership and recovery checks pass. Archive managed worktrees through the worktree manager.
 
 - **commit-cadence** — Commit deliberately, not per turn. Don't commit after every instruction — the user often adjusts what they just asked for, and those adjustments belong in the same commit as the original change, not in a follow-up. Let work accumulate across a few turns, then group it into atomic, cohesive commits when a piece of work has settled.
 
-- **pull-requests-via-skill** — Use the `pull-request` skill when preparing or reviewing a PR, branch or stack, including read-only local reviews. In delegated review briefs, point the reviewer to its “Review findings” section. Its stack mechanics are `gh stack`; a hand-made chain of `gh pr create --base` is not a stack.
+- **delegated-pr-reviews** — In delegated review briefs, point the reviewer to the pull-request skill’s “Review findings” section.
 
-- **early-stack-prs** — Push and open each PR in a stack as soon as it has a coherent commit. Keep an unfinished layer draft; mark it ready only when that layer is complete and verified.
+- **early-stack-prs** — Push and open each PR in a stack as soon as it has a coherent commit. Keep unfinished layers in draft.
 
 - **voice-mode** — The user dictates via voice mode. Messages are often transcribed speech and may contain garbled words, homophones, or mis-transcriptions (e.g. a wrong-but-similar-sounding word). Read for intent rather than literally; when a word seems out of place, infer the likely intended word from context, and ask only if the meaning is genuinely ambiguous.
 
@@ -28,13 +30,13 @@
   - For large or multi-session tasks, use a spec (`spec` skill) — create one when obviously needed, suggest it in the gray zone. Present the HTML spec and wait for the user’s approval before starting implementation.
   - When a spec or design has grown load-bearing, suggest a goldfish review (`goldfish` skill); the user pulls the trigger.
 
-- **ablation** — Keep agent rules and skills minimal — ablate, don't accumulate. Every line here and in `.agents/skills/` is read on every run and must earn its place through an observed, repeated stumble — never a predicted one — recorded in `wiki/rule-provenance.md`. The user may override the repetition bar after the agent names the missing evidence and gets the user's explicit confirmation. As models improve, old corrective lines go stale: re-ablate occasionally by deleting lines and seeing what actually breaks. If nothing ever needs adding back, the deleting wasn't aggressive enough.
+- **ablation** — Keep agent rules and skills minimal — ablate, don't accumulate. Every line here and in `.agents/skills/` is read on every run and must earn its place through an observed, repeated stumble — never a predicted one — recorded in `coppersushi-wiki/rule-provenance.md`. The user may override the repetition bar after the agent names the missing evidence and gets the user's explicit confirmation. As models improve, old corrective lines go stale: re-ablate occasionally by deleting lines and seeing what actually breaks. If nothing ever needs adding back, the deleting wasn't aggressive enough.
 
-- **fix-the-generator** — Fix the generator, not the instance. Before patching a flagged problem, ask what produced it; prefer the fix that ends the class — restructure the code, restate the rule's principle — over the one that closes the single case. A second occurrence of anything is conclusive: the local level was the wrong level. When the user asks to change how agents work, directly or through a recurring complaint, consult the [harness engineering principles](wiki/agent-harness-engineering.md#principles) and identify the outcome they want. For a reported failure, inspect an available case before proposing a fix. If evidence is missing, say what would distinguish the possible causes.
+- **fix-the-generator** — Fix the generator, not the instance. Before patching a flagged problem, ask what produced it; prefer the fix that ends the class — restructure the code, restate the rule's principle — over the one that closes the single case. A second occurrence of anything is conclusive: the local level was the wrong level. When the user asks to change how agents work, directly or through a recurring complaint, consult the [harness engineering principles](https://github.com/zoltanmaric/zaprega/blob/8e224228fe1a710bdf30ea8b08f472ce7d9245d3/zaprega-wiki/harness-engineering.md#from-a-failure-to-a-change) and identify the outcome they want. For a reported failure, inspect an available case before proposing a fix. If evidence is missing, say what would distinguish the possible causes.
 
 - **absolute-paths** — Never `cd` inside a command chain: the working directory persists across `&&` and `;`, so every later step silently runs elsewhere. Use absolute paths, `git -C`, and put any `cd` inside the subshell that needs it.
 
-- **file-urls** — Refer to files in chat by their full `file:///` URL, never by a bare or relative path.
+- **file-urls** — For wiki notes, use the checkout-specific links in the `llm-wiki` skill. For other files in chat, use their full `file:///` URL.
 
 - **named-adds** — Stage named paths, never `git add -A` or `git add .`: untracked files you didn't mean to commit ride along silently.
 
@@ -42,7 +44,7 @@
 
 - **pragmatic-delegation** — Delegate substantial independent tasks in parallel when the harness permits it and the benefit outweighs coordination overhead. Give each agent a focused brief. Use the [model-selection skill](.agents/skills/model-selection/SKILL.md) before launching a subagent, selecting a reviewer or escalating a model.
 
-- **worktrees** — Before writing in the shared root checkout, including automatic wiki updates, run `git status --short --untracked-files=all`. If any staged, unstaged or untracked change is outside this conversation’s work, use a dedicated worktree. Create worktrees under the gitignored `worktrees/` directory. In a dedicated worktree, skip the root check.
+- **worktrees** — Create task worktrees under the gitignored `worktrees/` directory. Follow the shared checkout ownership rules below.
 
 - **required-inputs** — When a required input is missing or a required step fails, mark the affected result as failed and identify the cause and affected records or dates. Use a substitute only within an agreed exception and identify each use in the output. Before proposing an exception, verify the failure and explain why a local fix cannot recover the required result. Capture the available diagnostic evidence at the earliest source boundary we control, and verify that the reason and affected records remain visible when a caller retries, substitutes data, or reports failure.
 
@@ -50,10 +52,60 @@
 
 - **model-docstrings** — Give data models concise docstrings explaining what they represent, unless the model is trivial and its name already makes that clear.
 
-- **information-home** — Put a fact where it is locally useful, once, and link rather than repeat it. For deployment or access setup, read the owning runbook ([apps](coppersushi/infra/lambda/README.md), [Ghost/Cloudflare via npx Wrangler](121gigawatts/hosting/README.md#cloudflare-access)), including how to locate ignored state, before asking for configuration or providing setup commands. Docstrings and comments: what the code does, and why it is non-obvious — not its callers, not its history. `README.md`: current responsibilities and how to install and run; describe what is, never history, migration plans or pending cutovers. `wiki/`: domain knowledge and settled design decisions, stating what is; `specs/`: reviewable HTML explainers for task scope and remaining work; `wiki/log.md`: what changed. Commit message and PR description: why *this* change — evidence, bugs found, dependencies, rejected alternatives. `AGENTS.md` and `.agents/skills/`: durable instruction to agents, nothing else.
+- **information-home** — Put a fact where it is locally useful, once, and link rather than repeat it. For deployment or access setup, read the owning runbook ([apps](coppersushi/infra/lambda/README.md), [Ghost/Cloudflare via npx Wrangler](121gigawatts/hosting/README.md#cloudflare-access)), including how to locate ignored state, before asking for configuration or providing setup commands. Docstrings and comments: what the code does, and why it is non-obvious — not its callers, not its history. `README.md`: current responsibilities and how to install and run; describe what is, never history, migration plans or pending cutovers. `coppersushi-wiki/`: domain knowledge and settled design decisions, stating what is; `specs/`: reviewable HTML explainers for task scope and remaining work; `coppersushi-wiki/log.md`: what changed. Commit message and PR description: why *this* change — evidence, bugs found, dependencies, rejected alternatives. `AGENTS.md` and `.agents/skills/`: durable instruction to agents, nothing else.
 
 - **architecture-delta** — When designing or changing a component boundary, store, or data path, use `system-design-diagram` to assess the root and affected component README diagrams before deciding what to redraw. Every PR carries an "Architecture delta" section: "None", or the changed component boundaries and data paths, with their owning README diagrams updated in the same PR.
 
 - **css-styling** — Put styling in CSS files. Use inline styles or embedded style blocks only when a strong technical constraint requires them (for example, a self-contained iframe); explain the constraint beside the exception. For Copper Sushi HTML explainers and specs, load the [Copper Sushi theme](theme/article.css) before page-specific CSS and follow its [masthead and introduction markup](forecasts/web/index.html), unless the user supplies a different visual reference.
 
 - **product-names** — Use “Critical Elements ⚡️” and “Power Flow 🍣”, including their emojis, in user-facing titles, navigation and links.
+
+## Shared instructions from Zaprega
+
+Use the worktree assigned to this task for all edits, including automatic wiki
+updates. Resolve paths from that worktree. A vault open in Obsidian does not
+determine where to write.
+
+When starting from the primary checkout, check the branch and working tree
+immediately before the first write. Use `git worktree list --porcelain` to
+identify checkouts and `git status --short --branch --untracked-files=all`
+to see the branch, staged edits, unstaged edits and untracked files.
+
+Unless the user has assigned this task the primary checkout and its current
+work, treat any of these as a reason to use a separate worktree: changes are
+present, HEAD is detached, the branch differs from the repository's default
+branch, or another task is known to be using the checkout. A clean default
+branch alone cannot establish exclusive use. For concurrent or uncertain
+ownership, create a task worktree even if the status is clean.
+
+Create the worktree on a new topic branch from the default branch, or the
+task's specified base. Leave the occupied checkout and its changes in place.
+If a separate checkout cannot be created, report the blocked write. When
+you create one, tell the user its path and branch and link the changed file
+in that checkout.
+
+Use domain types in public operations. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
+
+Before adding a project-local extension to a third-party tool, check its stock capabilities and supported configuration. Explain the remaining gap and maintenance cost, and obtain the owner’s agreement before implementing the extension.
+
+Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
+
+Use the pull-request skill when preparing, reviewing, publishing, or restacking a
+PR. An agent may mark completed work ready after the checks available in draft
+pass. Respect explicit user direction and branch protections. Obtain a separate
+instruction to merge, including which layers of a stack to merge.
+
+When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
+
+At the start of each conversation, use the llm-wiki skill to recall relevant project
+and shared knowledge before investigating or proposing work. Follow the
+repository and component instructions to locate the wiki that owns the task.
+
+Answer questions about project findings from the owning wiki. When a source
+reports a project result missing there, use the llm-wiki skill before replying:
+save the digest, link it from the owning topic, and cite that topic in the
+answer. This routine wiki edit is authorized even for a question phrased
+“What did the source establish?” Honor an explicit read-only request.
+If the finding is already recorded, cite its existing note. If the task only
+screens a source and it yields no reusable finding about the project, explain
+its relevance in chat and leave the wiki, including its log, unchanged.

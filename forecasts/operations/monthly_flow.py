@@ -5,6 +5,7 @@ from typing import cast
 from metaflow import FlowSpec, Parameter, step
 from metaflow import batch  # type: ignore[attr-defined]  # Metaflow registers this decorator at import.
 
+from forecasts.config import scheduled_fit_date
 from forecasts.operations.flow_inputs import delivery_date, execution_settings, trace
 from forecasts.operations.jobs import fit
 
@@ -19,7 +20,7 @@ class DeLuMonthlyFit(FlowSpec):
     @step
     def start(self) -> None:
         day = delivery_date(self.scheduled_at)
-        if day.day != 1:
+        if day != scheduled_fit_date(day):
             raise ValueError(f"Monthly training requires first-of-month delivery, got {day}")
         self.fit_result = fit(execution_settings(self.config_pin, scheduled_live=self.scheduled_live), day, trace())
         self.next(self.end)

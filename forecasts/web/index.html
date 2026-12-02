@@ -25,8 +25,9 @@
         </p>
       </div>
       <nav aria-label="Views">
+        <a href="#issued" data-view="issued" id="issued-link" hidden><strong>Issued forecasts</strong></a>
         <a href="#explore" data-view="explore"
-          >01 <strong>Explore forecasts</strong></a
+          >01 <strong>Historical evaluation</strong></a
         ><a href="#understand" data-view="understand"
           >02 <strong>Understand the model</strong></a
         ><a href="#trace" data-view="trace">03 <strong>How it works</strong></a>
@@ -41,6 +42,22 @@
         <summary>Review decision at export</summary>
         <dl id="review-details"></dl>
       </details>
+      <section id="issued" class="view" aria-labelledby="issued-title" hidden>
+        <div class="section-heading"><h2 id="issued-title">Issued forecasts</h2>
+          <label>Delivery day<select id="issued-day"></select></label></div>
+        <p id="issued-as-of" class="muted"></p><p id="issue-summary"></p><p id="issue-times"></p>
+        <div id="issue-prices">
+          <label>Forecast method<select id="issue-method"><option value="prices">CatBoost</option><option value="reference">Seasonal reference</option></select></label>
+          <figure class="issue-figure">
+            <svg id="issued-chart" viewBox="0 0 760 225" role="img" aria-label="Median issued price with central 50% and 95% forecast ranges"></svg>
+            <figcaption>Median price in €/MWh. Shading shows the central 50% and 95% forecast ranges.</figcaption>
+          </figure>
+          <details><summary>Edition fingerprint</summary><p>SHA-256 from the verified first-read receipt</p><code id="issue-digest"></code></details>
+          <details><summary>All issued quarter-hour prices</summary>
+          <div class="table-wrap"><table><caption>Prices in €/MWh</caption>
+            <thead id="issue-head"></thead><tbody id="issue-rows"></tbody></table></div></details>
+        </div>
+      </section>
       <section id="explore" class="view" aria-labelledby="explore-title">
         <div class="section-heading">
           <div>
@@ -182,7 +199,7 @@
             <p>
               This viewer shows a historical evaluation with monthly refits.
               <a data-source="contract">Forecast contract ↗</a>
-              <a href="#trace">Historical workflow and on-demand issuance ↗</a>
+              <a href="#trace">Historical workflow and AWS issuance ↗</a>
             </p>
           </article>
           <article>
@@ -291,6 +308,24 @@
           </div>
           <a href="#explore" class="button-link">Explore results ↗</a>
         </div>
+        <h3>AWS production workflow</h3>
+        <ol class="aws-flow" aria-label="Forecast production path">
+          <li>Monthly fit <small>Training inputs → model in S3</small></li>
+          <li>Daily issue <small>Model + eligible prices → dated edition</small></li>
+          <li>First read <small>Validated edition → receipt in S3</small></li>
+          <li>Deadline check <small>Independent check of fit, edition and receipt</small></li>
+        </ol>
+        <details id="issuance">
+          <summary>How AWS issues and verifies a daily forecast</summary>
+          <p>At 11:00 Berlin on the last day of each month, EventBridge Scheduler starts monthly training.
+            Step Functions coordinates AWS Batch jobs on Fargate. Training writes the model and seasonal reference to versioned S3.</p>
+          <p>At 11:00 Berlin each day, the issuer loads tomorrow’s monthly fit and the eligible prices from the shared market archive.
+            It writes a dated edition to S3. A separate reader verifies the edition and records its first successful read.
+            At the release’s publication deadline an independent execution checks the edition, fit and receipt.</p>
+          <a data-source="inputs" data-anchor="prices">Price source policy ↗</a> ·
+          <a href="https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md">AWS operator runbook ↗</a>
+        </details>
+        <div id="schedule-snapshot" hidden><h3>AWS schedules at export</h3><p id="aws-as-of"></p><ul id="schedules"></ul></div>
         <p>
           Follow the prices/calendar baseline: where inputs come from, what each
           transformation means, and how the pieces produce a forecast. Select a
@@ -302,22 +337,6 @@
           snapshot. Rounded cards are data and square cards are operations.
           Select any card for its inputs, transformation and output.
         </p>
-        <details id="issuance">
-          <summary>How on-demand issuance uses the market archive</summary>
-          <p>
-            The issuer reuses a verified monthly prices/calendar fit and reads
-            earlier auction prices from the shared market archive. Prices must
-            have been received, validated and readable by issue time. The
-            saved edition records which prices and fit were used.
-          </p>
-          <p>
-            The forecast policy prefers ENTSO-E, permits SMARD and can derive
-            prices from JAO border spreads with an eligible free-source anchor.
-            Issuance requires all inputs and must finish by 11:00 Berlin. The
-            issuer runs on demand.
-            <a data-source="inputs" data-anchor="prices" target="_blank" rel="noopener">Price source policy ↗</a>
-          </p>
-        </details>
         <div class="pipeline-layout">
           <div class="pipeline-canvas">
             <div id="pipeline" role="group" aria-label="Forecast computational pipeline"></div>

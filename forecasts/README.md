@@ -1,12 +1,14 @@
 # Day-ahead price forecasts
 
-Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin delivery day. Each issue contains five price quantiles from the fitted model and five from the seasonal reference. Inputs close at 11:00 Berlin on the preceding day. The live edition must be retrievable by 11:15 Berlin. [Scientific contract](../wiki/price-forecasting/germany-luxembourg.md) · [Recorded result](../wiki/price-forecasting/evaluation.md#result)
+Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin delivery day. Each issue contains five price quantiles from the fitted model and five from the seasonal reference. Inputs close at 11:00 Berlin on the preceding day. The live edition must be retrievable by 11:15 Berlin. [Scientific contract](../coppersushi-wiki/price-forecasting/germany-luxembourg.md) · [Recorded result](../coppersushi-wiki/price-forecasting/evaluation.md#result)
 
 ## Follow one forecast
 
 | What you want to inspect | Where to start |
 |---|---|
+| What did AWS issue for each delivery day, and when was it verified? | [Issued forecasts in the Observatory](web/README.md#daily-aws-editions) |
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
+| How do archived prices become shared features, a fitted model and a forecast? | [Local Kedro-Viz replay](kedro/README.md) |
 | Which features enter the monthly fit and the daily prediction? | [Model](model/README.md) |
 | Where do realised prices enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
 | Which inputs, code and models produced this run? How can I reproduce it? | [Execution](execution/README.md) |
@@ -40,6 +42,10 @@ flowchart TB
     editions --> reader
     receipts --> reader
     models --> reader
+    reader -->|Verified quarters and first-read time| exporter["Observatory exporter"]
+    scheduler["EventBridge Scheduler"] -->|Schedule state and workflow version at export| exporter
+    exporter -->|Write offline page and data| files["Export directory"]
+    files -->|Open in browser| viewer["Forecast Observatory"]
     click fit "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click reader "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/README.md"
@@ -93,7 +99,7 @@ Use the immutable snapshot named in [run-config.json](run-config.json) for the r
 
 ## Forecasts
 
-[Open a saved run in the viewer](web/README.md). Its **How it works** view explains the computation. [Source evidence](evidence/README.md) and [research decisions](../wiki/price-forecasting/research/index.md) document the basis for comparisons.
+[Open a saved run in the viewer](web/README.md). Its **How it works** view explains the computation. [Source evidence](evidence/README.md) and [research decisions](../coppersushi-wiki/price-forecasting/research/index.md) document the basis for comparisons.
 
 ## Development
 

@@ -5,8 +5,6 @@ from typing import Protocol, TypedDict
 import numpy as np
 from numpy.typing import NDArray
 
-from pandera.typing.polars import DataFrame
-from forecasts.model.tables import Features
 
 FloatArray = NDArray[np.float64]
 
@@ -26,14 +24,7 @@ class Predictor(Protocol):
 
 
 @dataclass
-class TrainingData:
-    """Historical feature rows paired with labels eligible at the fit cutoff."""
-    rows: DataFrame[Features]
-    targets: FloatArray
-
-
-@dataclass
-class FittedMonth:
+class FitResult:
     """Models and reference frozen for one monthly prediction window."""
     models: dict[str, Predictor]
     reference: Reference

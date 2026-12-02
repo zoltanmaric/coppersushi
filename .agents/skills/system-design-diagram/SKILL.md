@@ -5,6 +5,8 @@ description: Designs, draws, and reviews README architecture diagrams when a dia
 
 # System design diagram
 
+For data pipelines, begin with the executable graph and the Kedro skill.
+
 Establish the product boundary and revision to describe. Read its owning architecture
 document and implementation; for a PR stack, inspect the cumulative implementation
 at the requested tip.
@@ -22,7 +24,7 @@ unless their separation changes how the system works. Retain a store, queue or
 cache when it explains a persistence, delivery or asynchronous boundary. Group
 responsibilities that share a runtime or package so the deployment boundary is clear.
 
-At the root, group internal steps by owner and show the interfaces between owners. Expand each group in its component README. If no owner fits, examine the component boundary before simplifying the picture. Label boxes with their role,
+In a monorepo, link the product overviews from the repository README. At each product root, group internal steps by owner and show the interfaces between owners. Expand each group in its component README. If no owner fits, examine the component boundary before simplifying the picture. Label boxes with their role,
 technology and runtime/host. Group by provider or server when it simplifies the
 view. Read each arrow as “A sends X to B.” Check its direction and label it with
 the request, data, or event that crosses the interface. Explain sequencing and
@@ -42,7 +44,7 @@ Update the affected parent and component diagrams in the implementation PR that
 changes their boundaries or data paths. Describe that revision's implemented
 system. Keep proposed dataflows in their spec until implemented.
 
-Use the Mermaid skill for GitHub Markdown. Render the first working slice early,
+Use the Mermaid skill (`.agents/skills/mermaid/SKILL.md`) for GitHub Markdown. Render the first working slice early,
 then inspect it at README width. Shorten labels, combine internal steps or change
 layout when readers must zoom to follow the main paths. Check arrows against the
 implementation.

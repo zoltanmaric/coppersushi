@@ -15,7 +15,7 @@ __pycache__/
 # Bulk JAO observations and generated catalogs are rebuilt locally; reviewed mappings
 # are tracked in config/. See config/element-catalog/README.md for source terms.
 /data/jao/
-/wiki/.obsidian/
+/coppersushi-wiki/.obsidian/
 *.code-workspace
 
 # Unsanctioned solves; `python -m coppersushi.pipelines.powerflow.data_sources.pypsa_eur promote <file>` moves one into networks/ (LFS).
@@ -52,3 +52,7 @@ dist/
 
 # Unpublished upstream issue/PR drafts are not implementation specs.
 /specs/upstream/
+
+
+# APM dependencies
+apm_modules/

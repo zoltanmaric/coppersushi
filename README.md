@@ -22,7 +22,7 @@ The homepage `/` shows Critical Elements: prices and binding constraints.
 Power Flow is at `/opf-2024` (29 August 2024, hourly, on the 2025 grid). The CNEC view officially supports
 delivery dates from **5 November 2025** onward. Historical publications through
 31 October 2026 are verified; **2–9 June and 11 June 2026** are unavailable due to
-[source gaps](wiki/jao-availability.md#historical-gaps). This cutoff does not apply to the separate OPF demonstration.
+[source gaps](coppersushi-wiki/jao-availability.md#historical-gaps). This cutoff does not apply to the separate OPF demonstration.
 
 Both maps have header-free embeds: `/embed/cnec` (or `/embed/cnec/YYYY-MM-DD`)
 and `/embed/opf-2024`. Critical Elements embeds retain their date, interval,
@@ -34,7 +34,7 @@ reference and element controls; URL query parameters work as on the full map.
         style="border:0" loading="lazy"></iframe>
 ```
 
-Model details: [power-flow architecture](wiki/sushi-2.md).
+Model details: [power-flow architecture](coppersushi-wiki/sushi-2.md).
 
 Networks are versioned with [Git LFS](https://git-lfs.com). Install `git-lfs` system-wide (`brew install git-lfs`)
 so git works from any shell or IDE, run `git lfs install` once to register the filters that turn pointers into
@@ -52,6 +52,9 @@ flowchart TB
     networks["Solved networks"] -->|Power Flow preparation| power["Power Flow 🍣"]
     power -->|Static results| maps["Copper Sushi maps · CloudFront"]
     critical -->|Published market days| maps
+    critical -->|Origin manifest and first-publication evidence| deadline["Publication deadline check · Lambda"]
+    deadline -->|Open gaps and heartbeat| alarm["CloudWatch alarms → SNS"]
+    click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#critical-elements-deadline-alarms"
     monitor["Website monitoring"] -->|Checks map pages| maps
     monitor -->|Checks article pages| blog["1.21 Gigawatts"]
     shared -->|Prices and spreads| critical
@@ -84,8 +87,8 @@ part of the repository:
 
 - [`AGENTS.md`](AGENTS.md) holds the rules the agents follow here. Every directory with rules of its own
   has one.
-- [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke.
-- [`wiki/`](wiki/) holds domain knowledge and design decisions. [`specs/`](specs/) holds the working design specs.
+- [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke. The wiki skill, pull-request skill and its supporting skills come from [Zaprega](https://github.com/zoltanmaric/zaprega). Its deployed files are checked in, so a fresh clone works in both Codex and Claude. Run `apm update --yes` to refresh the lockfile and skills from the Zaprega revision selected in `apm.yml`. CI requires the selector `zoltanmaric/zaprega#main` before merge. After updating Zaprega, run `cp .agents/skills/pull-request/references/pull_request_template.md .github/pull_request_template.md` to refresh the GitHub PR template. Every pull request checks the installed files and template. If the shared rules changed, [compile the instructions in scratch](https://github.com/zoltanmaric/zaprega/blob/921906a678d91108aeec7eede109a24e9e107912/README.md) and refresh the shared section in the root `AGENTS.md`.
+- [`coppersushi-wiki/`](coppersushi-wiki/) holds domain knowledge and design decisions. [`specs/`](specs/) holds the working design specs.
 
 [Git hooks](git-hooks/README.md) owns the repository-wide checkout guard, its installer and tests.
 
@@ -192,7 +195,7 @@ network to the gitignored `coppersushi/networks/candidates/opf-<day>-<pin>.nc`, 
 pixi run --locked python -m coppersushi.pipelines.powerflow.data_sources.pypsa_eur promote coppersushi/networks/candidates/opf-<day>-<pin>.nc
 ```
 copies it to `coppersushi/networks/opf-<day>.nc` and stages it — committing is the sanction, and each
-committed version is a Git LFS object kept forever. Set `PYPSA_EUR_DIR` to use a checkout elsewhere. Design: [`wiki/pypsa-eur-sibling.md`](wiki/pypsa-eur-sibling.md).
+committed version is a Git LFS object kept forever. Set `PYPSA_EUR_DIR` to use a checkout elsewhere. Design: [`coppersushi-wiki/pypsa-eur-sibling.md`](coppersushi-wiki/pypsa-eur-sibling.md).
 
 ## Production deployment
 
@@ -219,4 +222,4 @@ interactive `report.html` under ignored `data/polish-export-caps/`. Electricity 
 use the existing environment/file configuration; `--price-token-file` selects another local file.
 The output contains licensed price data and must not be committed or published.
 Each newly fetched input has a retrieval sidecar with query URLs, UTC fetch start/end and a content hash. `coverage.json` includes the observed retrieval span and marks legacy undated or missing source caches explicitly; resuming never invents their fetch date.
-See the [investigation](wiki/polish-export-cap-investigation.md) for interpretation.
+See the [investigation](coppersushi-wiki/polish-export-cap-investigation.md) for interpretation.

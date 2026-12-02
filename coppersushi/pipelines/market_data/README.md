@@ -13,7 +13,9 @@ flowchart TB
     Runtime -->|Publisher, day and zones| Caller
     Scheduler -->|Dropped invocations| Alarm["Delivery alarm · CloudWatch"]
     Alarm -->|Delivery failure alarm| Alerts["Operator alerts · SNS"]
-    Runtime -->|Failed invocation record after retries| Alerts
+    Runtime -->|Routed ENTSO-E and JAO failures| Route["EventBridge failure rule"]
+    Route -->|Actionable or unknown failure| Alerts
+    Runtime -->|Direct SNS destinations| Alerts
     Consumer["Price consumer"]
     subgraph Market["Market data · Python library"]
         Caller["Publisher collector"]

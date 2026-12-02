@@ -60,6 +60,8 @@ def test_complete_region_retains_an_anchored_price_and_private_decision(monkeypa
                        price_range=[100, 110], price_decision=decision)
     writes = Mock()
     monkeypatch.setattr(bundles, "put_once", writes.private)
+    from botocore.exceptions import ClientError
+    client.get_object.side_effect = ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
     client.put_object = writes.public
     generation = bundles.publish(bundle, "browser", archive_bucket="archive")
     first, *public_writes = writes.mock_calls

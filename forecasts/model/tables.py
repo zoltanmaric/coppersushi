@@ -6,18 +6,23 @@ import polars as pl
 
 from forecasts.inputs.prices import UTC
 from forecasts.config import PRICE_FEATURES, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE
-from forecasts.model.price_features import PriceFeatures
+from forecasts.model.price_features import PriceFeatures, QuarterFeatures
 
-class Features(PriceFeatures):
-    """Price and calendar inputs with typed clocks and explicit missing flags."""
+
+class CalendarFeatures(QuarterFeatures):
+    """One deterministic Berlin calendar row per physical delivery quarter."""
     delivery_date: pl.Date
-    issue_cutoff_utc: UTC
+    information_cutoff_utc: UTC
     utc_offset_minutes: int
     clock_fold: int = pa.Field(isin=[0, 1])
     quarter_of_day: int = pa.Field(ge=0, le=95)
     day_of_week: int = pa.Field(ge=0, le=6)
     month: int = pa.Field(ge=1, le=12)
     public_holiday: int = pa.Field(isin=[0, 1])
+
+
+class Features(PriceFeatures, CalendarFeatures):
+    """Price and calendar inputs with typed clocks and explicit missing flags."""
     price_timing_assumed: int = pa.Field(eq=1)
 
     @classmethod
@@ -38,3 +43,12 @@ class Features(PriceFeatures):
                 (pl.col(f).is_null() | pl.col(f).is_finite())
                 & (pl.col(f + "_missing") == pl.col(f).is_null().cast(pl.Int64))
                 for f in PRICE_FEATURES]))
+
+
+class TrainingRows(Features):
+    """Model inputs paired by delivery quarter with a label eligible at fit time."""
+    target: float = pa.Field()
+
+    @pa.check("target")
+    def finite_target(cls, data: pa.PolarsData) -> pl.LazyFrame:
+        return data.lazyframe.select(pl.col("target").is_finite())

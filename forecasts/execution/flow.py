@@ -5,7 +5,7 @@ from typing import cast
 
 from metaflow import FlowSpec, IncludeFile, Parameter, current, step
 
-from forecasts.evaluation.backtest import forecast_months
+from forecasts.evaluation.backtest import forecast_delivery_days
 from forecasts.config import RunConfig
 from forecasts.evaluation.workflow import prepare_features, score_predictions
 from forecasts.execution.tracking import finish, record_comparisons
@@ -42,7 +42,7 @@ class ForecastEvaluation(FlowSpec):
     @step
     def backtest(self) -> None:
         """Fit each month on earlier labels, then predict each day in that month."""
-        self.predictions = forecast_months(InputReader(self.tables), self.feature_rows,
+        self.predictions = forecast_delivery_days(InputReader(self.tables), self.feature_rows,
                                            self.settings, Path(self.output))
         self.next(self.score)
 

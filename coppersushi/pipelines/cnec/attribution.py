@@ -63,7 +63,7 @@ def country_cap_effect(country_price: float, adjusted_price: float) -> float:
 
 
 # Published positions can differ from a binding limit by 0.1 MW.
-# See wiki/country-import-export-caps.md#poland-validation.
+# See coppersushi-wiki/country-import-export-caps.md#poland-validation.
 POSITION_TOLERANCE_MW = 0.11
 
 

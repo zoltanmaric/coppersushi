@@ -171,13 +171,15 @@ Add `--bucket <publish_bucket>` to publish eligible days with no manifest.
 The report records each day's outcome and rechecks older rows that lack the
 retained-price audit.
 
+Restore a backed-up v3 day manifest with <code>python -m coppersushi.pipelines.cnec.data_sources.publication_evidence restore DAY --bucket BUCKET --from-key PRIVATE_BACKUP_KEY</code> to preserve the first publication receipt and detect competing writes.
+
 Rollback restores the saved manifests **as well as** the previous image and UI,
 then invalidates manifests and frontend assets. Old generations alone are insufficient:
 the restored manifest must point to the generation matching that reader's contract.
 
 ### Daily publication
 
-EventBridge Scheduler starts a Step Functions Standard execution at 15:50 Europe/Brussels. The scheduled instant pins tomorrow’s delivery date, including across DST. A dedicated publisher first requires JAO monitoring to mark Active FB Constraints, Allocation Constraints, Alpha factor from MCP and Net Position as Received for that delivery day. Only then are sparse active rows meaningful: a received empty set is valid; an absent or pending publication is retried. Interval attribution and prices must also be complete before fetching geometry. If only the Polish alternative-price feed is empty, the publisher serves available data with an interval warning wherever the cap contribution is unknown. The manifest’s S3 metadata records partial attribution. The same workflow checks every six hours for a complete replacement, up to the Standard workflow’s one-year limit. Complete days are skipped. Missing publications and transient upstream failures wait two minutes before another attempt; initial publication stops after five hours. Unexpected failures get three short retries, then fail visibly in the execution history. Lambda only runs during an attempt. Every deferred attempt logs its delivery date, exception type and reason to the publisher’s CloudWatch log. Unpublished days in the browser recheck the manifest every minute while visible and on return to the page; polling stops after publication.
+EventBridge Scheduler starts a Step Functions Standard execution at 15:50 Europe/Brussels. The scheduled instant pins tomorrow’s delivery date, including across DST. A dedicated publisher first requires JAO monitoring to mark Active FB Constraints, Allocation Constraints, Alpha factor from MCP and Net Position as Received for that delivery day. Only then are sparse active rows meaningful: a received empty set is valid; an absent or pending publication is retried. Interval attribution and prices must also be complete before fetching geometry. If only the Polish alternative-price feed is empty, the publisher serves available data with an interval warning wherever the cap contribution is unknown. The manifest’s S3 metadata records partial attribution. The same workflow checks every six hours for a complete replacement, up to the Standard workflow’s one-year limit. Complete days are skipped. Missing publications and transient upstream failures wait two minutes before another attempt; initial attempts stop at the configured 20:50 Europe/Brussels deadline on the scheduled local date. An attempt already in flight can finish later. Unexpected failures get three short retries, then fail visibly in the execution history. Lambda only runs during an attempt. Every deferred attempt logs its delivery date, exception type and reason to the publisher’s CloudWatch log. Unpublished days in the browser recheck the manifest every minute while visible and on return to the page; polling stops after publication.
 
 JAO’s [Core handbook](https://publicationtool.jao.eu/PublicationHandbook/Core_PublicationTool_Handbook_v2.2.pdf) lists active constraints at 13:30 D−1 and alpha/net positions at 15:50 D−1. All required feeds must be complete before the manifest is exposed.
 
@@ -220,7 +222,7 @@ delivery day at fifteen-minute intervals from 09:00 to 10:45 Berlin and tomorrow
 at half-hour intervals from 13:00 to 18:30. Each target polls one publisher and
 uses the scheduled date even when dispatch is delayed.
 
-Set `market_collector_alert_topic_arn` to a standard SNS topic in the collector region with a confirmed operator subscription. To use the [monitoring topic](../../../monitoring/infra/main.tf), apply its topic policy before enabling the schedules. For another topic, allow `cloudwatch.amazonaws.com` to publish from the exact `coppersushi-market-schedule-dropped` alarm ARN and your account.
+Set `market_collector_alert_topic_arn` to a standard SNS topic in the collector region with a confirmed operator subscription. To use the [monitoring topic](../../../monitoring/infra/main.tf), apply its topic policy before enabling the schedules. For another topic, authorize `cloudwatch.amazonaws.com` from your account and the exact alarm ARNs listed below, including `coppersushi-market-schedule-dropped`.
 
 | Operator notification | What to check |
 | --- | --- |
@@ -244,3 +246,43 @@ Collect the required delivery days before cutting consumers over. An on-demand
 historical poll establishes usability from its actual collection and validation onward.
 For a pre-archive decision deadline use the registered historical replay contract.
 Keep `market-data/` private; only the product's existing public CNEC output is served.
+
+### Critical Elements deadline alarms
+
+Set `critical_elements_first_delivery_day` once to the first delivery date covered by this rollout.
+Use the updated publisher image and grant the two alarms SNS publishing rights before enabling the check.
+Every five minutes, including the configured local deadline minute, the independent checker compares
+first-publication receipts with the deadline. The private S3 checkpoint at
+`market-data/decisions/cnec/deadline/checkpoint.json` lists overdue delivery dates in `missing`.
+For each date, inspect the sibling dated directory for the original deadline, observation time and recovery.
+Read the producer log for that date and any `incomplete-*.json` price-decision keys it identifies.
+
+`coppersushi-critical-elements-overdue` sends one notification while maps remain missing. An already recovered
+late map leaves dated evidence. `coppersushi-critical-elements-check-missing` monitors the successful
+check sample count. If it fires, inspect the checker schedule and its Lambda logs. Restore the checker
+and invoke it with an aware `scheduled_at` timestamp to catch up from its checkpoint.
+A conditional S3 lease serializes overlapping checks through metric delivery. A crashed check’s lease expires
+one minute after its Lambda timeout. The next check then resumes from the saved checkpoint.
+
+### Collector timeout notifications
+
+ENTSO-E and JAO share the EventBridge failure rule. Each Lambda still retries twice.
+The rule suppresses an exhausted invocation only when the collector confirms upstream read timeouts
+across the entire retry budget. Archive writes, malformed responses, HTTP errors, mixed failures
+and missing evidence still notify the operator.
+
+For a new publisher cutover, deploy its collector image and rule before enabling its routing flag.
+Grant the topic's resource policy permission for the CloudWatch alarms
+`coppersushi-market-entsoe-destination-failed`, `coppersushi-market-jao-destination-failed` and
+`coppersushi-market-entsoe-alert-delivery-failed`, in addition to the product and scheduler alarms.
+The first two cover Lambda destination delivery. The third covers the shared rule's SNS target.
+
+Verify a successful checker sample and evidence of product alarm entry, automatic recovery and a
+missing-check notification. Reuse verified rollout evidence while those alarm actions are unchanged.
+Use EventBridge's TestEventPattern on the deployed
+`coppersushi-entsoe-actionable-failure` rule. Exhausted `PublisherReadTimeoutOnly` and legacy
+`EntsoeReadTimeoutOnly` records stay quiet. Mixed, aged-out and unknown records match.
+Before cutover, send a labelled actionable record and a timeout-only control on
+`coppersushi-entsoe-failures`. Verify one rule invocation and one delivered SNS notification. Enable `route_jao_failures=true` or `route_entsoe_failures=true` for the verified
+publisher and apply a reviewed full plan. Confirm the Lambda destination and retry count.
+Set that publisher's flag to false to restore direct SNS delivery.

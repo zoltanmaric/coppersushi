@@ -1,4 +1,4 @@
-"""Runs PyPSA-Eur in the pinned sibling checkout and sanctions candidates. Design: wiki/pypsa-eur-sibling.md."""
+"""Runs PyPSA-Eur in the pinned sibling checkout and sanctions candidates. Design: coppersushi-wiki/pypsa-eur-sibling.md."""
 from coppersushi import PRODUCT
 
 import logging

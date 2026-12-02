@@ -1,18 +1,18 @@
 {
   "contract": {
-    "path": "wiki/price-forecasting/germany-luxembourg.md",
+    "path": "coppersushi-wiki/price-forecasting/germany-luxembourg.md",
     "sha256": "24dce5537228208f1e8cc9b9122f77aa1cfecb5fadecdd514ad7a5562600466b"
   },
   "evaluation": {
-    "path": "wiki/price-forecasting/evaluation.md",
-    "sha256": "55a221ef25d497c2a30b3a31997255fc602d672e862525faf22868ca71ac654c"
+    "path": "coppersushi-wiki/price-forecasting/evaluation.md",
+    "sha256": "1577ada544e85a396090957ce975cfaa6f69999cd734158c927f509e851c66ea"
   },
   "inputs": {
-    "path": "wiki/price-forecasting/data-sources.md",
+    "path": "coppersushi-wiki/price-forecasting/data-sources.md",
     "sha256": "ff57872e1e9642e54b03c81d32c2989eefd08876cb83e522e574738302378df2"
   },
   "infrastructure": {
-    "path": "wiki/price-forecasting/forecast-infrastructure.md",
-    "sha256": "41dab83dcb914f136fa68785b616b536aacff3ef4a797242f0c6afe966ec88ea"
+    "path": "coppersushi-wiki/price-forecasting/forecast-infrastructure.md",
+    "sha256": "d723540a5ed92da7058ae25cb53ac1aa5e43570a5c153941f1fafd36c602ef2b"
   }
 }

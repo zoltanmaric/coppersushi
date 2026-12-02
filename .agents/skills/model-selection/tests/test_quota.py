@@ -122,6 +122,69 @@ class QuotaTest(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertFalse(self.log.exists())
 
+    def test_weekly_projection_redeems_early_at_observed_pace(self):
+        now = datetime.now(timezone.utc)
+        epoch = int(now.timestamp())
+        week = window(86, duration=10080, reset=epoch + 5 * 86400)
+        self.seed_primary([(now - timedelta(hours=1), week | {"usedPercent": 81})])
+        payload = response(primary=week)
+        expiries = [epoch + 11 * 3600, epoch + 29 * 3600]
+        credit = {"status": "available", "resetType": "codexRateLimits"}
+        payload["rateLimitResetCredits"] = {"credits": [
+            credit | {"expiresAt": expiry} for expiry in reversed(expiries)
+        ]}
+        projection = self.record(payload)["codex"]["primary"]["weeklyProjection"]
+        self.assertAlmostEqual(projection["pointsPerHour"], 5, delta=0.01)
+        first, second = projection["suggestions"]
+        for suggestion, hours, expiry in zip((first, second), (2.8, 22.8), expiries):
+            self.assertEqual(suggestion["reason"], "depletion")
+            self.assertEqual(suggestion["expiresAt"], expiry)
+            self.assertAlmostEqual(suggestion["depletesAt"], epoch + hours * 3600, delta=15)
+        self.assertAlmostEqual(projection["depletionWithoutFurtherResetAt"], epoch + 42.8 * 3600, delta=20)
+
+    def test_ineligible_expiry_cannot_fund_later_usage(self):
+        now = datetime.now(timezone.utc)
+        epoch = int(now.timestamp())
+        week = window(10, duration=10080, reset=epoch + 2 * 86400)
+        self.seed_primary([(now - timedelta(hours=1), week | {"usedPercent": 5})])
+        payload = response(primary=week)
+        payload["rateLimitResetCredits"] = {"credits": [
+            {"status": "available", "resetType": "codexRateLimits", "expiresAt": epoch + 3600}
+        ]}
+        projection = self.record(payload)["codex"]["primary"]["weeklyProjection"]
+        self.assertEqual(projection["suggestions"][0]["reason"], "checkEligibility")
+        self.assertAlmostEqual(projection["depletionWithoutFurtherResetAt"], epoch + 18 * 3600, delta=20)
+
+        # Either covered allowance can qualify. Ignore an older short-window
+        # reading once it would have refreshed before the credit expires.
+        for short_refresh, expected in [
+            (epoch + 2 * 3600, "beforeExpiry"),
+            (epoch + 3600, "beforeExpiry"),
+            (epoch + 60, "checkEligibility"),
+        ]:
+            payload["rateLimitsByLimitId"]["codex"]["secondary"] = window(90, reset=short_refresh)
+            plan = self.record(payload)["codex"]["primary"]["weeklyProjection"]
+            self.assertEqual(plan["suggestions"][0]["reason"], expected)
+            expected_hours = 21 if expected == "beforeExpiry" else 18
+            self.assertAlmostEqual(plan["depletionWithoutFurtherResetAt"], epoch + expected_hours * 3600, delta=20)
+
+    def test_expiry_without_measured_rate_is_a_deadline(self):
+        epoch = int(datetime.now(timezone.utc).timestamp())
+        week = window(40, duration=10080, reset=epoch + 86400)
+        payload = response(primary=week)
+        credit = {"status": "available", "resetType": "codexRateLimits"}
+        expiry = epoch + 3600
+        payload["rateLimitResetCredits"] = {"credits": [
+            credit | {"expiresAt": epoch - 1}, credit | {"expiresAt": expiry},
+            credit | {"expiresAt": epoch + 300, "status": "used"},
+        ]}
+        projection = self.record(payload)["codex"]["primary"]["weeklyProjection"]
+        self.assertIsNone(projection["pointsPerHour"])
+        self.assertIsNone(projection["depletionWithoutFurtherResetAt"])
+        self.assertEqual(projection["suggestions"], [
+            {"depletesAt": None, "expiresAt": expiry, "reason": "beforeExpiry"},
+        ])
+
     def test_concurrent_writes_persist(self):
         with ThreadPoolExecutor(max_workers=8) as executor:
             list(executor.map(lambda percent: self.record(response(primary=window(percent))), range(8)))

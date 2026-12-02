@@ -22,6 +22,11 @@ QUANTILES = (.025, .25, .5, .75, .975)
 QUANTILE_LOSS = "MultiQuantile:alpha=0.025,0.25,0.5,0.75,0.975"
 
 
+def scheduled_fit_date(delivery_day: date) -> date:
+    """The current refit policy serves each month with its first delivery day's fit."""
+    return delivery_day.replace(day=1)
+
+
 @dataclass(frozen=True)
 class RunConfig:
     """Validated execution settings; dates are dates, not serialized strings.
@@ -102,8 +107,8 @@ class RunConfig:
                 raise ValueError(f"{name} must be a date")
         if not self.history_start <= self.train_start < self.evaluation_start < self.end_exclusive:
             raise ValueError("Invalid chronological monthly fold dates")
-        if self.evaluation_start.day != 1 or self.end_exclusive.day != 1:
-            raise ValueError("Evaluation boundaries must be first days of months")
+        if self.train_start >= scheduled_fit_date(self.evaluation_start):
+            raise ValueError("Training must begin before the first evaluated month's fit")
         for name, kind in (("snapshot_id", SnapshotId), ("catboost", CatBoostSettings),
                            ("bootstrap", BootstrapSettings), ("tolerance", Tolerance)):
             if not isinstance(getattr(self, name), kind):

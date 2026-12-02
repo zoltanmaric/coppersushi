@@ -1,0 +1,2 @@
+delivery_date: ${globals:delivery_date}
+require_complete: true
