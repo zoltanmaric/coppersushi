@@ -78,9 +78,11 @@ flowchart TB
     editions --> reader
     receipts --> reader
     models --> reader
-    reader -->|Verified quarters and first-read time| exporter["Observatory exporter"]
-    scheduler["EventBridge Scheduler"] -->|Schedule state and workflow version at export| exporter
-    registry["Named forecast pipelines · Kedro"] -->|Source-matched graph topology| exporter
+    reader -->|Optional verified daily editions and first-read times| exporter["Observatory exporter"]
+    scheduler["EventBridge Scheduler"] -->|Optional schedule state and workflow version| exporter
+    savedRun[("Saved backtest run · local")] -->|Verified results and run source revision| exporter
+    review[("MLflow · local")] -->|Latest review for the saved run| exporter
+    registry["Named forecast pipelines · Kedro"] -->|Graph topology matched to saved run revision| exporter
     exporter -->|Write offline pages, graphs and data| files["Export directory"]
     files -->|Open in browser| viewer["Forecast Observatory"]
     click fit "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
