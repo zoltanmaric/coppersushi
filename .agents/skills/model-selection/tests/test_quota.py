@@ -122,6 +122,23 @@ class QuotaTest(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertFalse(self.log.exists())
 
+    def test_weekly_pace_warning_uses_observed_spend_and_ignores_short_bursts(self):
+        now = datetime.now(timezone.utc)
+        refresh = int(now.timestamp()) + 6 * 86400
+        current = window(10, duration=10080, reset=refresh)
+        for minutes, starting_usage, expect_warning in [(65, 2, True), (5, 2, False), (65, 8, False)]:
+            with self.subTest(minutes=minutes, starting_usage=starting_usage):
+                self.seed_primary([
+                    (now - timedelta(minutes=minutes), current | {"usedPercent": starting_usage})
+                ])
+                summary = self.record(response(primary=current))["codex"]["primary"]
+                if expect_warning:
+                    warning = summary["weeklyPaceWarning"]
+                    self.assertEqual(warning["observedSpendPoints"], 8)
+                    self.assertAlmostEqual(warning["budgetedSpendPoints"], 0.73, delta=0.02)
+                else:
+                    self.assertNotIn("weeklyPaceWarning", summary)
+
     def test_weekly_projection_redeems_early_at_observed_pace(self):
         now = datetime.now(timezone.utc)
         epoch = int(now.timestamp())

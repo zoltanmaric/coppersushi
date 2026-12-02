@@ -8,8 +8,8 @@ description: Handles “chisel” on a brainstorming branch, PR or stack. Prepar
 Use this workflow for standalone PRs and native GitHub stacks, including read-only reviews.
 Resolve the base and repository from the checkout. For access failures, use the
 GitHub CLI troubleshooting skill (`.agents/skills/gh/SKILL.md`). Before delegating an independent
-review, follow the model-selection skill (`.agents/skills/model-selection/SKILL.md`) and the
-available host permissions.
+review, follow the model-selection skill (`.agents/skills/model-selection/SKILL.md`).
+Check quota and relay any pacing warning before launching. Follow host permissions.
 
 ## Brainstorm and chisel
 
