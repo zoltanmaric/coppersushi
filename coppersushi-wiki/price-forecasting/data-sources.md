@@ -24,6 +24,8 @@ For a revision marked witnessed, replay requires a receipt at or before the cuto
 
 The frozen training and evaluation contract below uses SMARD. For daily issuance the shared archive selects ENTSO-E first, permits SMARD, and permits JAO spreads with an eligible free-source anchor. It records each input’s edition and rejects conflicting direct prices.
 
+ENTSO-E’s A44 gateway can return HTTP 599 with the single error `uu-gateway-router/connectTimeout`. This indicates that the gateway timed out reaching its service. A later failed poll can coexist with a complete archived edition for the same delivery day. Check receipt times and interval coverage when assessing impact. See the [collector notification contract](../../coppersushi/infra/lambda/README.md#collector-timeout-notifications).
+
 [SMARD's Germany–Luxembourg price feed](https://www.smard.de/app/chart_data/4169/DE/index_quarterhour.json), filter `4169`, provides the weekly quarter-hour series. The diagnostic collector records the exact requests. October 2025–September 2026 contains 35,040 quarter-hours with native market resolution. Attribute Bundesnetzagentur | SMARD.de.
 
 [EPEX SPOT’s auction timetable](https://www.epexspot.com/sites/default/files/download_center_files/sdac-fallback-manual.pdf) places gate closure at 12:00 local time and preliminary results at 12:55. [SMARD’s market data description](https://www.smard.de/page/en/wiki-article/6076/5976) allows two hours after gate closure for day-ahead price delivery, or 14:00 local time. The collector uses that time as its alert threshold.

@@ -267,9 +267,11 @@ one minute after its Lambda timeout. The next check then resumes from the saved 
 ### Collector timeout notifications
 
 ENTSO-E and JAO share the EventBridge failure rule. Each Lambda still retries twice.
-The rule suppresses an exhausted invocation only when the collector confirms upstream read timeouts
-across the entire retry budget. Archive writes, malformed responses, HTTP errors, mixed failures
-and missing evidence still notify the operator.
+The rule suppresses an exhausted invocation only when the collector confirms upstream timeouts
+across the entire retry budget. Eligible failures are upstream read timeouts and ENTSO-E HTTP 599
+responses whose archived error map contains only `uu-gateway-router/connectTimeout`. Other HTTP errors,
+archive failures and missing evidence still notify the operator. When a poll fails, its alert includes
+earlier diagnosed poll failures from the same invocation, including zones that subsequently recovered.
 
 For a new publisher cutover, deploy its collector image and rule before enabling its routing flag.
 Grant the topic's resource policy permission for the CloudWatch alarms

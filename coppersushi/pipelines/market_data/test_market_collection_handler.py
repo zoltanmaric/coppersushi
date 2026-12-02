@@ -175,10 +175,19 @@ def test_smard_publication_window(monkeypatch, delivery, observed, status, body,
 
 @pytest.mark.parametrize(("publisher", "zone", "first_failure", "suppress"), [
     ("entsoe", "DE-LU", "timeout", True),
+    ("entsoe", "DE-LU", "gateway", True),
+    ("entsoe", "DE-LU", "mixed_gateway", False),
+    ("entsoe", "DE-LU", "wrong_status", False),
+    ("entsoe", "DE-LU", "bad_gateway_body", False),
+    ("entsoe", "DE-LU", "nonstandard_json", False),
+    ("entsoe", "DE-LU", "duplicate_key", False),
+    ("jao", "CORE", "gateway", False),
     ("entsoe", "DE-LU", "malformed", False),
     ("entsoe", "DE-LU", "connection", False),
     ("entsoe", "DE-LU", "credentials", False),
     ("entsoe", "DE-LU", "archive", False),
+    ("entsoe", "DE-LU", "marker_write", False),
+    ("entsoe", "DE-LU", "marker_list", False),
     ("jao", "CORE", "timeout", True),
     ("jao", "CORE", "malformed", False),
     ("jao", "CORE", "archive", False),
@@ -200,6 +209,15 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
 
     def respond(req, timeout):
         if index == 0:
+            if first_failure in {"gateway", "mixed_gateway", "wrong_status", "bad_gateway_body", "nonstandard_json", "duplicate_key"}:
+                fixture = "entsoe_gateway_mixed.json" if first_failure == "mixed_gateway" else "entsoe_gateway_timeout.json"
+                if first_failure in {"nonstandard_json", "duplicate_key"}:
+                    fixture = f"entsoe_gateway_{first_failure}.json"
+                body = (Path(__file__).parent / "fixtures" / fixture).read_bytes()
+                if first_failure == "bad_gateway_body":
+                    body = body.rstrip() + b" " * 512 + b"malformed"
+                status = 527 if first_failure == "wrong_status" else 599
+                raise HTTPError(req.full_url, status, "gateway error", {}, BytesIO(body))
             if first_failure == "malformed":
                 return addinfourl(BytesIO(b"<malformed"), {}, req.full_url, 200)
             if first_failure == "connection":
@@ -215,10 +233,19 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
 
     put = store.put_object
     def archive(**kwargs):
+        if first_failure == "marker_write" and kwargs["Key"].startswith("market-data/timeout-only-executions/"):
+            raise OSError("marker storage unavailable")
         if index == 0 and first_failure == "archive":
             raise TimeoutError("archive write timed out")
         return put(**kwargs)
 
+    paginate = store.paginate
+    def list_archive(**kwargs):
+        if index == 0 and first_failure == "marker_list" and kwargs["Prefix"].startswith("market-data/timeout-only-executions/"):
+            raise OSError("marker listing unavailable")
+        return paginate(**kwargs)
+
+    monkeypatch.setattr(store, "paginate", list_archive)
     monkeypatch.setattr(store, "put_object", archive)
     monkeypatch.setitem(collect_market_editions._REQUEST, publisher, build_request)
     monkeypatch.setattr(collect_market_editions, "urlopen", respond)
@@ -231,5 +258,79 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
     diagnostics = read_day_diagnostics(store, "test", DAY, datetime.now(UTC) + timedelta(seconds=1))
     assert diagnostics[-1].transport_failure == "upstream_read_timeout"
     assert {(record.publisher, record.zone) for record in diagnostics} == {(publisher, zone)}
+    if first_failure == "marker_list":
+        assert "Verified timeout-only executions: 2/3" in str(failed.value)
+    if first_failure == "marker_write":
+        assert "marker storage unavailable" in str(failed.value) and str(invocation.aws_request_id) in str(failed.value)
+        assert all(str(record.attempt_id) in str(failed.value) for record in diagnostics)
+    if first_failure == "archive":
+        assert str(invocation.aws_request_id) in str(failed.value)
     if suppress:
         assert len(diagnostics) == 3 and all(str(record.attempt_id) in str(failed.value) for record in diagnostics)
+
+
+@pytest.mark.parametrize("final_status", [408, 429])
+def test_alert_identifies_earlier_failure_for_recovered_zone(monkeypatch, final_status):
+    store = CollectorS3()
+    monkeypatch.setenv("COPPERSUSHI_MARKET_ASYNC_ATTEMPTS", "3")
+    monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
+    monkeypatch.setenv("ENTSOE_API_TOKEN", "test-key")
+    monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
+    responses = iter([527, 408, 200, 408, 200, final_status])
+
+    def respond(req, timeout):
+        status = next(responses)
+        if status == 408:
+            raise TimeoutError("read timed out")
+        if status == 429:
+            raise HTTPError(req.full_url, status, "throttled", {"Retry-After": "900"}, BytesIO())
+        if status == 527:
+            raise HTTPError(req.full_url, status, "unknown gateway failure", {}, BytesIO())
+        return addinfourl(BytesIO(b"<Publication_MarketDocument><type>A44</type></Publication_MarketDocument>"),
+                          {}, req.full_url, status)
+
+    monkeypatch.setattr(collect_market_editions, "urlopen", respond)
+    event = {"publisher": "entsoe", "delivery_day": DAY.isoformat(), "zones": ["BE", "HR"]}
+    invocation = SimpleNamespace(aws_request_id=str(uuid4()))
+    for _ in range(3):
+        with pytest.raises(RuntimeError) as failed:
+            market_collection_handler.handler(event, invocation)
+    assert type(failed.value) is RuntimeError
+    current, earlier = str(failed.value).split(". Earlier attempts: ")
+    assert "HR attempt" in current and "BE attempt" not in current
+    assert "BE attempt" in earlier and "HTTP 527" in earlier
+
+
+@pytest.mark.parametrize("evidence_error", ["incomplete_body", "failed_read", "failed_history"])
+def test_alert_keeps_zone_failures_when_timeout_evidence_is_unavailable(monkeypatch, evidence_error):
+    store = CollectorS3()
+    monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
+    monkeypatch.setenv("ENTSOE_API_TOKEN", "test-key")
+    monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
+    statuses = iter([599, 527])
+
+    class StalledBody(BytesIO):
+        def read(self, *args):
+            raise TimeoutError("no response body")
+
+    def respond(req, timeout):
+        status = next(statuses)
+        body = StalledBody() if status == 599 and evidence_error == "incomplete_body" else BytesIO()
+        raise HTTPError(req.full_url, status, "gateway error", {}, body)
+
+    def fail_read(*args, **kwargs):
+        raise OSError("archive unavailable")
+
+    if evidence_error == "failed_read":
+        monkeypatch.setattr(market_collection_handler, "read_response", fail_read)
+    elif evidence_error == "failed_history":
+        monkeypatch.setattr(market_collection_handler, "read_invocation_failures", fail_read)
+    monkeypatch.setattr(collect_market_editions, "urlopen", respond)
+    event = {"publisher": "entsoe", "delivery_day": DAY.isoformat(), "zones": ["BE", "HR"]}
+    with pytest.raises(RuntimeError) as failed:
+        market_collection_handler.handler(event, SimpleNamespace(aws_request_id=str(uuid4())))
+    assert type(failed.value) is RuntimeError
+    message = str(failed.value)
+    for zone, status in (("BE", 599), ("HR", 527)):
+        assert f"{DAY} {zone} attempt" in message and f"HTTP {status}" in message
+    assert ("no response body" if evidence_error == "incomplete_body" else "archive unavailable") in message
