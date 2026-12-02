@@ -19,6 +19,7 @@ published_model_version:
 
 backtest.day_ahead_features:
   type: forecasts.datasets.BacktestFeatureTable
+  config_path: ${globals:catalog_bindings.config_path}
   snapshot_path: ${globals:catalog_bindings.snapshot_path}
   file_format: parquet
   filepath: ${globals:catalog_bindings.backtest_output}/features.parquet

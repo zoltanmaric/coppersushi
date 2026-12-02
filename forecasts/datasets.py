@@ -21,6 +21,7 @@ from forecasts.model.feature_evidence import feature_metadata, read_feature_arti
 from forecasts.model.tables import Features
 from forecasts.inputs.snapshot import read_local, read_manifest
 from forecasts.provenance import digest
+from forecasts.run_directory import bind_run_config
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.version import PRICE_MODEL, SEASONAL_MODEL, version_fingerprint, version_id
 from forecasts.market import quarters
@@ -145,21 +146,26 @@ class PriceTable(EagerPolarsDataset):
 class BacktestFeatureTable(PriceTable):
     """Seal feature values and source revisions together when the feature pipeline writes its output."""
 
-    def __init__(self, *, filepath: str, snapshot_path: str, file_format: str, metadata: dict | None = None) -> None:
+    def __init__(self, *, filepath: str, snapshot_path: str, file_format: str, metadata: dict | None = None,
+                 config_path: str | None = None) -> None:
         super().__init__(filepath=filepath, file_format=file_format, metadata=metadata)
         self.file = Path(filepath)
         self.snapshot = VerifiedPriceSnapshot(snapshot_path, str(self.file.parent / "config.json"))
+        self.write_config = RunConfigDataset(config_path) if config_path else self.snapshot.config
         self.reader_prices: DataFrame[PriceVersions] | None = None
 
     def prices(self) -> DataFrame[PriceVersions]:
         return self.snapshot.load() if self.reader_prices is None else self.reader_prices
 
     def save(self, data: pl.DataFrame) -> None:
-        fields = feature_metadata(data, price_revisions_sha256(self.prices()), self.snapshot.config.load())
-        self.file.parent.mkdir(parents=True, exist_ok=True)
+        if not self.snapshot.config.filepath.exists():
+            bind_run_config(self.file.parent, self.write_config.load())
+        config = self.snapshot.config.load()
+        rows = Features.validate(data)
+        fields = feature_metadata(rows, price_revisions_sha256(self.prices()), config)
         with TemporaryDirectory(dir=self.file.parent) as temp:
             staged = Path(temp) / self.file.name
-            data.write_parquet(staged, metadata=fields)
+            rows.write_parquet(staged, metadata=fields)
             staged.replace(self.file)
 
     def load(self) -> DataFrame[Features]:

@@ -223,6 +223,8 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
     from kedro.framework.session import KedroSession
     from kedro.framework.startup import bootstrap_project
     from forecasts.inputs.tests.test_snapshot import history as snapshot_history
+    from datetime import date
+    from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
     from unittest.mock import patch
 
     project = tmp_path / "forecasts"
@@ -251,10 +253,12 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
             (local / "parameters.yml").write_text(json.dumps(binding))
         with KedroSession.create(project_path=project, env="local", runtime_params=binding if name == "cli" else {}) as session:
             context = session.load_context()
-            assert price in context.catalog.load("price_history")["price_eur_mwh"]
-            context.catalog.save("backtest.day_ahead_features", pl.DataFrame({"value": [price]}))
+            prices = context.catalog.load("price_history")
+            assert price in prices["price_eur_mwh"]
+            features = build_day_ahead_price_features(prices, [historical_feature_request(date.fromisoformat(delivery_day), False)])
+            context.catalog.save("backtest.day_ahead_features", features)
             session.run(pipeline_names=["inference"], to_outputs=["inference.delivery_intervals"])
-        assert pl.read_parquet(output / "features.parquet")["value"].item() == price
+        assert pl.read_parquet(output / "features.parquet").equals(features)
         rows = pl.read_parquet(project / f"data/issues/{delivery_day}/delivery_quarters.parquet")
         assert rows["delivery_date"].dt.to_string().unique().to_list() == [delivery_day]
         assert rows.height == (92 if name == "yaml" else 100)
