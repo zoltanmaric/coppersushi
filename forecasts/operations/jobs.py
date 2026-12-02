@@ -17,7 +17,7 @@ from forecasts import daily
 from forecasts.config import MODEL_METHOD, RunConfig, scheduled_fit_date
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
-from forecasts.model.version import version_fingerprint, version_id
+from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.monthly_fit import fit_bundle
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256, StoredObject, sha256, under
@@ -112,11 +112,11 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                 raise ValueError(f"Fit bundle artifact checksum changed: {name}")
             files[name] = store.retain(f"bundles/{run_id}/{name}", data)
         authority = FitAuthority(fit_day=fit_day, fit_cutoff=cutoff(fit_day), run_id=run_id,
-                                 model_version_id=manifest.model_version_id,
                                  revision=manifest.code_revision, image_digest=settings.image_digest,
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
-        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json")))
+        # The immutable pointer is also consumed by earlier release images.
+        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json", exclude={"model_version_id"})))
         winner, accepted, _ = _resolve_fit(store, settings, fit_day)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
         return report
@@ -154,7 +154,9 @@ def issue(settings: Settings, delivery_day: date, trace: Trace) -> Report:
         if not issued:
             report["scientific_miss"] = json.loads(raw)
             raise ValueError(f"Issue missed for {delivery_day}: {report['scientific_miss']['reason']}")
-        _validate_edition(raw, settings, delivery_day, authority)
+        edition = _validate_edition(raw, settings, delivery_day, authority)
+        # Existing witness and rollback readers require the original wire schema.
+        raw = edition.model_dump_json(exclude={"model_version_id", "selected_model"}, exclude_unset=True).encode()
         if live and _now() >= deadline:
             raise ValueError(f"Publication deadline elapsed before S3 PUT for {delivery_day}")
         version = store.create(_issue_path(delivery_day), raw)
@@ -361,7 +363,7 @@ def _receipt(store: Artifacts, settings: Settings, day: date, issue_object: Stor
 
 def _reader_payload(issue_object: StoredObject, fit_report: Report, receipt: Report | None) -> Report:
     data = json.loads(issue_object.data)
-    data["fit_receipt"] = fit_report
+    data.update(model_version_id=fit_report["model_version_id"], selected_model=PRICE_MODEL, fit_receipt=fit_report)
     if receipt is not None:
         data["availability"] = receipt
     return data
