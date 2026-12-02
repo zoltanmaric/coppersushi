@@ -47,10 +47,10 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
     SequentialRunner().run(inspect_delivery_interval(), catalog)
     assert catalog.load("forecast_trace") == trace.model_dump(mode="json")
     assert trace.training_window.end_exclusive == date(2026, 4, 1)
-    assert trace.scoring_truth.version_id == late["version_id"]
-    assert trace.later_training_label is not None
-    assert trace.later_training_label.first_fit_using_quarter == date(2026, 5, 1)
-    assert trace.later_training_label.revision.version_id == original["version_id"]
+    assert trace.evaluation_price_actual.version_id == late["version_id"]
+    assert trace.later_training_price_actual is not None
+    assert trace.later_training_price_actual.first_training_window_end == date(2026, 5, 1)
+    assert trace.later_training_price_actual.revision.version_id == original["version_id"]
     lag, = [r for r in trace.lag_revisions if r.lag_days == 1]
     assert lag.price_eur_mwh == trace.model_inputs["price_lag_1"]
     assert lag.valid_utc == delivery - timedelta(days=1)

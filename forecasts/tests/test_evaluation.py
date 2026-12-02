@@ -11,7 +11,7 @@ from forecasts.model.window import required_training_window
 from forecasts.model.operations import execute
 from pandera.errors import SchemaError
 import polars as pl
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from dataclasses import replace
 
 from forecasts.config import BootstrapSettings, FEATURES, RunConfig
@@ -264,6 +264,9 @@ class EvaluationTests(unittest.TestCase):
                                    right_on="valid_utc", how="left", validate="1:1")
             self.assertTrue(paired["target"].equals(paired["price_eur_mwh"]))
             restored_fit, = json.loads((restored / "fit_diagnostics.json").read_bytes())
+            first_publication = datetime.fromisoformat(fresh_fit.pop("published_at"))
+            replay_publication = datetime.fromisoformat(restored_fit.pop("published_at"))
+            self.assertLessEqual(first_publication, replay_publication)
             self.assertEqual(fresh_fit, restored_fit)
             self.assertEqual((restored / "models/2026-03-01/prices.cbm").read_bytes(),
                              (original / "models/2026-03-01/prices.cbm").read_bytes())

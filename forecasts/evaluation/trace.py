@@ -40,8 +40,8 @@ class LagRevision(PriceRevision):
     lag_days: int
 
 
-class TrainingLabel(BaseModel):
-    first_fit_using_quarter: date
+class TrainingPriceActual(BaseModel):
+    first_training_window_end: date
     label_cutoff_utc: AwareDatetime
     revision: PriceRevision
 
@@ -53,7 +53,7 @@ class ForecastTrace(BaseModel):
     information_cutoff_utc: AwareDatetime
     snapshot_id: str
     training_window: TrainingWindow
-    fit_label_cutoff_utc: AwareDatetime
+    training_price_cutoff_utc: AwareDatetime
     training_rows: int
     model_version_id: str
     model_file: str
@@ -61,8 +61,8 @@ class ForecastTrace(BaseModel):
     model_inputs: dict[str, int | float | None]
     forecast_eur_mwh: dict[str, float]
     lag_revisions: list[LagRevision]
-    scoring_truth: PriceRevision
-    later_training_label: TrainingLabel | None
+    evaluation_price_actual: PriceRevision
+    later_training_price_actual: TrainingPriceActual | None
 
 
 def _quarter(table: pl.DataFrame, delivery_utc: datetime, key: str = "delivery_utc") -> pl.DataFrame:
@@ -105,8 +105,8 @@ def _lag_evidence(selections: DataFrame[CutoffPriceRevisions], lag_matches: Data
     return [LagRevision.model_validate(revision) for revision in evidence.to_dicts()]
 
 
-def _training_label(examples: TrainingExamplesByWindow, labels: TrainingPriceActualsByWindow, window: TrainingWindow, features: DataFrame[Features],
-                    prices: DataFrame[PriceVersions]) -> TrainingLabel:
+def _training_price_actual(examples: TrainingExamplesByWindow, labels: TrainingPriceActualsByWindow, window: TrainingWindow, features: DataFrame[Features],
+                    prices: DataFrame[PriceVersions]) -> TrainingPriceActual:
     """Follow a retained training example to the label selection used for that fit."""
     quarter = features["delivery_utc"].item()
     partition = window.end_exclusive.isoformat()
@@ -117,7 +117,7 @@ def _training_label(examples: TrainingExamplesByWindow, labels: TrainingPriceAct
         raise ValueError(f"Saved label for {quarter} differs from the snapshot at fit cutoff {window.label_cutoff_utc}")
     if not training.select(features.columns).equals(features) or training["target"].item() != label["price_eur_mwh"].item():
         raise ValueError(f"Training example for {quarter} differs from the saved model inputs or eligible label")
-    return TrainingLabel(first_fit_using_quarter=window.end_exclusive, label_cutoff_utc=window.label_cutoff_utc,
+    return TrainingPriceActual(first_training_window_end=window.end_exclusive, label_cutoff_utc=window.label_cutoff_utc,
                          revision=PriceRevision.model_validate(label.row(0, named=True)))
 
 
@@ -153,17 +153,17 @@ def trace_delivery_interval(delivery_utc: datetime, bundle: FitBundle, prices: D
     next_fit = min((effective for effective in bundle.fits if effective > day), default=None)
     label = None
     if next_fit is not None:
-        label = _training_label(examples, labels, TrainingWindow(start=config.train_start, end_exclusive=next_fit), features, prices)
+        label = _training_price_actual(examples, labels, TrainingWindow(start=config.train_start, end_exclusive=next_fit), features, prices)
 
     return ForecastTrace(
         delivery_utc=delivery_utc, information_cutoff_utc=features["information_cutoff_utc"].item(),
         snapshot_id=config.snapshot_id, training_window=TrainingWindow(start=config.train_start, end_exclusive=fit_day),
-        fit_label_cutoff_utc=fit.fit_cutoff, training_rows=fit.training_rows,
+        training_price_cutoff_utc=fit.fit_cutoff, training_rows=fit.training_rows,
         model_version_id=fit.model_version_id, model_file=str(model_file), model_sha256=fit.files_sha256[model_file.name],
         model_inputs=features.select(config.features[selected_model]).row(0, named=True),
         forecast_eur_mwh={str(q): row[f"{selected_model}_q{q}"] for q in config.quantiles},
         lag_revisions=_lag_evidence(selected, lags, features, prices),
-        scoring_truth=PriceRevision.model_validate(truth), later_training_label=label)
+        evaluation_price_actual=PriceRevision.model_validate(truth), later_training_price_actual=label)
 
 
 class ForecastTraceDataset(JSONDataset):

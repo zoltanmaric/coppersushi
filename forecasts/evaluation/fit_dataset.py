@@ -1,7 +1,7 @@
 """Publish and verify the native fitted models consumed by one backtest."""
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
 from hashlib import sha256
@@ -45,6 +45,7 @@ class ScheduledFit(BaseModel):
 
 
 def plan_training_schedule(config: RunConfig) -> dict[date, ScheduledFit]:
+    """Assign each evaluation day to its model version’s expanding training window."""
     days = (config.evaluation_start + timedelta(days=i)
             for i in range((config.end_exclusive - config.evaluation_start).days))
     return {window.end_exclusive: ScheduledFit(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
@@ -68,6 +69,7 @@ class FoldReport(BaseModel):
 
 class FitRecord(FoldReport):
     """Provenance required before native model bytes can serve a forecast."""
+    published_at: AwareDatetime | None = None
     train_start: date
     snapshot_id: Fingerprint
     config_sha256: Fingerprint
@@ -257,7 +259,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                     (directory / "reference.json").write_bytes(canonical(data.references[day]))
                     (directory / "failures.json").write_bytes(b"{}")
                     training_rows = model.training_rows
-                records.append(FitRecord(train_start=plan.window.start, first_delivery_day=day,
+                records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.window.start, first_delivery_day=day,
                     end_exclusive=plan.forecast_end_exclusive, fit_cutoff=plan.window.label_cutoff_utc,
                     snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
                     training_rows=training_rows, reference=data.references[day], fit_failures={},
@@ -313,7 +315,7 @@ def _verified_legacy_records(output: Path, records: list[dict] | None, config: R
 
 
 class FitComponent(StrEnum):
-    TRAINING_WINDOWS = "training_windows"
+    TRAINING_SCHEDULE = "training_schedule"
     PRICE_MODELS = "price_models"
     SEASONAL_REFERENCES = "seasonal_references"
     SCHEDULED_FITS = "scheduled_model_versions"
@@ -334,9 +336,11 @@ class FitComponentDataset(MemoryDataset):
             day = fit.first_delivery_day
             record = fit.model_dump(mode="json")
             match self.component:
-                case FitComponent.TRAINING_WINDOWS:
+                case FitComponent.TRAINING_SCHEDULE:
                     value = {"train_start": record["train_start"], "train_end_exclusive": day.isoformat(),
-                             "label_cutoff_utc": record["fit_cutoff"]}
+                             "actuals_cutoff_utc": record["fit_cutoff"],
+                             "forecast_start": max(config.evaluation_start, day).isoformat(),
+                             "forecast_end_exclusive": record["end_exclusive"]}
                 case FitComponent.PRICE_MODELS:
                     value = {"training_rows": record["training_rows"], "models_sha256": {
                         f"{name}.cbm": fit.files_sha256[f"{name}.cbm"] for name in config.features}}

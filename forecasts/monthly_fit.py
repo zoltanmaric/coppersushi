@@ -121,7 +121,8 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         model_hashes = {file.name: artifacts[str(file.relative_to(staging))] for file in model_dir.iterdir()}
         fingerprint = version_fingerprint(model_hashes, config.snapshot_id, window.start, fit_day,
                                           window.label_cutoff_utc, fitted.training_rows)
-        manifest.update(model_fingerprint=fingerprint, model_version_id=version_id(fit_day, fingerprint))
+        manifest.update(model_fingerprint=fingerprint, model_version_id=version_id(fit_day, fingerprint),
+                        published_at=datetime.now(timezone.utc).isoformat())
         run_id = identity(manifest)[:24]
         (staging / "manifest.json").write_bytes(canonical(dict(manifest, run_id=run_id)))
         _publish(staging, output)

@@ -133,18 +133,17 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     if not monthly_bundle and not config.evaluation_start <= day < config.end_exclusive:
         raise ValueError("Delivery day is outside the saved monthly fit window")
     window = required_training_window(day, config.train_start)
+    training_rows = sum(1 for _ in quarters(window.start, fold))
     if monthly_bundle:
         if manifest.training_window is not None and manifest.training_window != window:
             raise ValueError(f"Training window in fit {manifest.run_id} does not match the requested month and config")
-        expected = sum(1 for _ in quarters(window.start, window.end_exclusive))
-        if (manifest.fit_cutoff_utc != window.label_cutoff_utc or not expected
-                or manifest.training_rows != expected or manifest.expected_training_rows != expected):
-            raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {expected} quarters")
+        if (manifest.fit_cutoff_utc != window.label_cutoff_utc or not training_rows
+                or manifest.training_rows != training_rows or manifest.expected_training_rows != training_rows):
+            raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {training_rows} quarters")
     reference = _SavedReference.model_validate_json(reference_file.read_bytes()).to_reference(config)
     models = read_model_files(model_dir, config.features.keys(), verify_model=verify)
     model_hashes = {path.name: manifest.artifacts[path.relative_to(run).as_posix()]
                     for path in [reference_file, failures_file, *(model_dir / f"{name}.cbm" for name in models)]}
-    training_rows = manifest.training_rows if monthly_bundle else sum(1 for _ in quarters(window.start, fold))
     fingerprint = version_fingerprint(model_hashes, config.snapshot_id, window.start, fold,
                                       window.label_cutoff_utc, training_rows)
     model_version = version_id(fold, fingerprint)
@@ -498,6 +497,7 @@ class RunManifest(BaseModel):
     artifacts: dict[str, _Digest]
     model_version_id: _Nonempty | None = None
     model_fingerprint: _Digest | None = None
+    published_at: AwareDatetime | None = None
     kind: str | None = None
     fit_day: date | None = None
     training_window: TrainingWindow | None = None

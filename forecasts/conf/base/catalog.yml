@@ -185,7 +185,7 @@ forecast_trace:
 prepare_scheduled_model_versions.training_schedule: &fit_component
   type: forecasts.evaluation.fit_dataset.FitComponentDataset
   filepath: ${globals:catalog_bindings.backtest_output}
-  component: training_windows
+  component: training_schedule
 
 prepare_scheduled_model_versions.price_models:
   <<: *fit_component

@@ -17,6 +17,7 @@ from forecasts import daily
 from forecasts.config import MODEL_METHOD, RunConfig, scheduled_fit_date
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
+from forecasts.model.version import version_fingerprint, version_id
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.monthly_fit import fit_bundle
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256, StoredObject, sha256, under
@@ -41,6 +42,7 @@ class FitAuthority(BaseModel):
     fit_day: date
     fit_cutoff: AwareDatetime
     run_id: RunId
+    model_version_id: Nonempty | None = None
     revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
     image_digest: ImageDigest
     snapshot_id: Sha256
@@ -110,6 +112,7 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                 raise ValueError(f"Fit bundle artifact checksum changed: {name}")
             files[name] = store.retain(f"bundles/{run_id}/{name}", data)
         authority = FitAuthority(fit_day=fit_day, fit_cutoff=cutoff(fit_day), run_id=run_id,
+                                 model_version_id=manifest.model_version_id,
                                  revision=manifest.code_revision, image_digest=settings.image_digest,
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
@@ -258,7 +261,9 @@ def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[S
     expected = {name: pin.sha256 for name, pin in authority.files.items() if name != "manifest.json"}
     if data.artifacts != expected or data.code_revision != authority.revision:
         raise ValueError(f"Fit pointer and manifest disagree for {fit_day}")
-    return pointer, authority, manifest
+    if authority.model_version_id is not None and authority.model_version_id != data.model_version_id:
+        raise ValueError(f"Fit pointer and model version disagree for {fit_day}")
+    return pointer, authority.model_copy(update={"model_version_id": data.model_version_id}), manifest
 
 
 def _manifest(raw: bytes, fit_day: date, run_id: str, settings: Settings,
@@ -286,11 +291,20 @@ def _manifest(raw: bytes, fit_day: date, run_id: str, settings: Settings,
     if (set(manifest.artifacts) != required
             or manifest.artifacts["config.json"] != sha256(canonical(config.to_dict()))):
         raise ValueError(f"Incomplete monthly bundle artifacts for {fit_day}")
-    return manifest
+    hashes = {Path(name).name: checksum for name, checksum in manifest.artifacts.items()
+              if name.startswith(f"{model_dir}/")}
+    fingerprint = version_fingerprint(hashes, config.snapshot_id, config.train_start, fit_day, cutoff(fit_day),
+                                      expected_rows)
+    expected_version = version_id(fit_day, fingerprint)
+    if manifest.model_version_id is not None or manifest.model_fingerprint is not None:
+        if manifest.model_version_id != expected_version or manifest.model_fingerprint != fingerprint:
+            raise ValueError(f"Model identity differs from pinned artifacts for {fit_day}")
+    return manifest.model_copy(update={"model_version_id": expected_version, "model_fingerprint": fingerprint})
 
 
 def _fit_report(pointer: StoredObject, authority: FitAuthority) -> Report:
     return {"fit": pointer.pin.model_dump(mode="json"), "run_id": authority.run_id,
+            "model_version_id": authority.model_version_id,
             "run_manifest_sha256": authority.files["manifest.json"].sha256,
             "fit_image_digest": authority.image_digest,
             "model_hashes": {name: pin.sha256 for name, pin in authority.files.items() if name.endswith(".cbm")}}
@@ -306,7 +320,8 @@ def _validate_edition(raw: bytes, settings: Settings, day: date, fit: FitAuthori
         if edition.snapshot_id != expected_snapshot:
             raise ValueError(f"Unexpected replay snapshot for {day}")
     if (edition.run_id != fit.run_id or edition.run_manifest_sha256 != fit.files["manifest.json"].sha256
-            or edition.training_snapshot_id != fit.snapshot_id):
+            or edition.training_snapshot_id != fit.snapshot_id
+            or (edition.model_version_id is not None and edition.model_version_id != fit.model_version_id)):
         raise ValueError(f"Issue for {day} disagrees with its immutable fit")
     return edition
 

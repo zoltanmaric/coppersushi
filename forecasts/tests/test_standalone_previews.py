@@ -301,3 +301,20 @@ def test_published_fit_checks_saved_artifacts_before_reload_or_preview(tmp_path:
             with pytest.raises(DatasetError, match=rf"checksum mismatch for {name}"):
                 consume()
         artifact.write_bytes(original)
+
+    # The previous schema used the Kedro version key and stored the artifact hashes and window.
+    saved_manifest = json.loads((bundle / "manifest.json").read_bytes())
+    for key in ("model_fingerprint", "model_version_id", "training_rows", "published_at"):
+        del saved_manifest[key]
+    (bundle / "manifest.json").write_text(json.dumps(saved_manifest))
+    assert reader.load().model_version_id == version
+    assert json.loads(reader.preview())["model_version_id"] == version
+    semantic_reader = PublishedFitDataset(str(store), Version(version, None), selection)
+    assert semantic_reader.load().model_version_id == version
+
+    # A directory named after another version cannot override its verified contents.
+    wrong_version = version[:-1] + ("0" if version[-1] != "0" else "1")
+    (store / "accepted").rename(store / wrong_version)
+    wrong_pin = PublishedFitDataset(str(store), Version(wrong_version, None), selection)
+    with pytest.raises(DatasetError, match="Unknown or ambiguous model version"):
+        wrong_pin.load()

@@ -830,3 +830,7 @@ Recorded the [model identity vocabulary](price-forecasting.md#model-identity) an
 ## [2026-12-02] decision | Forecast domain terms
 
 The forecast component owns its [terms and relationships](../forecasts/ONTOLOGY.md) alongside its README.
+
+## [2026-12-02] verification | Forecast model version replay
+
+The [forecast workflows](../forecasts/pipelines/README.md) share delivery interval and feature preparation. A pinned backtest reproduced all 26,204 recorded interval forecasts across 273 days. Restoring its nine model versions reproduced the saved rows, including their version IDs.

@@ -108,6 +108,7 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
 def test_catalog_previews_show_published_fit_components_after_release(saved: Path) -> None:
     catalog = forecast_catalog({"backtest_output": str(saved), "restore_models": str(saved / "models")})
     day = "2026-04-01"
+    bundle_start = FitBundleDataset(saved).load().config.evaluation_start.isoformat()
     record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
     for name in ("prepare_scheduled_model_versions.training_schedule", "prepare_scheduled_model_versions.price_models", "prepare_scheduled_model_versions.seasonal_references",
                  "forecast_day_ahead_prices.scheduled_model_versions"):
@@ -121,6 +122,8 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
         if name.endswith(".training_schedule"):
             assert preview["train_start"] == record["train_start"]
             assert preview["train_end_exclusive"] == day
+            assert preview["forecast_start"] == max(day, bundle_start)
+            assert preview["forecast_end_exclusive"] == record["end_exclusive"]
         elif name.endswith(".price_models"):
             assert preview["models_sha256"]["prices.cbm"] == record["files_sha256"]["prices.cbm"]
         elif name.endswith(".seasonal_references"):

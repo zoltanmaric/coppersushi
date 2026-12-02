@@ -82,6 +82,17 @@ class TestOperations(TestCase):
         clock.start()
         self.addCleanup(clock.stop)
 
+    def test_witness_rejects_forecast_naming_another_model_version(self) -> None:
+        key = f"issues/{self.day}.json"
+        _, fit, _ = jobs._resolve_fit(self.store, self.settings, self.day.replace(day=1))
+        edition = self._edition() | {"model_version_id": fit.model_version_id}
+        self.s3.stage(self.bucket, key, canonical(edition))
+        jobs.witness(self.settings, self.day, self.trace)
+        edition["model_version_id"] = "2026-12-01-de-lu-day-ahead-0000000000000000"
+        self.s3.stage(self.bucket, key, canonical(edition))
+        with self.assertRaisesRegex(ValueError, "disagrees with its immutable fit"):
+            jobs.witness(self.settings, self.day, self.trace)
+
     def test_conditional_witness_and_read_require_matching_version(self) -> None:
         self._publish_issue()
         with self.assertRaisesRegex(MissingArtifact, r"receipts/2026-12-01.json"):
@@ -187,7 +198,8 @@ class TestOperations(TestCase):
         for day, expected in [(first, self.authority), (second, second_fit)]:
             pointer, authority, _ = jobs._resolve_fit(self.store, self.settings, day)
             self.assertEqual(pointer.pin.key, jobs.fit_record_path(day))
-            self.assertEqual(authority, expected)
+            self.assertEqual(authority.model_dump(exclude={"model_version_id"}), expected.model_dump(exclude={"model_version_id"}))
+            self.assertRegex(authority.model_version_id or "", rf"^{day}-de-lu-day-ahead-[0-9a-f]{{16}}$")
 
     def test_fit_artifacts_resolve_pinned_versions_during_issue(self) -> None:
         name = f"models/{self.day}/prices.cbm"
