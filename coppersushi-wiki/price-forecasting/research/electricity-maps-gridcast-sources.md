@@ -26,7 +26,7 @@ All models used AIFS. Deduplication cut the training dataset by about 98%, train
 
 ### GridCast v1.1
 
-**8 September 2026, Electricity Maps.** After a six-month infrastructure rebuild and two months of parallel runs, GridCast became the default API engine. The body calls it v1.1 and the URL labels it v1.1.1. Electricity Maps reports gains in wind, solar, load, flows and price against the preceding production system, including near-zero and negative prices after adding its own fundamentals. The release describes predecessor backtests and partner strategy tests without a numeric result. [GridCast launch](https://www.electricitymaps.com/resources/updates/gridcast-v1.1.1)
+**8 September 2026, Martin Edslev.** After a six-month infrastructure rebuild and two months of parallel runs, GridCast became the default API engine. The body calls it v1.1 and the URL labels it v1.1.1. Electricity Maps reports gains in wind, solar, load, flows and price against the preceding production system, including near-zero and negative prices after adding its own fundamentals. The release describes predecessor backtests and partner strategy tests without a numeric result. [GridCast launch](https://www.electricitymaps.com/resources/updates/gridcast-v1.1.1)
 
 ### Earlier releases
 

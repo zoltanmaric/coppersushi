@@ -1,8 +1,8 @@
 # How Electricity Maps forecasts the grid
 
-**Electricity Maps forecasts the ingredients of the auction before it forecasts the price.** It estimates load, wind and solar for individual zones, then uses its own forecasts on both sides of a border to estimate exchanges and prices. This gives a concrete reason to model German and neighbouring fundamentals separately. The November webinar reports that the German price model consumed 26 forecasts from 12 bidding zones. [GridCast webinar, 09:48](https://www.youtube.com/watch?v=Dt2_oBE-y-c&t=588s)
+**GridCast’s German day-ahead price model used 26 forecasts from 12 bidding zones.** In its November 2026 webinar, Electricity Maps showed how its weather and grid inputs feed local wind, solar and demand models. Those forecasts then feed cross-border exchange and price models. [GridCast webinar, 09:48](https://www.youtube.com/watch?v=Dt2_oBE-y-c&t=588s)
 
-A forecast of low German wind has a different price implication when neighbouring grids also have little spare generation. Electricity Maps reports how important the difference in net load is to its border models. It gives no corresponding causal estimate for the German price. [GridCast releases](electricity-maps-gridcast-sources.md)
+In v1.6, the 08:00 day-before forecast had 6–15% less error than v1.5 across seven markets. The widely quoted German error of €12.1/MWh came from a different comparison: seven delivery days scored using the final 11:30 forecast. [GridCast release evidence](electricity-maps-gridcast-sources.md)
 
 ## From weather to price
 
