@@ -5,7 +5,7 @@
 <main><div class="intro"><p class="eyebrow">Saved-run design</p><h1>Where do the forecast features go?</h1>
 <p class="dek">Open How it works beside a saved forecast. Follow the features into training and evaluation, then give feedback on the handoff by name.</p></div>
 <section><h2>One dataset, two readers</h2>
-<p>This slice comes from the backtest pipeline at <a href="https://github.com/zoltanmaric/coppersushi/blob/817135b2/forecasts/backtest/pipeline.py">817135b2</a>. Each box names an operation or dataset you can find in the executable graph.</p>
+<p>This example follows the <a href="../forecasts/backtest/pipeline.py">registered backtest</a> in this checkout. Each box names an operation or dataset you can find in the executable graph.</p>
 <figure><div class="stage">join_price_and_calendar_features</div><div class="arrow">↓ writes</div><div class="data">backtest.day_ahead_features</div>
 <div class="fork"><div><div class="arrow">↙ read by training</div><div class="stage">train_model_versions.<wbr>build_training_examples_by_window</div></div>
 <div><div class="arrow">↘ read by evaluation</div><div class="stage">evaluate_model_versions.<wbr>forecast_day_ahead_prices.<wbr>select_evaluation_features</div></div></div>
