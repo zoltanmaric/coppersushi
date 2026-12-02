@@ -1,0 +1,32 @@
+{
+  "published_model_version": {
+    "themes": {
+      "light": {
+        "stroke": "#2167A8"
+      },
+      "dark": {
+        "stroke": "#79B8FF"
+      }
+    }
+  },
+  "inference.day_ahead_forecasts": {
+    "themes": {
+      "light": {
+        "stroke": "#996100"
+      },
+      "dark": {
+        "stroke": "#FFBE55"
+      }
+    }
+  },
+  "train_model_version.training_examples": {
+    "themes": {
+      "light": {
+        "stroke": "#2167A8"
+      },
+      "dark": {
+        "stroke": "#79B8FF"
+      }
+    }
+  }
+}

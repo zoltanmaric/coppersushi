@@ -62,9 +62,10 @@ class MemoryStore:
         raise AssertionError(f"Unexpected object operation: {operation}")
 
 
-def write_snapshot(directory: Path) -> Report:
+def write_snapshot(directory: Path, records: Report | None = None) -> Report:
     """Write a small valid snapshot from the same invented selector history."""
-    records = history()
+    if records is None:
+        records = history()
     files, raw = {}, {}
     for name in SCHEMAS:
         path = directory / f"{name}.parquet"

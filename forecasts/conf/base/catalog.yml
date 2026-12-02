@@ -1,0 +1,135 @@
+forecast_run_config:
+  type: forecasts.datasets.RunConfigDataset
+  filepath: ${globals:catalog_bindings.config_path}
+
+published_model_version:
+  type: forecasts.datasets.PublishedFitDataset
+  filepath: &fit_store data/fits/monthly_fit
+  versioned: true
+  selection: &standalone_fit
+    filepath: *fit_store
+    delivery_date: ${globals:catalog_bindings.delivery_date}
+    config_path: ${globals:catalog_bindings.config_path}
+    snapshot_path: ${globals:catalog_bindings.snapshot_path}
+    filename: &final_forecast_path data/issues/${globals:catalog_bindings.delivery_date}/final_forecast.parquet
+    fit_version: ${oc.env:FORECAST_PUBLISHED_FIT,null}
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+training.delivery_intervals: &training_table
+  type: forecasts.datasets.StandaloneTrainingTable
+  versioned: true
+  file_format: parquet
+  selection: *standalone_fit
+  filepath: data/training/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+training.selected_prices:
+  <<: *training_table
+  filepath: data/training/selected_price_revisions.parquet
+
+training.price_lag_matches:
+  <<: *training_table
+  filepath: data/training/lag_revisions.parquet
+
+training.historical_price_features:
+  <<: *training_table
+  filepath: data/training/as_of_price_features.parquet
+
+training.calendar_features:
+  <<: *training_table
+  filepath: data/training/calendar_features.parquet
+
+training.day_ahead_features:
+  <<: *training_table
+  filepath: data/training/features.parquet
+
+train_model_version.training_price_actuals:
+  <<: *training_table
+  filepath: data/training/fit_labels.parquet
+  metadata:
+    kedro-viz:
+      layer: Standardized prices
+
+train_model_version.training_examples:
+  <<: *training_table
+  filepath: data/training/training_rows.parquet
+
+training_window: &standalone_component
+  type: forecasts.datasets.StandaloneFitComponent
+  selection: *standalone_fit
+  component: training_window
+
+train_model_version.price_models:
+  <<: *standalone_component
+  component: fitted_models
+
+train_model_version.seasonal_reference:
+  <<: *standalone_component
+  component: seasonal_reference
+
+inference.delivery_intervals: &delivery_table
+  type: forecasts.datasets.DeliveryFeatureTable
+  require_complete: ${globals:catalog_bindings.require_complete}
+  config_path: ${globals:catalog_bindings.config_path}
+  file_format: parquet
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+inference.selected_prices:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+inference.price_lag_matches:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+inference.historical_price_features:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+inference.calendar_features:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/calendar_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+inference.day_ahead_features:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/model_inputs.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+inference.day_ahead_forecasts:
+  file_format: parquet
+  type: forecasts.datasets.StandaloneForecastTable
+  selection: *standalone_fit
+  filepath: *final_forecast_path
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+price_history:
+  type: forecasts.datasets.VerifiedPriceSnapshot
+  filepath: ${globals:catalog_bindings.snapshot_path}
+  config_path: ${globals:catalog_bindings.config_path}
+
+'{intermediate}':
+  type: MemoryDataset
+  copy_mode: assign

@@ -142,8 +142,8 @@ def price_revision_rows(prices: DataFrame[PriceHistory], archive_sha256: str,
             for valid, value in prices.select("valid_utc", "price_eur_mwh").sort("valid_utc").iter_rows()]
 
 
-def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:
-    """Verify snapshot identity, hashes and schemas before returning Arrow tables."""
+def read_manifest(directory: Path) -> Report:
+    """Verify the content address and declared table locations without opening the data files."""
     manifest = json.loads((directory / "manifest.json").read_text())
     snapshot_id = manifest["snapshot_id"]
     if manifest["schema_version"] != VERSION or set(manifest["files"]) not in ({"prices"}, set(SCHEMAS)) or set(manifest["files"]) != set(manifest["raw"]):
@@ -154,10 +154,17 @@ def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:
         entry.pop("key")
     if identity(payload) != snapshot_id:
         raise ValueError("Manifest content does not match snapshot identifier")
-    tables = {}
     for name, entry in manifest["files"].items():
         if entry["file"] != f"{name}.parquet" or entry["key"] != f"snapshots/{snapshot_id}/{name}.parquet" or entry["schema"] != describe(name):
             raise ValueError("Snapshot file location/schema is not canonical")
+    return manifest
+
+
+def read_local(directory: Path) -> tuple[Report, dict[str, pa.Table]]:
+    """Verify snapshot identity, hashes and schemas before returning Arrow tables."""
+    manifest = read_manifest(directory)
+    tables = {}
+    for name, entry in manifest["files"].items():
         path = directory / entry["file"]
         if digest(path) != entry["sha256"] or path.stat().st_size != entry["bytes"]:
             raise ValueError(f"Snapshot file checksum mismatch: {name}")

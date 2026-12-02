@@ -9,6 +9,7 @@ Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin deliv
 | What did AWS issue for each delivery day, and when was it verified? | [Issued forecasts in the Observatory](web/README.md#daily-aws-editions) |
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
 | How do archived prices become shared features, a fitted model and a forecast? | [Local Kedro-Viz replay](kedro/README.md) |
+| How do I train a model version, issue one delivery day, or inspect either graph? | [Training and inference](WORKFLOWS.md) · [Forecast terms](ONTOLOGY.md) |
 | Which features enter the monthly fit and the daily prediction? | [Model](model/README.md) |
 | Where do realised prices enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
 | Which inputs, code and models produced this run? How can I reproduce it? | [Execution](execution/README.md) |
@@ -26,10 +27,10 @@ EventBridge Scheduler starts three Berlin-time executions. Metaflow defines the 
 
 ```mermaid
 flowchart TB
-    inputs["Pinned snapshot + market archive"] --> fit["Monthly fit"]
-    fit -->|Bundle and month pointer| models[("Fits · S3")]
+    inputs["Pinned snapshot + market archive"] --> fit["Monthly fit · training pipeline"]
+    fit -->|Bundle and month pointer| models[("Model versions · S3")]
     subgraph daily["Daily issue workflow"]
-        issue["Issue for delivery date"] -->|On success| witness["Witness · separate reader role"]
+        issue["Issue for delivery date · inference pipeline"] -->|On success| witness["Witness · separate reader role"]
     end
     models -->|Delivery month’s bundle| issue
     archive["Eligible archive prices"] --> issue

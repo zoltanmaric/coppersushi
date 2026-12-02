@@ -1,0 +1,4 @@
+.venv/
+.viz/*
+!.viz/styles.json
+data/

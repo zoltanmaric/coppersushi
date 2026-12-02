@@ -10,10 +10,10 @@ from tempfile import TemporaryDirectory
 from time import sleep
 from typing import TextIO
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 from uuid import UUID
 
-import numpy as np
+import polars as pl
 
 from coppersushi.pipelines.market_data.resolution import (
     FORECAST_POLICY, ConflictingPrices, Evidence, PriceUnavailable, PublishedPrice,
@@ -21,7 +21,6 @@ from coppersushi.pipelines.market_data.resolution import (
 from forecasts.model.features import live_feature_request, historical_feature_request
 from forecasts.config import QUANTILES
 from forecasts.inputs.fresh_sources import required_lag_dates
-from forecasts.model.contracts import DayForecast
 from forecasts.daily import (
     RequiredPricesUnavailable, issue_day, main, read_edition, validate_issued_edition, validate_publication_times,
     validate_reconstructed_edition,
@@ -29,6 +28,12 @@ from forecasts.daily import (
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import digest
 from forecasts.market import cutoff, quarters
+
+
+def forecast_table(day: date) -> pl.DataFrame:
+    return pl.DataFrame({"delivery_utc": list(quarters(day, day + timedelta(days=1)))}).with_columns(
+        pl.lit(0.0).alias(f"{method}_q{q}") for method in ("prices", "reference") for q in QUANTILES
+    )
 
 
 class SavedArtifactTests(unittest.TestCase):
@@ -46,7 +51,7 @@ class SavedArtifactTests(unittest.TestCase):
         self.write("reference.json", self.reference)
         self.write("failures.json", {})
         (self.month / "prices.cbm").write_bytes(b"prices")
-        model = patch("forecasts.model.training.CatBoostRegressor.load_model")
+        model = patch("forecasts.training.fit.CatBoostRegressor.load_model")
         model.start()
         self.addCleanup(model.stop)
 
@@ -160,18 +165,19 @@ class SavedArtifactTests(unittest.TestCase):
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.read_local", return_value=({"snapshot_id": "unused"}, {}),
         ), patch("forecasts.daily.InputReader") as reader, patch("forecasts.daily.ArchiveHistory") as archive, patch(
-            "forecasts.daily.build_day_ahead_price_features",
-        ) as features:
+            "forecasts.daily.run_inference",
+        ) as inference:
             clock.now.return_value = cutoff(day) - timedelta(minutes=1)
             archive.return_value.missing.return_value = []
-            features.side_effect = ValueError("Missing eligible prices")
+            inference.side_effect = ValueError("Missing eligible prices")
             for replay in (False, True):
                 with self.subTest(replay=replay), self.assertRaisesRegex(ValueError, "Missing eligible prices"):
                     issue_day(day, self.saved_run / "snapshot" if replay else None, self.saved_run,
                               self.saved_run / "output.json", replay=replay, archive_bucket=None if replay else "market")
-                features.assert_called_with(
+                inference.assert_called_with(
                     reader.return_value if replay else archive.return_value,
-                    (historical_feature_request(day, True) if replay else live_feature_request(day, clock.now.return_value, True),),
+                    ANY,
+                    historical_feature_request(day, True) if replay else live_feature_request(day, clock.now.return_value, True),
                 )
                 self.assertFalse((self.saved_run / "output.json").exists())
 
@@ -179,15 +185,13 @@ class SavedArtifactTests(unittest.TestCase):
         day = date(2026, 1, 1)
         deadline = cutoff(day)
         self.manifest()
-        quantiles = np.zeros((1, 5))
-        forecast = DayForecast({}, {"prices": quantiles, "reference": quantiles}, {}, {}, "prices", "")
+        forecast = forecast_table(day)
         dump, link = json.dump, os.link
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.ArchiveHistory",
-        ) as archive, patch("forecasts.daily.build_day_ahead_price_features") as features:
+        ) as archive:
             archive.return_value.missing.return_value = []
             archive.return_value.input_manifest.return_value = {}
-            features.return_value = {"delivery_utc": [next(quarters(day, day + timedelta(days=1)))]}
             for step, reason in (("prediction", "deadline_passed_during_prediction"),
                                  ("staging", "deadline_passed_before_publication"),
                                  ("link", "deadline_passed_during_publication")):
@@ -200,7 +204,7 @@ class SavedArtifactTests(unittest.TestCase):
                         if step == "staging" and data["status"] == "issued":
                             clock.now.return_value = deadline + timedelta(seconds=1)
 
-                    def predict(*args: object) -> DayForecast:
+                    def infer(*args: object) -> pl.DataFrame:
                         if step == "prediction":
                             clock.now.return_value = deadline + timedelta(seconds=1)
                         return forecast
@@ -217,7 +221,7 @@ class SavedArtifactTests(unittest.TestCase):
 
                     with (
                         patch("forecasts.daily.json.dump", side_effect=stage),
-                        patch("forecasts.daily.predict_day", side_effect=predict),
+                        patch("forecasts.daily.run_inference", side_effect=infer),
                         patch("forecasts.daily.os.link", side_effect=publish) as publication,
                     ):
                         with self.assertRaises(SystemExit) as failure:
@@ -301,14 +305,14 @@ class SavedArtifactTests(unittest.TestCase):
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_day_ahead_price_features", side_effect=ValueError("Reached features")) as features,
+            patch("forecasts.daily.run_inference", side_effect=ValueError("Reached features")) as inference,
         ):
             clock.now.side_effect = [deadline - timedelta(seconds=1), deadline, deadline]
             archive.return_value.missing.side_effect = [[object()], []]
             with self.assertRaisesRegex(ValueError, "Reached features"):
                 self.issue_from_cli(day, self.saved_run / "output.json")
             archive.assert_called_with("market", day, deadline)
-            features.assert_called_once_with(archive.return_value, (live_feature_request(day, deadline, True),))
+            inference.assert_called_once_with(archive.return_value, ANY, live_feature_request(day, deadline, True))
 
     def test_required_prices_missing_at_cutoff_with_later_publication_deadline(self) -> None:
         day = date(2026, 1, 1)
@@ -357,7 +361,7 @@ class SavedArtifactTests(unittest.TestCase):
                 self.subTest(final_read=final_read),
                 patch("forecasts.daily.datetime", wraps=datetime) as clock,
                 patch("forecasts.daily.ArchiveHistory") as archive,
-                patch("forecasts.daily.build_day_ahead_price_features") as features,
+                patch("forecasts.daily.run_inference") as inference,
             ):
                 output = self.saved_run / f"conflict-{final_read}.json"
                 clock.now.return_value = started
@@ -377,7 +381,7 @@ class SavedArtifactTests(unittest.TestCase):
                 self.assertEqual(failure.exception.code, 1)
                 selected_at = deadline if final_read else started
                 archive.assert_called_with("market", day, selected_at)
-                features.assert_not_called()
+                inference.assert_not_called()
                 edition = read_edition(output)
                 self.assertEqual(edition["status"], "missed")
                 self.assertEqual(edition["reason"], "conflicting_price_evidence")
@@ -559,7 +563,7 @@ class SavedArtifactTests(unittest.TestCase):
             self.month = self.month.rename(self.month.with_name(fit_month))
         output = self.saved_run / "output.json"
         self.manifest()
-        selected = {
+        selected: dict[str, object] = {
             "policy": FORECAST_POLICY.id,
             "cutoff": selected_at.isoformat(),
             "prices": [
@@ -573,19 +577,14 @@ class SavedArtifactTests(unittest.TestCase):
                 for interval in quarters(lag, lag + timedelta(days=1))
             ],
         }
-        intervals = list(quarters(day, day + timedelta(days=1)))
-        values = np.zeros((len(intervals), len(QUANTILES)))
-        forecast = DayForecast({}, {"prices": values, "reference": values}, {}, {}, "prices", "")
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,
-            patch("forecasts.daily.build_day_ahead_price_features") as features,
-            patch("forecasts.daily.predict_day", return_value=forecast),
+            patch("forecasts.daily.run_inference", return_value=forecast_table(day)),
         ):
             clock.now.return_value = started_at if started_at is not None else selected_at
             archive.return_value.missing.return_value = []
             archive.return_value.input_manifest.return_value = selected
-            features.return_value = {"delivery_utc": intervals}
             self.issue_from_cli(day, output, publication_deadline=publication_deadline)
         return output, selected
 

@@ -29,9 +29,9 @@ import scoringrules
 from forecasts.inputs.sources import COUNTRY, stamp
 from forecasts.market import cutoff, quarters
 from forecasts.evaluation.workflow import evaluate
-from forecasts.model.features import build_day_ahead_price_features, historical_feature_requests, historical_feature_request, feature_matrix
+from forecasts.model.features import build_day_ahead_price_features, build_feature_requests, historical_feature_request, feature_matrix
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import train_model, select_training_data
+from forecasts.evaluation.training import train_model, select_training_data
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.evaluation.scoring import metrics, paired_blocks, score_forecasts, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
@@ -204,7 +204,7 @@ class EvaluationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             for i, records in enumerate([before, after]):
                 r = reader(records)
-                features = build_day_ahead_price_features(r, historical_feature_requests(c.history_start, fit_day, complete_from=c.train_start))
+                features = build_day_ahead_price_features(r, build_feature_requests(c.history_start, fit_day, complete_from=c.train_start))
                 training = select_training_data(r, features, fit_day, date(2026, 3, 15))
                 fitted = train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=fit_day), c, Path(temporary) / str(i))
                 self.assertFalse(fitted.failures)
@@ -312,8 +312,8 @@ class EvaluationTests(unittest.TestCase):
         day = date(2026, 3, 29)
         records = history()
         r = reader(records)
-        features = build_day_ahead_price_features(r, historical_feature_requests(c.history_start, day, complete_from=c.train_start))
-        with tempfile.TemporaryDirectory() as temporary, patch("forecasts.model.training.CatBoostRegressor.fit",
+        features = build_day_ahead_price_features(r, build_feature_requests(c.history_start, day, complete_from=c.train_start))
+        with tempfile.TemporaryDirectory() as temporary, patch("forecasts.training.fit.CatBoostRegressor.fit",
                                                                side_effect=ValueError("failed training")):
             out = Path(temporary) / "models"
             with self.assertRaisesRegex(ValueError, "prices CatBoost fit failed for 2026-03-29"):
