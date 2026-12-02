@@ -10,7 +10,8 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
-from forecasts.evaluation.contracts import BacktestPredictions, EvaluationResult, Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import BacktestPredictions, EvaluationResult, ScoredPredictions
+from forecasts.inference.contracts import Predictions
 from forecasts.inputs.input_types import PriceSeries, Report
 from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters

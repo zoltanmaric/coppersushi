@@ -1,7 +1,7 @@
 """Expand the training window monthly; predict every day with that month's fit."""
 from collections import Counter
 from itertools import groupby
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import cast
 
@@ -9,11 +9,12 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.contracts import BacktestPredictions, Predictions
+from forecasts.evaluation.contracts import BacktestPredictions
+from forecasts.inference.contracts import Predictions
+from forecasts.inference.prediction import prediction_table
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader
 from forecasts.model.window import required_training_window
-from forecasts.model.contracts import DayForecast
 from forecasts.model.coverage import require_static_features
 from forecasts.model.prediction import predict_day
 from forecasts.model.tables import Features
@@ -53,20 +54,3 @@ def forecast_delivery_days(reader: InputReader, features: DataFrame[Features], c
             predictions.append(prediction_table(rows, forecast, fold, config))
             crossings.update(forecast.crossings)
     return BacktestPredictions(Predictions.validate(pl.concat(predictions)), folds, [], dict(crossings))
-
-
-def prediction_table(rows: DataFrame[Features], forecast: DayForecast, fold: date,
-                      config: RunConfig) -> DataFrame[Predictions]:
-    """Attach ordered forecasts and fit diagnostics to the delivery quarters."""
-    metadata = [name for name in rows.columns if name.endswith(("_missing", "_unavailable"))]
-    result = rows.select("delivery_utc", "delivery_date").with_columns(
-        pl.lit(forecast.selected_model).alias("selected_model"),
-        pl.lit(forecast.fallback_reason).alias("fallback_reason"), pl.lit(fold).alias("fold"))
-    result = result.hstack(rows.select(metadata))
-    for name, quantiles in forecast.ordered.items():
-        result = result.with_columns([pl.Series(f"{name}_q{q}", quantiles[:, j])
-                                      for j, q in enumerate(config.quantiles)])
-    for name, quantiles in forecast.raw.items():
-        result = result.with_columns([pl.Series(f"{name}_raw_q{q}", quantiles[:, j])
-                                      for j, q in enumerate(config.quantiles)])
-    return Predictions.validate(result)

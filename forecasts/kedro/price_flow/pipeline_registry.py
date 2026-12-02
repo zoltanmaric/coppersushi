@@ -8,13 +8,13 @@ from pandera.typing.polars import DataFrame
 import pyarrow as arrow
 import polars as pl
 
-from forecasts.evaluation.contracts import Predictions
+from forecasts.inference.contracts import Predictions
 from forecasts.model.price_features import DeliveryQuarters
 from forecasts.model.tables import Features
 from .datasets import PublishedFit
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import prediction_table
+from forecasts.inference.prediction import prediction_table
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
