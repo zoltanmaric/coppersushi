@@ -1,5 +1,6 @@
 """Scores and the complete selection, fit and prediction boundaries."""
-from forecasts.evaluation.contracts import BacktestPredictions, Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import BacktestPredictions, ScoredPredictions
+from forecasts.inference.contracts import Predictions
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
