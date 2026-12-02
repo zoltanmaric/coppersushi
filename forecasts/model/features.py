@@ -51,20 +51,20 @@ def historical_feature_requests(start: date, end: date, *, complete_from: date) 
 
 def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[Features]:
     """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
-    grid = requested_quarters(requests)
+    intervals = build_delivery_intervals(requests)
     return cast(DataFrame[Features], execute(
-        build_price_features("prices", "delivery_quarters", "day_ahead_price_features", "request"),
-        delivery_quarters=grid, prices=prices))
+        build_price_features("prices", "delivery_intervals", "day_ahead_price_features", "request"),
+        delivery_intervals=intervals, prices=prices))
 
 
-def requested_quarters(requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[RequestedQuarters]:
+def build_delivery_intervals(requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[RequestedQuarters]:
     if not requests:
         raise ValueError("At least one feature request is required")
-    grids = [delivery_quarters(request).with_columns(
+    intervals = [delivery_quarters(request).with_columns(
         pl.lit(request.delivery_day).alias("delivery_date"),
         pl.lit(request.live).alias("live"),
         pl.lit(request.require_complete).alias("require_complete")) for request in requests]
-    return RequestedQuarters.validate(pl.concat(grids))
+    return RequestedQuarters.validate(pl.concat(intervals))
 
 
 def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedQuarters]
@@ -103,12 +103,12 @@ def build_price_features(prices: str, quarters: str, output: str, partition: str
     summaries = f"{partition}_as_of_price_features"
     calendar = f"{partition}_calendar_features"
     return Pipeline([
-        table_node(select_prices_at_cutoffs, [prices, quarters], selected),
-        table_node(match_cutoff_lags, [selected, quarters], lags),
-        table_node(summarize_cutoff_prices, [selected, quarters, lags], summaries),
-        table_node(build_calendar_features, quarters, calendar),
-        table_node(assemble_period_features, [summaries, calendar, quarters], output),
-    ], namespace="build_price_features", prefix_datasets_with_namespace=False)
+        table_node(select_prices_at_cutoffs, [prices, "delivery_intervals"], selected),
+        table_node(match_cutoff_lags, [selected, "delivery_intervals"], lags),
+        table_node(summarize_cutoff_prices, [selected, "delivery_intervals", lags], summaries),
+        table_node(build_calendar_features, "delivery_intervals", calendar),
+        table_node(assemble_period_features, [summaries, calendar, "delivery_intervals"], output),
+    ], namespace="build_price_features", inputs={"delivery_intervals": quarters}, prefix_datasets_with_namespace=False)
 
 
 def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:

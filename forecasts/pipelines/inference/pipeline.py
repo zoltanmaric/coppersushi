@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import cast
 
-from kedro.pipeline import Pipeline
+from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
@@ -12,21 +12,21 @@ from forecasts.evaluation.contracts import Predictions
 from forecasts.inputs.selection import PriceSource
 from forecasts.market import issue_deadline, require_quarters
 from forecasts.model.features import (
-    DeliveryDayFeatureRequest, historical_feature_request, live_feature_request, build_price_features, requested_quarters,
+    DeliveryDayFeatureRequest, build_delivery_intervals, build_price_features,
+    historical_feature_request, live_feature_request,
 )
 from forecasts.model.operations import execute, table_node
-from forecasts.model.price_features import RequestedQuarters
 from forecasts.model.tables import Features
 from forecasts.model.training import PublishedFit
 from forecasts.model.window import TrainingWindow, required_training_window
 
 
-def build_delivery_quarters(delivery_date: date, require_complete: bool,
-                            issue_time: datetime | None) -> DataFrame[RequestedQuarters]:
-    """Build the delivery grid using either the historical or the live cutoff."""
+def inference_feature_requests(delivery_date: date, require_complete: bool,
+                               issue_time: datetime | None) -> list[DeliveryDayFeatureRequest]:
+    """Select the historical or live cutoff for the requested delivery day."""
     request = (historical_feature_request(delivery_date, require_complete) if issue_time is None
                else live_feature_request(delivery_date, issue_time, require_complete))
-    return requested_quarters([request])
+    return [request]
 
 
 def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
@@ -52,8 +52,11 @@ def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunC
 def create_pipeline() -> Pipeline:
     config, date_param, issue_time = "forecast_run_config", "params:delivery_date", "params:issue_time"
     return Pipeline([
-        table_node(build_delivery_quarters, [date_param, "params:require_complete", issue_time], "issue_delivery_quarters"),
-        build_price_features("price_history", "issue_delivery_quarters", "requested_price_features", "issue"),
+        Pipeline([
+            Node(inference_feature_requests, [date_param, "params:require_complete", issue_time], "feature_requests"),
+            table_node(build_delivery_intervals, "feature_requests", "delivery_intervals"),
+        ], namespace="inference", parameters=[date_param, "params:require_complete", issue_time]),
+        build_price_features("price_history", "inference.delivery_intervals", "requested_price_features", "issue"),
         table_node(forecast_with_fit, ["requested_price_features", "published_fit", config, date_param, issue_time],
                    "final_forecast"),
     ])

@@ -253,7 +253,7 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
             context = session.load_context()
             assert price in context.catalog.load("price_history")["price_eur_mwh"]
             context.catalog.save("day_ahead_price_features", pl.DataFrame({"value": [price]}))
-            session.run(pipeline_names=["inference"], to_outputs=["issue_delivery_quarters"])
+            session.run(pipeline_names=["inference"], to_outputs=["inference.delivery_intervals"])
         assert pl.read_parquet(output / "features.parquet")["value"].item() == price
         rows = pl.read_parquet(project / f"data/issues/{delivery_day}/delivery_quarters.parquet")
         assert rows["delivery_date"].dt.to_string().unique().to_list() == [delivery_day]

@@ -9,7 +9,7 @@ from polars.testing import assert_frame_equal
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.selection import InputReader, select_records
 from forecasts.inputs.tests.test_snapshot import history
-from forecasts.model.features import (build_day_ahead_price_features, historical_feature_request, requested_quarters,
+from forecasts.model.features import (build_day_ahead_price_features, historical_feature_request, build_delivery_intervals,
                                      select_prices_at_cutoffs)
 from pandera.typing.polars import DataFrame
 
@@ -93,7 +93,7 @@ class FeatureSelectionTests(unittest.TestCase):
                                                  (21., "updated", "2026-09-04T10:00:00Z")]]
         snapshot = read_prices(pa.Table.from_pylist(source, schema=SCHEMAS["prices"]))
         days = [date(2026, 9, 3), date(2026, 9, 9)]
-        grid = requested_quarters([historical_feature_request(day, False) for day in days])
+        grid = build_delivery_intervals([historical_feature_request(day, False) for day in days])
         selections = select_prices_at_cutoffs(snapshot, grid)
         self.assertEqual(selections.select("delivery_date", "version_id").rows(),
                          [(days[0], "first"), (days[1], "updated")])

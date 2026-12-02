@@ -3,13 +3,14 @@ from datetime import date
 from typing import cast
 
 from kedro.pipeline import Node, Pipeline
-from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
-from forecasts.model.features import historical_feature_requests, build_price_features, requested_quarters
+from forecasts.model.features import (
+    DeliveryDayFeatureRequest, build_delivery_intervals, build_price_features,
+    historical_feature_requests,
+)
 from forecasts.model.operations import execute, table_node
-from forecasts.model.price_features import RequestedQuarters
 from forecasts.model.training import TrainedFit, train_archive_fit
 from forecasts.model.window import TrainingWindow, required_training_window
 
@@ -19,9 +20,8 @@ def resolve_training_window(config: RunConfig, delivery_date: date) -> TrainingW
     return required_training_window(delivery_date, config.train_start)
 
 
-def training_quarters(window: TrainingWindow) -> DataFrame[RequestedQuarters]:
-    """Give each training quarter its historical forecast cutoff."""
-    return requested_quarters(historical_feature_requests(window.start, window.end_exclusive, complete_from=window.start))
+def training_feature_requests(window: TrainingWindow) -> list[DeliveryDayFeatureRequest]:
+    return historical_feature_requests(window.start, window.end_exclusive, complete_from=window.start)
 
 
 def create_pipeline() -> Pipeline:
@@ -29,8 +29,11 @@ def create_pipeline() -> Pipeline:
     features = "day_ahead_price_features"
     return Pipeline([
         Node(resolve_training_window, [config, "params:delivery_date"], "training_window"),
-        table_node(training_quarters, "training_window", "training_delivery_quarters"),
-        build_price_features("price_history", "training_delivery_quarters", "historical_price_features", "training"),
+        Pipeline([
+            Node(training_feature_requests, "training_window", "feature_requests"),
+            table_node(build_delivery_intervals, "feature_requests", "delivery_intervals"),
+        ], namespace="training", inputs="training_window"),
+        build_price_features("price_history", "training.delivery_intervals", "historical_price_features", "training"),
         Pipeline(train_archive_fit(), namespace="train_archive_fit",
                  inputs={"prices": "price_history", features: "historical_price_features",
                          config: config, "training_window": "training_window"},

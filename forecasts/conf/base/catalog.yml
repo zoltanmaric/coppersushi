@@ -25,7 +25,7 @@ day_ahead_price_features: &table
     kedro-viz:
       layer: Model inputs
 
-training_delivery_quarters: &training_table
+training.delivery_intervals: &training_table
   type: forecasts.datasets.StandaloneTrainingTable
   versioned: true
   file_format: parquet
@@ -79,7 +79,7 @@ train_archive_fit.seasonal_reference:
   <<: *standalone_component
   component: seasonal_reference
 
-issue_delivery_quarters: &delivery_table
+inference.delivery_intervals: &delivery_table
   type: forecasts.datasets.DeliveryFeatureTable
   require_complete: ${globals:catalog_bindings.require_complete}
   config_path: ${globals:catalog_bindings.config_path}
@@ -221,7 +221,7 @@ forecast_delivery_days.forecast_quarters:
     kedro-viz:
       layer: Model inputs
 
-backtest_delivery_quarters:
+backtest.delivery_intervals:
   <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/delivery_quarters.parquet
   metadata:
