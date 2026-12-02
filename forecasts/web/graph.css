@@ -1,0 +1,6 @@
+main { max-width: none; padding: 1rem clamp(1rem, 3vw, 3rem); }
+main h1 { margin: .4em 0; font-size: clamp(2rem, 5vw, 3rem); }
+main nav { display: flex; gap: 1rem; }
+nav a[aria-current] { font-weight: bold; }
+#identity { overflow-wrap: anywhere; }
+#graph:not(:empty) { position: relative; height: max(65vh, 30rem); isolation: isolate; overflow: hidden; }

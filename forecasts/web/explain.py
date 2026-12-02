@@ -10,6 +10,7 @@ import subprocess
 import numpy as np
 import pyarrow.parquet as pq
 
+from forecasts.web.graphs import BUNDLE, GRAPH_DIR, build_graphs
 from forecasts.model.version import PRICE_MODEL
 from forecasts.config import MODEL_METHOD, QUANTILES
 from forecasts.evaluation.scoring import metrics
@@ -22,7 +23,8 @@ Scores = dict[str, dict[str, float | int]]
 
 WEB = Path(__file__).resolve().parent
 PRESENTATION = {
-    **{name: WEB / name for name in ('app.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css')},
+    **{name: WEB / name for name in ('app.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css',
+                                         'graph.html', 'graph.css', 'graph-page.js')},
     'theme/article.css': ROOT / 'theme/article.css',
     'theme/palette.css': ROOT / 'theme/palette.css',
 }
@@ -145,11 +147,25 @@ def export(run: Path, output: Path, *, operations: Report | None = None) -> Path
     payload = build_payload(run)
     if operations is not None:
         payload["operations"] = operations
+    identity = payload["run"]
+    graphs = build_graphs(identity["run_id"], identity["code_revision"], identity["exploratory"])
+    assets = dict(PRESENTATION)
+    if "pipelines" in graphs:
+        for name in BUNDLE:
+            source = GRAPH_DIR / "dist" / name
+            if not source.is_file():
+                raise ValueError("Build the graph viewer before exporting: npm ci --prefix forecasts/web/graph "
+                                 "&& npm run --prefix forecasts/web/graph build")
+            assets["graph/" + name] = source
+    graph_js = "window.FORECAST_GRAPH = " + json.dumps(graphs, allow_nan=False, separators=(",", ":")) + ";\n"
     output.mkdir(parents=True)
-    for name, source in PRESENTATION.items():
+    (output / "graph-data.js").write_text(graph_js)
+    payload["presentation_sha256"]["graph-data.js"] = digest(output / "graph-data.js")
+    for name, source in assets.items():
         destination = output / name
         destination.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(source, destination)
+        payload["presentation_sha256"][name] = digest(destination)
     (output / 'data.js').write_text('window.FORECAST = ' + json.dumps(payload, allow_nan=False, separators=(',', ':')) + ';\n')
     return output / 'index.html'
 

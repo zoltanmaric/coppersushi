@@ -100,10 +100,11 @@ class ExplainTest(unittest.TestCase):
         output = Path(self.tmp.name) / 'export'
         self.assertEqual(export(self.run_dir, output), output / 'index.html')
         files = {p.relative_to(output).as_posix() for p in output.rglob('*') if p.is_file()}
-        self.assertEqual(files, {'app.js', 'data.js', 'index.html', 'pipeline.json', 'sources.json', 'style.css', 'theme/palette.css', 'theme/article.css'})
-        payload = build_payload(self.run_dir)
-        self.assertEqual(payload['presentation_sha256'],
+        self.assertEqual(files, set(explain.PRESENTATION) | {'data.js', 'graph-data.js'})
+        data = (output / 'data.js').read_text().removeprefix('window.FORECAST = ').removesuffix(';\n')
+        self.assertEqual(json.loads(data)['presentation_sha256'],
                          {name: digest(output / name) for name in files - {'data.js'}})
+        self.assertIn('exploratory run', (output / 'graph-data.js').read_text())
 
     def test_corruption_and_inconsistent_report_fail_before_export(self) -> None:
         output = Path(self.tmp.name) / 'export'
