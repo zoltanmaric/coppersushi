@@ -109,6 +109,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
             expected = build_backtest_windows(data.config)
             if data.windows != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
                 raise ValueError("Published fits must cover the configured backtest windows")
+            features_sha256 = digest(self.output / "features.parquet")
             records = []
             for window, plan in data.windows.items():
                 day = window.end_exclusive
@@ -125,7 +126,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                 records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.training_window.start, first_delivery_day=day,
                     end_exclusive=plan.forecast_period.end_exclusive, fit_cutoff=plan.training_window.label_cutoff_utc,
                     snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
-                    training_rows=training_rows, reference=data.references[window], fit_failures={},
+                    features_sha256=features_sha256, training_rows=training_rows, reference=data.references[window], fit_failures={},
                     files_sha256={name: digest(directory / name) for name in model_artifact_names(data.config)}))
             (staging / "fit_diagnostics.json").write_bytes(TypeAdapter(list[FitRecord]).dump_json(records, indent=2))
             with lock_run_directory(self.output, fcntl.LOCK_EX):
@@ -183,7 +184,6 @@ class FitComponent(StrEnum):
     BACKTEST_WINDOWS = "backtest_windows"
     PRICE_MODELS = "price_models"
     SEASONAL_REFERENCES = "seasonal_references"
-    SCHEDULED_FITS = "scheduled_model_versions"
 
 
 class FitComponentDataset(MemoryDataset):
@@ -216,9 +216,6 @@ class FitComponentDataset(MemoryDataset):
                         f"{name}.cbm": fit.files_sha256[f"{name}.cbm"] for name in config.features}}
                 case FitComponent.SEASONAL_REFERENCES:
                     value = record["reference"]
-                case FitComponent.SCHEDULED_FITS:
-                    value = {"model_version_id": fit.model_version_id, "forecast_start": fit.published_forecast_period(config).start.isoformat(),
-                             "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
             rows[day.isoformat()] = value
         return JSONPreview(json.dumps(rows))
 

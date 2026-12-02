@@ -50,6 +50,7 @@ class FitRecord(FoldReport):
     snapshot_id: Fingerprint
     features_sha256: Fingerprint | None = None
     config_sha256: Fingerprint
+    features_sha256: Fingerprint | None = None
     files_sha256: dict[str, Fingerprint]
 
     @property

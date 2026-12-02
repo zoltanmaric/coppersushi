@@ -8,6 +8,7 @@ from pathlib import Path
 
 from catboost import CatBoostRegressor
 from kedro.io import DatasetError
+import polars as pl
 import pytest
 
 from forecasts.catalog import forecast_catalog
@@ -47,6 +48,8 @@ def saved(tmp_path: Path) -> Path:
     price_model = CatBoostRegressor(iterations=1, depth=1, verbose=False, allow_writing_files=False, thread_count=1)
     price_model.fit([[1], [2], [3]], [1, 2, 3])
     reference = Reference(medians={0: 1.0}, offsets=[0.0] * 5, calibration_rows=3, excluded_rows=0)
+    (tmp_path / "config.json").write_text(json.dumps(settings.to_dict()))
+    pl.DataFrame({"price": [1.0]}).write_parquet(tmp_path / "features.parquet")
     FitBundleDataset(tmp_path).save(FitBatch(settings, plans, {window: ModelFit({"prices": price_model}, 3)},
                                              {window: reference}))
     return tmp_path
@@ -71,6 +74,7 @@ def test_fit_rejects_tampered_manifest(saved: Path, field: str, value: object, m
 def test_restore_requires_matching_training_settings_and_effective_fit(saved: Path) -> None:
     bundle = FitBundleDataset(saved).load()
     assert bundle is not None
+    assert all(fit.record.features_sha256 == digest(saved / "features.parquet") for fit in bundle.fits.values())
     settings = settings_for_april()
     select_scheduled_model_versions(bundle, replace(settings, evaluation_start=date(2026, 4, 10)))
     for wrong in [replace(settings, snapshot_id=SnapshotId("0" * 64)),
@@ -158,8 +162,7 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
     day = "2026-04-01"
     bundle_start = FitBundleDataset(saved).load().config.evaluation_start.isoformat()
     record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
-    for name in ("train_model_versions.backtest_windows", "train_model_versions.price_models", "train_model_versions.seasonal_references",
-                 "scheduled_model_versions"):
+    for name in ("train_model_versions.backtest_windows", "train_model_versions.price_models", "train_model_versions.seasonal_references"):
         dataset = catalog[name]
         assert isinstance(dataset, FitComponentDataset)
         marker = object()
@@ -174,11 +177,27 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
             assert preview["forecast_end_exclusive"] == record["end_exclusive"]
         elif name.endswith(".price_models"):
             assert preview["models_sha256"]["prices.cbm"] == record["files_sha256"]["prices.cbm"]
-        elif name.endswith(".seasonal_references"):
-            assert preview == record["reference"]
         else:
-            assert preview["forecast_end_exclusive"] == record["end_exclusive"]
+            assert preview == record["reference"]
     source = catalog["stored_model_versions"]
     assert isinstance(source, FitBundleDataset)
     model_version_id = FitBundleDataset(saved).load().fits[date.fromisoformat(day)].record.model_version_id
     assert json.loads(source.preview()) == [{"model_version_id": model_version_id, **record}]
+
+
+def test_scheduled_preview_restores_only_evaluated_versions_and_serving_dates(saved: Path) -> None:
+    bundle = FitBundleDataset(saved).load()
+    settings = replace(bundle.config, evaluation_start=date(2026, 4, 10), end_exclusive=date(2026, 4, 15))
+    selected = select_scheduled_model_versions(bundle, settings)
+    output = saved / "short-evaluation"
+    output.mkdir()
+    paths = {"backtest_output": str(output), "restore_models": str(saved / "models")}
+    handoff = forecast_catalog(paths)["scheduled_model_versions"]
+    handoff.save(selected)
+    assert handoff.load() is selected
+    handoff.release()
+    preview = json.loads(forecast_catalog(paths)["scheduled_model_versions"].preview())
+    day, fit = next(iter(selected.fits.items()))
+    assert preview == {day.isoformat(): {"model_version_id": fit.record.model_version_id,
+                                        "forecast_start": "2026-04-10", "forecast_end_exclusive": "2026-04-15",
+                                        "files_sha256": fit.record.files_sha256}}

@@ -210,8 +210,8 @@ train_model_versions.seasonal_references:
   component: seasonal_references
 
 scheduled_model_versions:
-  <<: *fit_component
-  component: scheduled_model_versions
+  type: forecasts.evaluation.pipeline.ScheduledModelVersionsDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/scheduled_model_versions.json
 
 train_model_versions.training_price_actuals_by_window: &fit_partitions
   type: forecasts.datasets.FitPartitionedTable
