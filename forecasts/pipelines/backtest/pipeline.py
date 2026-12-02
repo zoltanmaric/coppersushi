@@ -6,7 +6,7 @@ from forecasts.config import RunConfig
 from forecasts.evaluation.fit_pipeline import train_model
 from forecasts.evaluation.forecast_pipeline import forecast_delivery_days
 from forecasts.evaluation.score_pipeline import evaluate_forecasts
-from forecasts.model.features import historical_feature_requests, period_feature_operation, requested_quarters
+from forecasts.model.features import historical_feature_requests, build_price_features, requested_quarters
 from forecasts.model.operations import table_node
 from forecasts.model.price_features import RequestedQuarters
 
@@ -22,7 +22,7 @@ def create_pipeline() -> Pipeline:
     prices, config = "verified_price_snapshot", "forecast_run_config"
     features = "day_ahead_price_features"
     return Pipeline([
-        Pipeline([table_node(schedule_delivery_quarters, config, "delivery_quarters"), period_feature_operation()],
+        Pipeline([table_node(schedule_delivery_quarters, config, "delivery_quarters"), build_price_features()],
                  namespace="prepare_day_ahead_features", inputs={"prices": prices, config: config}, outputs=features),
         train_model(),
         forecast_delivery_days(),

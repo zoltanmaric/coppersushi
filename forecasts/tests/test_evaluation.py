@@ -93,10 +93,11 @@ class EvaluationTests(unittest.TestCase):
         pipelines = register_pipelines()
         training = pipelines["training"].to_outputs("train_archive_fit.training_rows")
         inference = pipelines["inference"].to_outputs("requested_price_features")
-        from forecasts.model.features import period_feature_operation
-        feature_functions = {node.func for node in period_feature_operation().nodes}
+        from forecasts.model.features import build_price_features
+        feature_functions = {node.func for node in build_price_features().nodes}
         for graph in [training, inference, pipelines["__default__"]]:
-            self.assertTrue(feature_functions <= {node.func for node in graph.nodes})
+            self.assertEqual(feature_functions, {node.func for node in graph.nodes
+                                                 if (node.namespace or "").endswith(".build_price_features")})
         for day, expected_quarters in [(date(2026, 3, 29), 92), (date(2025, 10, 26), 100)]:
             with self.subTest(day=day):
                 next_fit = (day.replace(day=1) + timedelta(days=32)).replace(day=1)

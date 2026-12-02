@@ -50,7 +50,7 @@ def historical_feature_requests(start: date, end: date, *, complete_from: date) 
 def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[FeatureRequest]) -> DataFrame[Features]:
     """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
     grid = requested_quarters(requests)
-    return cast(DataFrame[Features], execute(period_feature_operation(), delivery_quarters=grid, prices=prices))
+    return cast(DataFrame[Features], execute(build_price_features(), delivery_quarters=grid, prices=prices))
 
 
 def requested_quarters(requests: Sequence[FeatureRequest]) -> DataFrame[RequestedQuarters]:
@@ -92,7 +92,7 @@ def assemble_period_features(prices: DataFrame[PriceFeatures], calendar: DataFra
 
 
 @cache
-def period_feature_operation() -> Pipeline:
+def build_price_features() -> Pipeline:
     return Pipeline([
         table_node(select_prices_at_cutoffs, ["prices", "delivery_quarters"], "selected_price_revisions"),
         table_node(match_cutoff_lags, ["selected_price_revisions", "delivery_quarters"], "lag_revisions"),
@@ -101,7 +101,7 @@ def period_feature_operation() -> Pipeline:
         table_node(build_calendar_features, "delivery_quarters", "calendar_features"),
         table_node(assemble_period_features, ["as_of_price_features", "calendar_features", "delivery_quarters"],
                    "day_ahead_price_features"),
-    ])
+    ], namespace="build_price_features", prefix_datasets_with_namespace=False)
 
 
 def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:

@@ -12,7 +12,7 @@ from forecasts.evaluation.contracts import Predictions
 from forecasts.inputs.selection import PriceSource
 from forecasts.market import issue_deadline, require_quarters
 from forecasts.model.features import (
-    FeatureRequest, historical_feature_request, live_feature_request, period_feature_operation, requested_quarters,
+    FeatureRequest, historical_feature_request, live_feature_request, build_price_features, requested_quarters,
 )
 from forecasts.model.operations import execute, table_node
 from forecasts.model.price_features import RequestedQuarters
@@ -53,7 +53,7 @@ def create_pipeline() -> Pipeline:
     config, date_param, issue_time = "forecast_run_config", "params:delivery_date", "params:issue_time"
     delivery_features = Pipeline([
         table_node(build_delivery_quarters, [date_param, "params:require_complete", issue_time], "delivery_quarters"),
-        period_feature_operation(),
+        build_price_features(),
     ], namespace="build_day_ahead_price_features", inputs={"prices": "price_history"},
        parameters={"delivery_date", "require_complete", "issue_time"}, outputs={
            "day_ahead_price_features": "requested_price_features",

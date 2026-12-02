@@ -7,7 +7,7 @@ from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
-from forecasts.model.features import historical_feature_requests, period_feature_operation, requested_quarters
+from forecasts.model.features import historical_feature_requests, build_price_features, requested_quarters
 from forecasts.model.operations import execute, table_node
 from forecasts.model.price_features import RequestedQuarters
 from forecasts.model.training import TrainedFit, train_archive_fit
@@ -30,7 +30,7 @@ def create_pipeline() -> Pipeline:
     feature_preparation = Pipeline([
         Node(resolve_training_window, [config, "params:delivery_date"], "training_window"),
         table_node(training_quarters, "training_window", "delivery_quarters"),
-        period_feature_operation(),
+        build_price_features(),
     ], namespace="prepare_training_features", inputs={"prices": "price_history", config: config},
        parameters="delivery_date", outputs={features: "historical_price_features", "training_window": "training_window"})
     training = Pipeline(train_archive_fit(), namespace="train_archive_fit",
