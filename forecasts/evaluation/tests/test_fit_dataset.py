@@ -29,12 +29,12 @@ def settings_for_april() -> RunConfig:
 def saved(tmp_path: Path) -> Path:
     settings = settings_for_april()
     plans = build_backtest_windows(settings)
-    day, = plans
+    window, = plans
     price_model = CatBoostRegressor(iterations=1, depth=1, verbose=False, allow_writing_files=False, thread_count=1)
     price_model.fit([[1], [2], [3]], [1, 2, 3])
     reference = Reference(medians={0: 1.0}, offsets=[0.0] * 5, calibration_rows=3, excluded_rows=0)
-    FitBundleDataset(tmp_path).save(FitBatch(settings, plans, {day: ModelFit({"prices": price_model}, 3)},
-                                             {day: reference}))
+    FitBundleDataset(tmp_path).save(FitBatch(settings, plans, {window: ModelFit({"prices": price_model}, 3)},
+                                             {window: reference}))
     return tmp_path
 
 
@@ -102,10 +102,16 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
 def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = settings_for_april()
     windows = build_backtest_windows(config)
-    day, = windows
+    window, = windows
+    day = window.end_exclusive
     original = FitBundleDataset(saved).load().fits[day]
-    models = {day: ModelFit(original.models, original.record.training_rows)}
-    references = {day: original.reference}
+    models = {window: ModelFit(original.models, original.record.training_rows)}
+    references = {window: original.reference}
+    other_history = window.model_copy(update={"start": date(2026, 3, 16)})
+    assert other_history != window
+    assert references[window.model_copy()] == original.reference
+    with pytest.raises(ValueError, match="configured backtest windows"):
+        FitBundleDataset(saved).publish(FitBatch(config, windows, models, {other_history: original.reference}))
     publisher = FitBundleDataset(saved)
     verify = publisher._load_verified
 
@@ -121,7 +127,7 @@ def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: P
     monkeypatch.setattr(publisher, "_load_verified", verify_while_other_readers_are_excluded)
     first = publisher.publish(FitBatch(config, windows, models, references))
     changed: Reference = {**original.reference, "offsets": [1.0] * len(config.quantiles)}
-    second = FitBundleDataset(saved).publish(FitBatch(config, windows, models, {day: changed}))
+    second = FitBundleDataset(saved).publish(FitBatch(config, windows, models, {window: changed}))
     handoff = FitComponentDataset(saved, "published_model_versions")
     handoff.save(first)
     assert json.loads(handoff.preview())[0]["model_version_id"] == first.fits[day].record.model_version_id

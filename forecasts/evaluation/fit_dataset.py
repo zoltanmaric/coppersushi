@@ -44,11 +44,11 @@ class BacktestWindow(BaseModel):
         return self
 
 
-def build_backtest_windows(config: RunConfig) -> dict[date, BacktestWindow]:
+def build_backtest_windows(config: RunConfig) -> dict[TrainingWindow, BacktestWindow]:
     """Assign each evaluation day to its model version’s expanding training window."""
     days = (config.evaluation_start + timedelta(days=i)
             for i in range((config.end_exclusive - config.evaluation_start).days))
-    return {window.end_exclusive: BacktestWindow(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
+    return {window: BacktestWindow(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
             for window, group in groupby(days, key=lambda day: required_training_window(day, config.train_start))}
 
 
@@ -123,9 +123,9 @@ class LoadedFit:
 @dataclass(frozen=True)
 class FitBatch:
     config: RunConfig
-    windows: dict[date, BacktestWindow]
-    models: dict[date, ModelFit]
-    references: dict[date, Reference]
+    windows: dict[TrainingWindow, BacktestWindow]
+    models: dict[TrainingWindow, ModelFit]
+    references: dict[TrainingWindow, Reference]
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ def select_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> Fit
     training_config = replace(bundle.config, evaluation_start=config.evaluation_start, end_exclusive=config.end_exclusive)
     if training_config != config:
         raise ValueError("Published fit training configuration or snapshot differs from the requested run")
-    windows = build_backtest_windows(config)
+    windows = {window.end_exclusive: slot for window, slot in build_backtest_windows(config).items()}
     if missing := windows.keys() - bundle.fits.keys():
         raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
     if config.evaluation_start < bundle.config.evaluation_start or config.end_exclusive > bundle.config.end_exclusive:
@@ -220,7 +220,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         if records is None or (isinstance(records, list) and records and all("config_sha256" not in r for r in records)):
             records = _verified_legacy_records(self.output, records, config)
         typed = TypeAdapter(list[FitRecord]).validate_json(json.dumps(records), strict=True)
-        plans = build_backtest_windows(config)
+        plans = {window.end_exclusive: slot for window, slot in build_backtest_windows(config).items()}
         if [r.first_delivery_day for r in typed] != list(plans):
             raise ValueError("Published fit dates disagree with the configured windows")
         for record in typed:
@@ -259,21 +259,22 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
             if data.windows != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
                 raise ValueError("Published fits must cover the configured backtest windows")
             records = []
-            for day, plan in data.windows.items():
-                model = data.models[day]
+            for window, plan in data.windows.items():
+                day = window.end_exclusive
+                model = data.models[window]
                 directory = staging / "models" / day.isoformat()
                 directory.mkdir(parents=True)
                 if model.models.keys() != data.config.features.keys():
                     raise ValueError(f"Missing or unexpected trained model for {day}")
                 for name, trained in model.models.items():
                     trained.save_model(str(directory / f"{name}.cbm"))
-                (directory / "reference.json").write_bytes(canonical(data.references[day]))
+                (directory / "reference.json").write_bytes(canonical(data.references[window]))
                 (directory / "failures.json").write_bytes(b"{}")
                 training_rows = model.training_rows
                 records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.window.start, first_delivery_day=day,
                     end_exclusive=plan.forecast_end_exclusive, fit_cutoff=plan.window.label_cutoff_utc,
                     snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
-                    training_rows=training_rows, reference=data.references[day], fit_failures={},
+                    training_rows=training_rows, reference=data.references[window], fit_failures={},
                     files_sha256={name: digest(directory / name) for name in model_artifact_names(data.config)}))
             (staging / "fit_diagnostics.json").write_bytes(TypeAdapter(list[FitRecord]).dump_json(records, indent=2))
             with _locked(self.output, fcntl.LOCK_EX):

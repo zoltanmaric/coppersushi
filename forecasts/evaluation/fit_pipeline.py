@@ -1,6 +1,5 @@
 """Fit each scheduled window using the point-in-time price actuals and examples it owns."""
 from collections.abc import Callable
-from datetime import date
 from functools import partial
 from pathlib import Path
 from typing import cast
@@ -23,42 +22,45 @@ type TrainingPriceActualsByWindow = dict[str, Callable[[], DataFrame[PriceVersio
 type TrainingExamplesByWindow = dict[str, Callable[[], DataFrame[TrainingRows]]]
 
 
-def select_training_price_actuals_by_window(prices: DataFrame[PriceVersions], windows: dict[date, BacktestWindow]) -> TrainingPriceActualsByWindow:
+def select_training_price_actuals_by_window(prices: DataFrame[PriceVersions], windows: dict[TrainingWindow, BacktestWindow]) -> TrainingPriceActualsByWindow:
     """Select the eligible price revisions separately at each fit cutoff."""
     def select_actuals(window: TrainingWindow) -> DataFrame[PriceVersions]:
         return cast(DataFrame[PriceVersions], select_price_actuals_at_cutoff(prices, window))
 
-    return {key.isoformat(): partial(select_actuals, fit.window) for key, fit in windows.items()}
+    return {window.end_exclusive.isoformat(): partial(select_actuals, window) for window in windows}
 
 
 def build_training_examples_by_window(actuals: TrainingPriceActualsByWindow, features: DataFrame[Features],
-                                      windows: dict[date, BacktestWindow]) -> TrainingExamplesByWindow:
+                                      windows: dict[TrainingWindow, BacktestWindow]) -> TrainingExamplesByWindow:
     """Join features to the eligible price revisions in each training window."""
-    def examples(key: date) -> DataFrame[TrainingRows]:
-        return build_training_examples(actuals[key.isoformat()](), features, windows[key].window)
+    def examples(window: TrainingWindow) -> DataFrame[TrainingRows]:
+        return build_training_examples(actuals[window.end_exclusive.isoformat()](), features, window)
 
-    return {key.isoformat(): partial(examples, key) for key in windows}
+    return {window.end_exclusive.isoformat(): partial(examples, window) for window in windows}
 
 
-def train_price_models_by_window(examples: TrainingExamplesByWindow, windows: dict[date, BacktestWindow],
-                                 config: RunConfig) -> dict[date, ModelFit]:
+def train_price_models_by_window(examples: TrainingExamplesByWindow, windows: dict[TrainingWindow, BacktestWindow],
+                                 config: RunConfig) -> dict[TrainingWindow, ModelFit]:
     """Train the price models on each scheduled window's examples."""
     result = {}
-    for day, fit in windows.items():
-        rows = examples[day.isoformat()]()
-        result[day] = ModelFit(dict(train_price_models(rows, config, fit.window)), len(rows))
+    for window in windows:
+        rows = examples[window.end_exclusive.isoformat()]()
+        result[window] = ModelFit(dict(train_price_models(rows, config, window)), len(rows))
     return result
 
 
 def calibrate_seasonal_references_by_window(prices: DataFrame[PriceVersions], examples: TrainingExamplesByWindow, actuals: TrainingPriceActualsByWindow,
-                                            config: RunConfig) -> dict[date, Reference]:
+                                            windows: dict[TrainingWindow, BacktestWindow], config: RunConfig) -> dict[TrainingWindow, Reference]:
     """Calibrate each window's seasonal reference from its training examples and price actuals."""
-    return {date.fromisoformat(key): calibrate_seasonal_reference(prices, read_examples(), actuals[key](), config)
-            for key, read_examples in examples.items()}
+    references = {}
+    for window in windows:
+        partition = window.end_exclusive.isoformat()
+        references[window] = calibrate_seasonal_reference(prices, examples[partition](), actuals[partition](), config)
+    return references
 
 
-def publish_model_versions(windows: dict[date, BacktestWindow], models: dict[date, ModelFit],
-                           references: dict[date, Reference], config: RunConfig, output: Path) -> FitBundle:
+def publish_model_versions(windows: dict[TrainingWindow, BacktestWindow], models: dict[TrainingWindow, ModelFit],
+                           references: dict[TrainingWindow, Reference], config: RunConfig, output: Path) -> FitBundle:
     """Return the exact published artifacts for this training run."""
     return FitBundleDataset(output).publish(FitBatch(config, windows, models, references))
 
@@ -75,7 +77,7 @@ def train_model_versions() -> Pipeline:
         Node(build_training_examples_by_window, [actuals, features, windows], examples,
              preview_fn=schema_preview(TrainingRows)),
         Node(train_price_models_by_window, [examples, windows, config], "price_models"),
-        Node(calibrate_seasonal_references_by_window, [prices, examples, actuals, config], "seasonal_references"),
+        Node(calibrate_seasonal_references_by_window, [prices, examples, actuals, windows, config], "seasonal_references"),
         Node(publish_model_versions, [windows, "price_models", "seasonal_references", config, "params:backtest_output"],
              "published_model_versions"),
     ], namespace="train_model_versions", inputs={prices, config, features}, parameters="backtest_output",
