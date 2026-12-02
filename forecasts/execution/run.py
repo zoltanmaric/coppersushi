@@ -212,12 +212,13 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
             raise ValueError("Reproduction requires the saved run's input snapshot")
     elif profile and bucket:
         bind_run_config(destination, config)
-        _, tables = load(profile, region, bucket, config.snapshot_id, destination / "snapshot")
+        snapshot = destination / "snapshot"
+        _, tables = load(profile, region, bucket, config.snapshot_id, snapshot)
     else:
         raise ValueError("Provide a local snapshot or an S3 profile and bucket")
     expected_file = source / "predictions.parquet"
     if "model_version_id" in pq.read_schema(expected_file).names:
-        report = evaluate_model_versions(InputReader(tables), config, destination, restore_models=source / "models")
+        report = evaluate_model_versions(snapshot, config, destination, restore_models=source / "models")
     else:
         report = evaluate(InputReader(tables), config, destination, restore_models=source / "models")
     expected = pq.read_table(source / "predictions.parquet").to_pydict()

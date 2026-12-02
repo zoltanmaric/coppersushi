@@ -5,7 +5,6 @@ from pathlib import Path
 
 from typing import cast
 
-from kedro.io import MemoryDataset
 from kedro.runner import SequentialRunner
 from pandera.typing.polars import DataFrame
 
@@ -34,15 +33,14 @@ def evaluate(reader: InputReader, config: RunConfig, output: Path,
     return score_predictions(predictions, reader, config, output)
 
 
-def evaluate_model_versions(reader: InputReader, config: RunConfig, output: Path, *, restore_models: Path) -> Report:
+def evaluate_model_versions(snapshot: Path, config: RunConfig, output: Path, *, restore_models: Path) -> Report:
     """Evaluate saved model versions using the features from their source run."""
     from forecasts.evaluation.pipeline import create_pipeline
 
     bind_saved_model_evaluation(output, restore_models, config)
-    catalog = forecast_catalog({"backtest_output": str(output.resolve()),
+    catalog = forecast_catalog({"snapshot_path": str(snapshot.resolve()), "config_path": str((output / "config.json").resolve()),
+                                "backtest_output": str(output.resolve()),
                                 "restore_models": str(restore_models.resolve())})
-    catalog["verified_price_snapshot"] = MemoryDataset(data=reader.price_snapshot, copy_mode="assign")
-    catalog["forecast_run_config"] = MemoryDataset(data=config, copy_mode="assign")
     SequentialRunner().run(create_pipeline(), catalog)
     return cast(Report, catalog.load("evaluation_report"))
 

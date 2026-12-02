@@ -159,7 +159,8 @@ evaluate_forecasts.forecasts_with_actuals:
       layer: Evaluation
 
 stored_day_ahead_features:
-  type: forecasts.datasets.PriceTable
+  type: forecasts.evaluation.stored_features.StoredFeatureTable
+  snapshot_path: ${globals:catalog_bindings.snapshot_path}
   file_format: parquet
   filepath: ${globals:catalog_bindings.stored_run}/features.parquet
 
