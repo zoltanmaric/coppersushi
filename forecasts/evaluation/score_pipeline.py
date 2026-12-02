@@ -33,7 +33,7 @@ def compare_forecasts(scored: DataFrame[ScoredPredictions], fits: FitBundle, con
     return evaluation_summary(scored, folds, config)
 
 
-def scoring_pipeline() -> Pipeline:
+def evaluate_forecasts() -> Pipeline:
     """Score only after forecasts and their fit records have been published."""
     forecasts, prices = "day_ahead_forecasts", "verified_price_snapshot"
     config, fits = "forecast_run_config", "published_fits"

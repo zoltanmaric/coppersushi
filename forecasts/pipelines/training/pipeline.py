@@ -10,7 +10,7 @@ from forecasts.inputs.selection import PriceSource
 from forecasts.model.features import historical_feature_requests, period_feature_operation, requested_quarters
 from forecasts.model.operations import execute, table_node
 from forecasts.model.price_features import RequestedQuarters
-from forecasts.model.training import TrainedFit, model_training
+from forecasts.model.training import TrainedFit, train_archive_fit
 from forecasts.model.window import TrainingWindow, required_training_window
 
 
@@ -33,7 +33,7 @@ def create_pipeline() -> Pipeline:
         period_feature_operation(),
     ], namespace="prepare_training_features", inputs={"prices": "price_history", config: config},
        parameters="delivery_date", outputs={features: "historical_price_features", "training_window": "training_window"})
-    training = Pipeline(model_training(), namespace="train_archive_fit",
+    training = Pipeline(train_archive_fit(), namespace="train_archive_fit",
                         inputs={"prices": "price_history", features: "historical_price_features",
                                 config: config, "training_window": "training_window"},
                         outputs="published_fit")

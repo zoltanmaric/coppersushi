@@ -3,9 +3,9 @@ from kedro.pipeline import Pipeline
 from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_pipeline import training_pipeline
-from forecasts.evaluation.forecast_pipeline import forecast_pipeline
-from forecasts.evaluation.score_pipeline import scoring_pipeline
+from forecasts.evaluation.fit_pipeline import train_model
+from forecasts.evaluation.forecast_pipeline import forecast_delivery_days
+from forecasts.evaluation.score_pipeline import evaluate_forecasts
 from forecasts.model.features import historical_feature_requests, period_feature_operation, requested_quarters
 from forecasts.model.operations import table_node
 from forecasts.model.price_features import RequestedQuarters
@@ -24,7 +24,7 @@ def create_pipeline() -> Pipeline:
     return Pipeline([
         Pipeline([table_node(schedule_delivery_quarters, config, "delivery_quarters"), period_feature_operation()],
                  namespace="prepare_day_ahead_features", inputs={"prices": prices, config: config}, outputs=features),
-        training_pipeline(),
-        forecast_pipeline(),
-        scoring_pipeline(),
+        train_model(),
+        forecast_delivery_days(),
+        evaluate_forecasts(),
     ])

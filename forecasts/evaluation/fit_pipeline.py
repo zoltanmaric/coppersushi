@@ -72,7 +72,7 @@ def assemble_fit_bundle(schedule: dict[date, ScheduledFit], models: dict[date, M
     return FitBatch(config, schedule, models, references)
 
 
-def training_pipeline() -> Pipeline:
+def train_model() -> Pipeline:
     prices, config, features = "verified_price_snapshot", "forecast_run_config", "day_ahead_price_features"
     return Pipeline([
         Node(plan_training_windows, config, "training_windows"),

@@ -43,7 +43,7 @@ def predict_delivery_days(quarters: DataFrame[Features], fits: list[LoadedFit], 
     return Predictions.validate(pl.concat(predictions))
 
 
-def forecast_pipeline() -> Pipeline:
+def forecast_delivery_days() -> Pipeline:
     return Pipeline([
         table_node(select_forecast_quarters, ["day_ahead_price_features", "forecast_run_config"], "forecast_quarters"),
         Node(select_scheduled_fits, ["published_fits", "forecast_run_config"], "scheduled_fits"),

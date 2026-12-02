@@ -59,7 +59,7 @@ def assemble_fit(models: dict[str, CatBoostRegressor], reference: Reference, win
 
 
 @cache
-def model_training() -> Pipeline:
+def train_archive_fit() -> Pipeline:
     return Pipeline([
         table_node(training_window_labels, ["prices", "training_window"], "fit_labels"),
         table_node(pair_training_labels, ["fit_labels", "day_ahead_price_features", "training_window"], "training_rows"),
