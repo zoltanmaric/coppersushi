@@ -31,7 +31,7 @@ from forecasts.provenance import digest
 Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
-class ScheduledFit(BaseModel):
+class BacktestWindow(BaseModel):
     """The training interval and exclusive end of the deliveries served by its fit."""
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
     window: TrainingWindow
@@ -40,15 +40,15 @@ class ScheduledFit(BaseModel):
     @model_validator(mode="after")
     def serves_deliveries(self) -> Self:
         if self.forecast_end_exclusive <= self.window.end_exclusive:
-            raise ValueError("A scheduled fit must serve at least one delivery day")
+            raise ValueError("A backtest window must cover at least one delivery day")
         return self
 
 
-def plan_training_schedule(config: RunConfig) -> dict[date, ScheduledFit]:
+def build_backtest_windows(config: RunConfig) -> dict[date, BacktestWindow]:
     """Assign each evaluation day to its model version’s expanding training window."""
     days = (config.evaluation_start + timedelta(days=i)
             for i in range((config.end_exclusive - config.evaluation_start).days))
-    return {window.end_exclusive: ScheduledFit(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
+    return {window.end_exclusive: BacktestWindow(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
             for window, group in groupby(days, key=lambda day: required_training_window(day, config.train_start))}
 
 
@@ -87,7 +87,7 @@ class FitRecord(FoldReport):
     def preview_fields(self) -> Report:
         return {"model_version_id": self.model_version_id, **self.model_dump(mode="json")}
 
-    def verify(self, plan: ScheduledFit, config: RunConfig) -> None:
+    def verify(self, plan: BacktestWindow, config: RunConfig) -> None:
         if (self.train_start != plan.window.start or self.first_delivery_day != plan.window.end_exclusive
                 or self.end_exclusive != plan.forecast_end_exclusive or self.fit_cutoff != plan.window.label_cutoff_utc):
             raise ValueError(f"Fit {self.first_delivery_day} disagrees with the scheduled training window or cutoff")
@@ -123,7 +123,7 @@ class LoadedFit:
 @dataclass(frozen=True)
 class FitBatch:
     config: RunConfig
-    schedule: dict[date, ScheduledFit]
+    windows: dict[date, BacktestWindow]
     models: dict[date, ModelFit]
     references: dict[date, Reference]
 
@@ -147,18 +147,18 @@ def select_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> Fit
     training_config = replace(bundle.config, evaluation_start=config.evaluation_start, end_exclusive=config.end_exclusive)
     if training_config != config:
         raise ValueError("Published fit training configuration or snapshot differs from the requested run")
-    schedule = plan_training_schedule(config)
-    if missing := schedule.keys() - bundle.fits.keys():
+    windows = build_backtest_windows(config)
+    if missing := windows.keys() - bundle.fits.keys():
         raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
     if config.evaluation_start < bundle.config.evaluation_start or config.end_exclusive > bundle.config.end_exclusive:
         raise ValueError(f"Requested deliveries [{config.evaluation_start}, {config.end_exclusive}) exceed "
                          f"the published model coverage [{bundle.config.evaluation_start}, {bundle.config.end_exclusive})")
-    for day, slot in schedule.items():
+    for day, slot in windows.items():
         record = bundle.fits[day].record
         if record.first_delivery_day != day or record.end_exclusive < slot.forecast_end_exclusive:
             raise ValueError(f"Published model for {day} does not cover deliveries through "
                              f"{slot.forecast_end_exclusive - timedelta(days=1)}")
-    return FitBundle(bundle.config, {day: bundle.fits[day] for day in schedule})
+    return FitBundle(bundle.config, {day: bundle.fits[day] for day in windows})
 
 
 @contextmanager
@@ -209,7 +209,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         return JSONPreview(json.dumps([fit.preview_fields() for fit in records]))
 
     def read_manifest(self) -> tuple[list[FitRecord], RunConfig]:
-        """Read the recorded schedule and fingerprints without loading the models they describe."""
+        """Read the recorded windows and fingerprints without loading the models they describe."""
         with _locked(self.output, fcntl.LOCK_SH):
             return self._manifest()
 
@@ -220,9 +220,9 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         if records is None or (isinstance(records, list) and records and all("config_sha256" not in r for r in records)):
             records = _verified_legacy_records(self.output, records, config)
         typed = TypeAdapter(list[FitRecord]).validate_json(json.dumps(records), strict=True)
-        plans = plan_training_schedule(config)
+        plans = build_backtest_windows(config)
         if [r.first_delivery_day for r in typed] != list(plans):
-            raise ValueError("Published fit dates disagree with the configured schedule")
+            raise ValueError("Published fit dates disagree with the configured windows")
         for record in typed:
             record.verify(plans[record.first_delivery_day], config)
         return typed, config
@@ -255,11 +255,11 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         with TemporaryDirectory(dir=self.output) as temp:
             staging = Path(temp)
             source_config = canonical(data.config.to_dict())
-            expected = plan_training_schedule(data.config)
-            if data.schedule != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
-                raise ValueError("Published fits must cover the configured training schedule")
+            expected = build_backtest_windows(data.config)
+            if data.windows != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
+                raise ValueError("Published fits must cover the configured backtest windows")
             records = []
-            for day, plan in data.schedule.items():
+            for day, plan in data.windows.items():
                 model = data.models[day]
                 directory = staging / "models" / day.isoformat()
                 directory.mkdir(parents=True)
@@ -328,7 +328,7 @@ def _verified_legacy_records(output: Path, records: list[dict] | None, config: R
 
 class FitComponent(StrEnum):
     PUBLISHED_MODEL_VERSIONS = "published_model_versions"
-    TRAINING_SCHEDULE = "training_schedule"
+    BACKTEST_WINDOWS = "backtest_windows"
     PRICE_MODELS = "price_models"
     SEASONAL_REFERENCES = "seasonal_references"
     SCHEDULED_FITS = "scheduled_model_versions"
@@ -354,7 +354,7 @@ class FitComponentDataset(MemoryDataset):
             day = fit.first_delivery_day
             record = fit.model_dump(mode="json")
             match self.component:
-                case FitComponent.TRAINING_SCHEDULE:
+                case FitComponent.BACKTEST_WINDOWS:
                     value = {"train_start": record["train_start"], "train_end_exclusive": day.isoformat(),
                              "actuals_cutoff_utc": record["fit_cutoff"],
                              "forecast_start": max(config.evaluation_start, day).isoformat(),

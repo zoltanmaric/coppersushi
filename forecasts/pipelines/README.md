@@ -18,7 +18,7 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 |---|---|
 | **prepare_delivery_intervals** | Open the delivery day requests to see which cutoffs each product uses. |
 | **build_day_ahead_features** | Start at the delivery intervals. Follow the price-lag and Berlin calendar branches into the shared feature table. |
-| **train_model_versions** | Open **training_schedule** for each training window and the delivery days it serves. **training_price_actuals_by_window** and **training_examples_by_window** show the eligible price revisions and paired examples for each window. Training produces the price models and seasonal reference for each window. |
+| **train_model_versions** | Open **backtest_windows** for each training window and the delivery days it serves. **training_price_actuals_by_window** and **training_examples_by_window** show the eligible price revisions and paired examples for each window. Training produces the price models and seasonal reference for each window. |
 | **forecast_day_ahead_prices** | Open **evaluation_features** to see the model inputs selected for evaluation. **backtest.day_ahead_forecasts** contains the fixed quantiles before scoring. |
 | **evaluate_forecasts** | Open **forecasts_with_actuals** to see those quantiles alongside the price actual. **evaluation_report** compares the model and reference on the same quarters. |
 

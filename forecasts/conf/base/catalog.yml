@@ -194,10 +194,10 @@ forecast_trace:
   type: MemoryDataset
   copy_mode: assign
 
-train_model_versions.training_schedule: &fit_component
+train_model_versions.backtest_windows: &fit_component
   type: forecasts.evaluation.fit_dataset.FitComponentDataset
   filepath: ${globals:catalog_bindings.backtest_output}
-  component: training_schedule
+  component: backtest_windows
 
 train_model_versions.price_models:
   <<: *fit_component

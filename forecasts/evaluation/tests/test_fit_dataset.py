@@ -13,7 +13,7 @@ import pytest
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig, SnapshotId
 from forecasts.evaluation.fit_dataset import (FitBatch, FitBundle, FitBundleDataset, FitComponentDataset, ModelFit,
-                                           plan_training_schedule, select_scheduled_model_versions)
+                                           build_backtest_windows, select_scheduled_model_versions)
 from forecasts.evaluation.fit_pipeline import train_model_versions
 from forecasts.model.contracts import Reference
 from forecasts.provenance import digest
@@ -28,7 +28,7 @@ def settings_for_april() -> RunConfig:
 @pytest.fixture
 def saved(tmp_path: Path) -> Path:
     settings = settings_for_april()
-    plans = plan_training_schedule(settings)
+    plans = build_backtest_windows(settings)
     day, = plans
     price_model = CatBoostRegressor(iterations=1, depth=1, verbose=False, allow_writing_files=False, thread_count=1)
     price_model.fit([[1], [2], [3]], [1, 2, 3])
@@ -101,8 +101,8 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
 
 def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = settings_for_april()
-    schedule = plan_training_schedule(config)
-    day, = schedule
+    windows = build_backtest_windows(config)
+    day, = windows
     original = FitBundleDataset(saved).load().fits[day]
     models = {day: ModelFit(original.models, original.record.training_rows)}
     references = {day: original.reference}
@@ -119,9 +119,9 @@ def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: P
         return verify()
 
     monkeypatch.setattr(publisher, "_load_verified", verify_while_other_readers_are_excluded)
-    first = publisher.publish(FitBatch(config, schedule, models, references))
+    first = publisher.publish(FitBatch(config, windows, models, references))
     changed: Reference = {**original.reference, "offsets": [1.0] * len(config.quantiles)}
-    second = FitBundleDataset(saved).publish(FitBatch(config, schedule, models, {day: changed}))
+    second = FitBundleDataset(saved).publish(FitBatch(config, windows, models, {day: changed}))
     handoff = FitComponentDataset(saved, "published_model_versions")
     handoff.save(first)
     assert json.loads(handoff.preview())[0]["model_version_id"] == first.fits[day].record.model_version_id
@@ -138,7 +138,7 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
     day = "2026-04-01"
     bundle_start = FitBundleDataset(saved).load().config.evaluation_start.isoformat()
     record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
-    for name in ("train_model_versions.training_schedule", "train_model_versions.price_models", "train_model_versions.seasonal_references",
+    for name in ("train_model_versions.backtest_windows", "train_model_versions.price_models", "train_model_versions.seasonal_references",
                  "scheduled_model_versions"):
         dataset = catalog[name]
         assert isinstance(dataset, FitComponentDataset)
@@ -147,7 +147,7 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
         assert dataset.load() is marker
         dataset.release()
         preview = json.loads(dataset.preview())[day]
-        if name.endswith(".training_schedule"):
+        if name.endswith(".backtest_windows"):
             assert preview["train_start"] == record["train_start"]
             assert preview["train_end_exclusive"] == day
             assert preview["forecast_start"] == max(day, bundle_start)

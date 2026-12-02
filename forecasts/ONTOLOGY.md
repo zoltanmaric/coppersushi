@@ -16,9 +16,9 @@ The information cutoff and coverage requirements for building features for one d
 
 The observed auction price for one delivery interval. A source may revise it. Training pairs an interval’s features with the price revision eligible at the training cutoff. Evaluation pairs the saved forecast with the latest revision in the evaluation snapshot. That pair is the input to scoring. [Price sources and revision policy](../coppersushi-wiki/price-forecasting/data-sources.md)
 
-## Training schedule
+## Backtest window
 
-The training window for each model version and the delivery days it serves. The monthly schedule expands the training history and assigns each month’s delivery days to its version. The dataset name is `training_schedule`. [Training windows](model/window.py)
+A training window paired with the delivery days its model version forecasts. Each month uses an expanding training history and covers the delivery days in that month within the evaluation period. The dataset name is `backtest_windows`. [Training windows](model/window.py)
 
 ## Training run
 
