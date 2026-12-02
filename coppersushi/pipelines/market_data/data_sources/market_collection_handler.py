@@ -79,7 +79,10 @@ def handler(event: dict, context: _Invocation) -> dict:
     except PublisherReadTimeoutOnly as error:
         # A previous execution may have died before it could archive its cause.
         # Suppression requires positive evidence for the entire retry budget.
-        executions = record_timeout_only_execution(client, bucket, invocation_id, error.failures)
+        try:
+            executions = record_timeout_only_execution(client, bucket, invocation_id, error.failures)
+        except (BotoCoreError, ClientError, OSError, HTTPException, ValueError) as archive_error:
+            raise RuntimeError(f"{error}. Cannot record timeout evidence for {invocation_id}: {archive_error}") from archive_error
         expected = TypeAdapter(Annotated[int, Field(ge=1, le=3)]).validate_python(
             os.environ["COPPERSUSHI_MARKET_ASYNC_ATTEMPTS"]
         )

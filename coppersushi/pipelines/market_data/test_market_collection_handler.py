@@ -186,6 +186,7 @@ def test_smard_publication_window(monkeypatch, delivery, observed, status, body,
     ("entsoe", "DE-LU", "connection", False),
     ("entsoe", "DE-LU", "credentials", False),
     ("entsoe", "DE-LU", "archive", False),
+    ("entsoe", "DE-LU", "marker_write", False),
     ("jao", "CORE", "timeout", True),
     ("jao", "CORE", "malformed", False),
     ("jao", "CORE", "archive", False),
@@ -231,6 +232,8 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
 
     put = store.put_object
     def archive(**kwargs):
+        if first_failure == "marker_write" and kwargs["Key"].startswith("market-data/timeout-only-executions/"):
+            raise OSError("marker storage unavailable")
         if index == 0 and first_failure == "archive":
             raise TimeoutError("archive write timed out")
         return put(**kwargs)
@@ -247,6 +250,9 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
     diagnostics = read_day_diagnostics(store, "test", DAY, datetime.now(UTC) + timedelta(seconds=1))
     assert diagnostics[-1].transport_failure == "upstream_read_timeout"
     assert {(record.publisher, record.zone) for record in diagnostics} == {(publisher, zone)}
+    if first_failure == "marker_write":
+        assert "marker storage unavailable" in str(failed.value) and str(invocation.aws_request_id) in str(failed.value)
+        assert all(str(record.attempt_id) in str(failed.value) for record in diagnostics)
     if first_failure == "archive":
         assert str(invocation.aws_request_id) in str(failed.value)
     if suppress:
