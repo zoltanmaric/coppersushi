@@ -1,11 +1,11 @@
 """Build model inputs from eligible prices and the Berlin delivery calendar."""
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from typing import cast
 
-from kedro.pipeline import Pipeline
+from kedro.pipeline import Node, Pipeline
 import numpy as np
 from pandera.typing.polars import DataFrame
 import polars as pl
@@ -42,9 +42,14 @@ def historical_feature_request(day: date, require_complete: bool) -> DeliveryDay
     return DeliveryDayFeatureRequest(day, cutoff(day), False, require_complete)
 
 
-def historical_feature_requests(start: date, end: date, *, complete_from: date) -> list[DeliveryDayFeatureRequest]:
+def build_feature_requests(start: date, end: date, *, complete_from: date,
+                           issue_time: datetime | None = None) -> list[DeliveryDayFeatureRequest]:
     if start >= end:
         raise ValueError("Feature start must precede end")
+    if issue_time is not None:
+        if end - start != timedelta(days=1):
+            raise ValueError("A live issue time requires exactly one delivery day")
+        return [live_feature_request(start, issue_time, start >= complete_from)]
     days = (start + timedelta(days=offset) for offset in range((end - start).days))
     return [historical_feature_request(day, day >= complete_from) for day in days]
 
@@ -65,6 +70,15 @@ def build_delivery_intervals(requests: Sequence[DeliveryDayFeatureRequest]) -> D
         pl.lit(request.live).alias("live"),
         pl.lit(request.require_complete).alias("require_complete")) for request in requests]
     return RequestedQuarters.validate(pl.concat(intervals))
+
+
+def prepare_delivery_intervals(request_builder: Callable[..., list[DeliveryDayFeatureRequest]],
+                               inputs: str | list[str], product: str) -> Pipeline:
+    requests = f"{product}.delivery_day_feature_requests"
+    return Pipeline([
+        Node(request_builder, inputs, requests),
+        table_node(build_delivery_intervals, requests, f"{product}.delivery_intervals"),
+    ], namespace="prepare_delivery_intervals", prefix_datasets_with_namespace=False)
 
 
 def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedQuarters]
