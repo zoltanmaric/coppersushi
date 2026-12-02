@@ -1,0 +1,7 @@
+main { max-width: 62rem; padding-bottom: 4rem; }
+figure { margin: 2rem 0; text-align: center; }
+.stage, .data { padding: .8rem; border: 1px solid var(--line); border-radius: .4rem; font-family: monospace; overflow-wrap: anywhere; }
+.data { background: var(--soft); font-weight: bold; }
+.arrow, figcaption { padding: .6rem; }
+.fork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+@media (max-width: 42rem) { .fork { grid-template-columns: 1fr; } }
