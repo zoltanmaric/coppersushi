@@ -9,3 +9,17 @@ pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loade
 ```
 
 Use a new output directory. `--config` defaults to the [registered run settings](../run-config.json), which specify the required snapshot ID and evaluation period. The command writes `features.parquet`, fitted models, `predictions.parquet`, and `report.json`. Missing eligible price history, fit labels, or scoring truth stops the run before it publishes a score. Use [tracked execution](../execution/README.md) to retain the run’s environment and register its outputs with MLflow.
+
+## Evaluate saved versions
+
+The [saved-model evaluator](pipeline.py) selects monthly versions and [issues forecasts](forecast_pipeline.py) from a saved backtest's feature rows. The [scoring stage](score_pipeline.py) verifies the version on each forecast, joins the verified snapshot's price actuals, and compares the methods. [Run evaluation or inspect a delivery interval](../WORKFLOWS.md#evaluate-saved-model-versions).
+
+```mermaid
+flowchart LR
+    saved[("Saved model versions")] -->|Eligible monthly versions| issue["Issue forecasts"]
+    features[("Saved day-ahead features")] -->|Requested intervals| issue
+    issue -->|Forecasts with version IDs| score["Score forecasts"]
+    saved -->|Expected version per day| score
+    snapshot[("Verified price snapshot")] -->|Price actuals| score
+    score --> results[("Predictions and report")]
+```

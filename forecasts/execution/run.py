@@ -199,7 +199,8 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
     """Verify the frozen inputs, predictions and scores from saved models."""
     import numpy as np
     import pyarrow.parquet as pq
-    from forecasts.evaluation.workflow import evaluate
+    from forecasts.run_directory import bind_run_config
+    from forecasts.evaluation.workflow import evaluate, evaluate_model_versions
     manifest = json.loads((source / "manifest.json").read_text())
     if _environment() != manifest["environment"]:
         raise ValueError("Restored dependency environment differs from the accepted run")
@@ -210,10 +211,15 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
         if snapshot_manifest["snapshot_id"] != config.snapshot_id:
             raise ValueError("Reproduction requires the saved run's input snapshot")
     elif profile and bucket:
+        bind_run_config(destination, config)
         _, tables = load(profile, region, bucket, config.snapshot_id, destination / "snapshot")
     else:
         raise ValueError("Provide a local snapshot or an S3 profile and bucket")
-    report = evaluate(InputReader(tables), config, destination, restore_models=source / "models")
+    expected_file = source / "predictions.parquet"
+    if "model_version_id" in pq.read_schema(expected_file).names:
+        report = evaluate_model_versions(InputReader(tables), config, destination, restore_models=source / "models")
+    else:
+        report = evaluate(InputReader(tables), config, destination, restore_models=source / "models")
     expected = pq.read_table(source / "predictions.parquet").to_pydict()
     actual = pq.read_table(destination / "predictions.parquet").to_pydict()
     if actual.keys() != expected.keys():
