@@ -4,7 +4,7 @@
 
 [Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) runs the [registered Kedro backtest](../backtest/pipeline.py) in its backtest step and checkpoints the resulting report. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
 
-Resuming the backtest step runs feature construction, training and evaluation again. Resuming at tracking reuses the saved report and original MLflow run ID. Start a fresh tracked run for a result you intend to retain.
+Resuming the backtest step runs feature construction, training and evaluation again. Use direct Metaflow resume only for debugging in a disposable tracking store. Resuming at tracking reuses the saved report and the original MLflow parent run. It creates new comparison runs, so a retry after partial logging can duplicate comparisons. A parent already marked failed keeps that status even if the retry succeeds. For a result you intend to retain, start a fresh tracked run through the forecast launcher.
 
 ## Run and reproduce
 
