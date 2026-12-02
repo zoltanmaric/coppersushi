@@ -2,6 +2,8 @@
 
 [Forecasts](../README.md) · [Model](../model/README.md) · [Evaluation](../evaluation/README.md)
 
+A [snapshot declaration](declared_snapshot.py) selects the source archives and publishes the verified snapshot. The [source-backed backtest](../backtest/from_sources.py) binds its ID to the run settings.
+
 [Snapshot collection](snapshot.py) validates and hashes provider archives, writes typed Parquet tables, and publishes the manifest last. Loading verifies the snapshot ID, hashes, row counts, and [normalized input models](schemas.py). Each model supplies its Parquet schema and manifest description. The [v1 compatibility test](tests/test_schemas.py) checks both against the frozen format. The manifest records the code revision, environment, and source retrieval evidence.
 
 [ArchiveHistory](market_archive.py) supplies daily issuance with the free-source prices the shared archive could serve at the forecast cutoff. Each selected price links to its publisher evidence. For frozen snapshot replay, [InputReader](selection.py) selects eligible revisions under the snapshot’s recorded timing assumptions. Both readers supply the same price-history table to feature calculation. See the [point-in-time contract](../../coppersushi-wiki/price-forecasting/data-sources.md#point-in-time).

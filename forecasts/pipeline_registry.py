@@ -1,6 +1,7 @@
 """Register the public forecast workflows for Kedro and Kedro-Viz."""
 from kedro.pipeline import Pipeline
 
+from forecasts.backtest.from_sources import create_pipeline as backtest_from_sources
 from forecasts.backtest.pipeline import create_pipeline as backtest
 from forecasts.evaluation.pipeline import create_pipeline as evaluate_model_versions
 from forecasts.evaluation.trace import inspect_delivery_interval
@@ -15,6 +16,7 @@ def register_pipelines() -> dict[str, Pipeline]:
     return {
         PipelineName.DEFAULT.value: standard_backtest,
         PipelineName.BACKTEST.value: standard_backtest,
+        PipelineName.BACKTEST_FROM_SOURCES.value: backtest_from_sources(),
         PipelineName.TRAINING.value: training(),
         PipelineName.INFERENCE.value: inference(),
         PipelineName.EVALUATE_MODEL_VERSIONS.value: evaluate_model_versions(),

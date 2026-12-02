@@ -13,12 +13,13 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 | Training | [training/pipeline.py](training/pipeline.py) | A published forecast model version |
 | Inference | [inference/pipeline.py](inference/pipeline.py) | Day-ahead forecasts linked to their model version |
 | Backtest | [backtest/pipeline.py](backtest/pipeline.py) | Point-in-time features, trained model versions, forecasts and scores |
+| Backtest from sources | [backtest/from_sources.py](backtest/from_sources.py) | A new verified snapshot bound to a backtest |
 | Evaluate saved model versions | [evaluation/pipeline.py](evaluation/pipeline.py) | Forecasts and scores from a saved backtest’s features and model versions |
 | Inspect a delivery interval | [evaluation/trace.py](evaluation/trace.py) | One quarter traced to the source revisions and model version used |
 
 ```mermaid
 flowchart TD
-    snapshot[("Price snapshot")]
+    sources["Declared sources"] -->|Collect and verify| snapshot[("Price snapshot")]
     snapshot --> backtest["Backtest · prepare features and train"]
     backtest --> artifacts[("Features and model versions")]
     artifacts --> evaluate["Evaluation · issue and score forecasts"]
@@ -29,7 +30,7 @@ flowchart TD
     version --> inference["Inference · forecast a delivery day"]
     snapshot -->|Eligible price history| inference
     click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
-    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md"
+    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#backtest-with-a-new-snapshot"
     click evaluate "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md"
     click training "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#standalone-training-and-inference"
     click inference "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#standalone-training-and-inference"

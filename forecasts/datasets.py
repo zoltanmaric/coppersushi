@@ -101,6 +101,30 @@ def _parquet_stats(path: Path) -> dict[str, int]:
                 "file_size": os.fstat(source.fileno()).st_size}
 
 
+class SnapshotJSONHandoff(MemoryDataset):
+    """Pass the typed value to Kedro and preview its saved JSON in a later Viz process."""
+
+    def __init__(self, filepath: str, config_path: str) -> None:
+        super().__init__(copy_mode="assign")
+        self.directory = Path(filepath)
+        self.config = RunConfigDataset(config_path)
+
+    def preview(self) -> JSONPreview:
+        manifest, _ = _verified_snapshot(self.directory, self.config.load())
+        return JSONPreview(json.dumps(manifest))
+
+
+class SnapshotPriceHandoff(MemoryDataset):
+    """Pass verified prices to Kedro and preview rows from the bound run's snapshot."""
+
+    def __init__(self, filepath: str, config_path: str) -> None:
+        super().__init__(copy_mode="assign")
+        self.snapshot = VerifiedPriceSnapshot(filepath, config_path)
+
+    def preview(self, nrows: int = 100) -> TablePreview:
+        return self.snapshot.preview(nrows)
+
+
 class FitPartitionedTable(PartitionedDataset):
     """Local Parquet tables keyed by the fit's effective delivery date."""
 
