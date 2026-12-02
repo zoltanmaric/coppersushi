@@ -84,7 +84,7 @@ class EvaluationTests(unittest.TestCase):
     def test_registered_workflows_and_default_alias(self) -> None:
         graphs = register_pipelines()
         self.assertEqual(set(graphs), {
-            "__default__", "backtest", "training", "inference",
+            "__default__", "backtest", "backtest_from_sources", "training", "inference",
             "evaluate_model_versions", "inspect_delivery_interval",
         })
         self.assertIs(graphs[PipelineName.DEFAULT], graphs[PipelineName.BACKTEST])

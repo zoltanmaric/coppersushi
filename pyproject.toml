@@ -48,7 +48,7 @@ include = ["coppersushi*", "forecasts*"]
 exclude = ["forecasts.tests*", "forecasts.*.tests*", "forecasts.evidence*"]
 
 [tool.setuptools.package-data]
-forecasts = ["conf/base/*.yml", "pyproject.toml", "run-config.json"]
+forecasts = ["conf/base/*.yml", "pyproject.toml", "run-config.json", "snapshot-declaration.json"]
 "forecasts.inputs" = ["baseline-inputs.json"]
 "forecasts.source_audit" = ["verified-snapshot.json"]
 

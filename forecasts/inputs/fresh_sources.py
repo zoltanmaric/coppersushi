@@ -2,8 +2,11 @@
 from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
+from typing import Annotated, Self
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, model_validator
 
 from forecasts.inputs.input_config import PRICE_LAG_DAYS
 from forecasts.inputs.sources import PAYLOADS
@@ -13,6 +16,34 @@ from forecasts.inputs.input_types import PriceSeries, Report
 
 SMARD = "https://www.smard.de/app/chart_data/4169/DE/"
 RECEIPT = "retrieval.json"
+
+
+def _parse_receipt_time(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("A retrieval timestamp must be ISO text with a UTC offset")
+    return datetime.fromisoformat(value)
+
+
+ReceiptTime = Annotated[AwareDatetime, BeforeValidator(_parse_receipt_time)]
+
+
+class FileReceipt(BaseModel):
+    """Time at which a downloaded member was received, with provider diagnostics."""
+    model_config = ConfigDict(strict=True, extra="allow")
+    retrieved_at_utc: ReceiptTime
+
+
+class PriceArchiveReceipt(BaseModel):
+    """An offset-aware acquisition timestamp and optional per-request receipts."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+    retrieved_at_utc: ReceiptTime
+    files: dict[str, FileReceipt] | None = None
+
+    @model_validator(mode="after")
+    def covers_members(self) -> Self:
+        if self.files and any(member.retrieved_at_utc > self.retrieved_at_utc for member in self.files.values()):
+            raise ValueError("Archive retrieval time precedes a member receipt")
+        return self
 
 
 def fetch_sources(root: Path, start: date, end: date) -> None:
@@ -43,11 +74,13 @@ def source_receipts(root: Path) -> tuple[dict[str, Report], dict[str, Report]]:
     path = root / relative
     with ZipFile(path) as archive:
         receipt = json.loads(archive.read(RECEIPT))
+        # Preserve the recorded timestamp spelling in the content-addressed provenance.
+        PriceArchiveReceipt.model_validate(receipt)
     return {"prices": {"path": relative, "bytes": path.stat().st_size, "sha256": digest(path)}}, {"prices": receipt}
 
 
 def _fetch_prices(path: Path, start: date, end: date) -> None:
-    raw, index_receipt = _fetch(Request(SMARD + "index_quarterhour.json"))
+    raw, index_receipt = _fetch_smard("index_quarterhour.json", "quarter-hour index")
     available = set(json.loads(raw)["timestamps"])
     first = start - timedelta(days=start.weekday())
     with ZipFile(path, "x", compression=ZIP_DEFLATED) as archive:
@@ -60,10 +93,18 @@ def _fetch_prices(path: Path, start: date, end: date) -> None:
             if timestamp not in available:
                 raise ValueError(f"SMARD quarter-hour index omits week starting {week}")
             name = f"4169_DE_quarterhour_{timestamp}.json"
-            data, receipt = _fetch(Request(SMARD + name))
+            data, receipt = _fetch_smard(name, f"Berlin week starting {week}")
             archive.writestr("prices/" + name, data)
             receipts["prices/" + name] = receipt
         _write_receipt(archive, receipts)
+
+
+def _fetch_smard(filename: str, period: str) -> tuple[bytes, Report]:
+    url = SMARD + filename
+    try:
+        return _fetch(Request(url))
+    except OSError as exc:
+        raise OSError(f"SMARD {period} request failed at {url}: {exc}") from exc
 
 
 def _fetch(request: Request) -> tuple[bytes, Report]:

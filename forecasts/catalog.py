@@ -8,7 +8,7 @@ from kedro.io import DataCatalog
 from omegaconf.resolvers import oc
 
 PROJECT = Path(__file__).resolve().parent
-_CATALOG_PATHS = ("config_path", "snapshot_path", "backtest_output", "restore_models")
+_CATALOG_PATHS = ("config_path", "snapshot_path", "backtest_output", "restore_models", "snapshot_declaration")
 _CATALOG_PARAMETERS = {*_CATALOG_PATHS, "delivery_date", "require_complete"}
 
 
@@ -49,6 +49,10 @@ class ReplayConfigLoader(OmegaConfigLoader):
             for name in _CATALOG_PATHS:
                 if values[name] is not None or name != "restore_models":
                     values[name] = Path(values[name]).resolve()
+            configured_snapshot = values["snapshot_path"]
+            default_snapshot = Path(self["globals"]["snapshot_path"]).resolve()
+            explicit_destination = "snapshot_path" in self.runtime_params or configured_snapshot != default_snapshot
+            values["snapshot_destination"] = configured_snapshot if explicit_destination else None
             if values["issue_time"] is not None:
                 raise ValueError("The snapshot CLI requires a historical issue cutoff")
             if type(values["require_complete"]) is not bool:

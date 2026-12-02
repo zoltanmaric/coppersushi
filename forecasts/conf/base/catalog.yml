@@ -272,3 +272,23 @@ backtest.price_lag_matches:
   metadata:
     kedro-viz:
       layer: Model inputs
+
+snapshot_declaration:
+  type: forecasts.inputs.declared_snapshot.SnapshotDeclarationDataset
+  filepath: ${globals:catalog_bindings.snapshot_declaration}
+
+backtest_settings:
+  type: json.JSONDataset
+  filepath: ${globals:catalog_bindings.config_path}
+
+prepare_backtest_snapshot.collected_snapshot:
+  <<: *recorded_prices
+  type: forecasts.datasets.SnapshotJSONHandoff
+
+snapshot_run_config:
+  type: forecasts.backtest.from_sources.BoundRunConfigDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/config.json
+
+verified_snapshot_prices:
+  <<: *recorded_prices
+  type: forecasts.datasets.SnapshotPriceHandoff

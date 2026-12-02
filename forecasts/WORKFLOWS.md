@@ -1,6 +1,6 @@
 # Forecast pipelines
 
-The default [backtest](backtest/pipeline.py) builds point-in-time features, trains scheduled model versions and calls [evaluate_model_versions](evaluation/pipeline.py) to forecast and score the delivery days they serve. You can also run the evaluator directly against a saved backtest. [Training](training/pipeline.py) and [inference](inference/pipeline.py) run for individual delivery dates. The [registry](pipeline_registry.py) also exposes interval inspection.
+The default [backtest](backtest/pipeline.py) builds point-in-time features, trains scheduled model versions and calls [evaluate_model_versions](evaluation/pipeline.py) to forecast and score the delivery days they serve. You can also run the evaluator directly against a saved backtest. [Training](training/pipeline.py) and [inference](inference/pipeline.py) run for individual delivery dates. The [registry](pipeline_registry.py) also exposes source collection and interval inspection.
 
 Use the verified snapshot named in [run-config.json](run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Use a fresh output directory for a new snapshot or settings. The first run records both in `config.json` before any backtest node executes. Full and partial retries check that binding before using or replacing saved tables. Earlier runs with matching saved settings can be resumed. Keep these environment variables set when opening Viz in a separate process.
 
@@ -36,6 +36,37 @@ pixi run --manifest-path ../pyproject.toml kedro run --pipeline evaluate_model_v
 ```
 
 The evaluator reads **stored_model_versions** and **stored_day_ahead_features** from the source run, including its `features.parquet`. It validates the versions against the requested settings, selects the evaluation intervals, issues forecasts and joins verified price actuals for scoring. For a shorter evaluation, point `FORECAST_RUN_CONFIG` at a copy of the source settings with the desired evaluation dates. The saved features and scheduled model versions must cover those dates. Inspect forecasts, actuals and the report in the output directory. The source backtest owns the training examples and model files. Publication verifies the retained features against the training source and records checksums for the feature file and its price revisions. Evaluation verifies the saved feature checksum against its model records or tracked run manifest. For an older run without a feature checksum, evaluation reconstructs the features from its verified price snapshot and compares every row before forecasting.
+
+## Backtest with a new snapshot
+
+Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **verified_snapshot_prices** for a sample of the stored quarters, and **snapshot_run_config** for the settings used by the completed run. Both snapshot previews verify the saved snapshot against the output directory’s bound settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
+
+From `forecasts/`, choose fresh snapshot and result directories. The checked-in [declaration](snapshot-declaration.json) uses the three [registered archives](inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
+
+```sh
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/new-evaluation"
+export FORECAST_SNAPSHOT="$PWD/data/new-snapshot"
+pixi run --manifest-path ../pyproject.toml kedro run --pipeline backtest_from_sources \
+  --params="snapshot_path=$FORECAST_SNAPSHOT"
+```
+
+For another source, supply a JSON file with `--params="snapshot_path=$FORECAST_SNAPSHOT,snapshot_declaration=/absolute/path/to/source.json"`. Relative archive roots resolve from the declaration file.
+
+| Source | Required declaration fields |
+|---|---|
+| `registered_archives` | `archive_root` containing the three checksum-pinned archives |
+| `receipted_prices` | `archive_root` containing `inputs/prices.zip` with its retrieval receipt, plus `start` and `end_exclusive` |
+| `download_prices` | `start` and `end_exclusive`. Kedro retrieves prices from SMARD and retains the original download under the snapshot’s `raw/` directory. |
+
+Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. A weekly download error identifies the Berlin week and SMARD URL. Once the settings bind successfully, the run saves them to `$FORECAST_BACKTEST_OUTPUT/config.json` before building features or fitting. If a later node fails, inspect the failing operation, keep the published snapshot, and retry with the pinned pipeline. For a retry after correcting an execution problem:
+
+```sh
+export FORECAST_RUN_CONFIG="$FORECAST_BACKTEST_OUTPUT/config.json"
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/retried-evaluation"
+pixi run --manifest-path ../pyproject.toml kedro run
+```
+
+If binding itself failed, correct the settings and set their `snapshot_id` to the ID in `$FORECAST_SNAPSHOT/manifest.json` before using the pinned pipeline.
 
 ## Follow one delivery interval
 
