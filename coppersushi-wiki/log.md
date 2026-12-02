@@ -802,3 +802,7 @@ Separated the [scored delivery dates](price-forecasting/evaluation.md) from the 
 ## [2026-12-01] decision | Critical Elements ⚡️ publication deadline
 
 Set the [map publication deadline](copper-sushi-app.md) to 20:50 local time on the day before delivery.
+
+## [2026-12-02] ingest | Electricity Maps forecasting
+
+Traced [GridCast and its predecessors](price-forecasting/research/electricity-maps-forecasting.md) from component forecasts through auction and battery evaluation. The [v5 archive contract](electricity-maps-api.md#forecast-history) distinguishes issue-time replay from historical actuals.
