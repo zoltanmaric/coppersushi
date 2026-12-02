@@ -150,12 +150,14 @@ def test_downloaded_source_keeps_archive_and_aware_receipts(tmp_path: Path, monk
     assert len(evidence["files"]) == 2
     assert evidence["timing_evidence"] == "assumed"
 
-@pytest.mark.parametrize("failure,detail", [
-    (HTTPError("", 503, "Service Unavailable", Message(), None), "503"),
-    (IncompleteRead(b"partial", 40), "bytes read"),
+@pytest.mark.parametrize("response,error_type,detail", [
+    (HTTPError("", 503, "Service Unavailable", Message(), None), OSError, "503"),
+    (IncompleteRead(b"partial", 40), OSError, "bytes read"),
+    (b'{"series":', ValueError, "Expecting value"),
 ])
 def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                                     failure: Exception, detail: str) -> None:
+                                                      response: Exception | bytes, error_type: type[Exception],
+                                                      detail: str) -> None:
     from forecasts.inputs import fresh_sources
     from forecasts.inputs.declared_snapshot import DownloadPrices
 
@@ -166,45 +168,25 @@ def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatc
 
     def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
         if request.full_url == failed_url:
-            raise failure
-        body = {"timestamps": [first, second]} if request.full_url.endswith("index_quarterhour.json") else {"series": []}
-        return json.dumps(body).encode(), {"retrieved_at_utc": "2026-09-20T10:00:00Z"}
+            if isinstance(response, Exception):
+                raise response
+            data = response
+        else:
+            body = {"timestamps": [first, second]} if request.full_url.endswith("index_quarterhour.json") else {"series": []}
+            data = json.dumps(body).encode()
+        return data, {"retrieved_at_utc": "2026-09-20T10:00:00Z"}
 
     monkeypatch.setattr(fresh_sources, "_fetch", fetch)
     destination = tmp_path / "snapshot"
     declaration = DownloadPrices(source="download_prices", start=start, end_exclusive=end)
-    with pytest.raises(OSError, match="Berlin week starting 2026-09-14") as error:
+    with pytest.raises(error_type, match="Berlin week starting 2026-09-14") as error:
         publish_price_snapshot(declaration, destination)
     assert failed_url in str(error.value)
     assert detail in str(error.value)
-    assert error.value.__cause__ is failure
-    assert not destination.exists()
-
-
-def test_malformed_download_identifies_the_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from forecasts.inputs import fresh_sources
-    from forecasts.inputs.declared_snapshot import DownloadPrices
-
-    start, end = date(2026, 9, 7), date(2026, 9, 19)
-    first, second = [int(next(quarters(day, end)).timestamp() * 1000)
-                     for day in (start, date(2026, 9, 14))]
-    failed_url = fresh_sources.SMARD + f"4169_DE_quarterhour_{second}.json"
-
-    def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
-        if request.full_url == failed_url:
-            body = b'{"series":'
-        elif request.full_url.endswith("index_quarterhour.json"):
-            body = json.dumps({"timestamps": [first, second]}).encode()
-        else:
-            body = b'{"series":[]}'
-        return body, {"retrieved_at_utc": "2026-09-20T10:00:00Z"}
-
-    monkeypatch.setattr(fresh_sources, "_fetch", fetch)
-    destination = tmp_path / "snapshot"
-    with pytest.raises(ValueError, match="Berlin week starting 2026-09-14") as error:
-        publish_price_snapshot(DownloadPrices(source="download_prices", start=start, end_exclusive=end), destination)
-    assert failed_url in str(error.value)
-    assert isinstance(error.value.__cause__, json.JSONDecodeError)
+    if isinstance(response, Exception):
+        assert error.value.__cause__ is response
+    else:
+        assert isinstance(error.value.__cause__, json.JSONDecodeError)
     assert not destination.exists()
 
 
