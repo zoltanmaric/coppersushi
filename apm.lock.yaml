@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 71a8a069bad84a294e0d2235dc74b0bc53089e6d
+  resolved_commit: 8c3e7e83b36eddff6402afee74a99fedc370e3a9
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -77,7 +77,7 @@ dependencies:
     .agents/skills/model-selection/tests/test_reset_projection.py: sha256:6427bf49ea7ec4ec40bacbf19c67f11e0d7779e66240b15d71e7edde9b4c4611
     .agents/skills/model-selection/tests/test_speed_policy.py: sha256:13ff389bc9b42704b414a8b68298402d99f599e149fffa8e28ea0622d5944847
     .agents/skills/pull-request/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/pull-request/SKILL.md: sha256:03cebce2e56f38079e557f96cce1ed1576993425b97a2307552fd97af292a7ad
+    .agents/skills/pull-request/SKILL.md: sha256:1ac6ffe230359c273a209c6bf54c1400ff9220918424243bd1cac810a2a65d57
     .agents/skills/pull-request/references/pull_request_template.md: sha256:9a4a9b1da4c0d63dcd3f16b20444dfb435a645f9dc73b1dc2f52960773ba7ce8
     .agents/skills/pull-request/scripts/coverage.py: sha256:feabd6fe983bb24be796ef4af532ac042436cf11dcdbf89972c4264b072961ca
     .agents/skills/reaper/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -87,7 +87,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:9c01a1133aeb09abbbc93a0962b3af61bdd361bf9a1a56c5544116fb589cc459
+  content_hash: sha256:bd4fba5991565d86d041b2a977f0ebc6582dd9a3ff4555594c47c61159e840be
   package_targets:
   - claude
   - codex
@@ -404,7 +404,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:03cebce2e56f38079e557f96cce1ed1576993425b97a2307552fd97af292a7ad
+  content_hash: sha256:1ac6ffe230359c273a209c6bf54c1400ff9220918424243bd1cac810a2a65d57
 - kind: project-relative
   target: codex
   value: .agents/skills/pull-request/references/pull_request_template.md
