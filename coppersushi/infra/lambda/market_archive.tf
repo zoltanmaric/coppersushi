@@ -16,7 +16,14 @@ variable "route_entsoe_failures" {
   default     = false
 }
 
+variable "route_jao_failures" {
+  description = "Route JAO failures through the shared verified-timeout filter."
+  type        = bool
+  default     = false
+}
+
 locals {
+  filter_timeouts      = { entsoe = var.route_entsoe_failures, jao = var.route_jao_failures }
   market_async_retries = 2
   market_publishers    = var.market_collector_image_uri == null ? toset([]) : toset(["entsoe", "electricity_maps", "smard", "jao"])
   market_windows = {
@@ -89,7 +96,7 @@ resource "aws_lambda_function_event_invoke_config" "market_archive" {
   maximum_retry_attempts = local.market_async_retries
   destination_config {
     on_failure {
-      destination = each.key == "entsoe" && var.route_entsoe_failures ? aws_cloudwatch_event_bus.entsoe_failures[0].arn : var.market_collector_alert_topic_arn
+      destination = lookup(local.filter_timeouts, each.key, false) ? aws_cloudwatch_event_bus.entsoe_failures[0].arn : var.market_collector_alert_topic_arn
     }
   }
   depends_on = [aws_cloudwatch_event_target.entsoe_alert, aws_cloudwatch_metric_alarm.entsoe_delivery]
@@ -143,8 +150,8 @@ resource "aws_scheduler_schedule" "market_archive" {
   depends_on = [aws_iam_role_policy.market_schedule, aws_lambda_function_event_invoke_config.market_archive, aws_cloudwatch_metric_alarm.market_schedule_dropped]
 }
 
-# This dedicated bus receives only ENTSO-E destination records. Missing or
-# unfamiliar fields must reach the operator even if Lambda changes the envelope.
+# Both publishers share this bus. Keep the deployed name and accept the old
+# error type during image updates and retries of in-flight ENTSO-E events.
 resource "aws_cloudwatch_event_bus" "entsoe_failures" {
   count = var.market_collector_image_uri == null ? 0 : 1
   name  = "coppersushi-entsoe-failures"
@@ -157,7 +164,7 @@ resource "aws_cloudwatch_event_rule" "entsoe_alert" {
   event_pattern = jsonencode({
     "$or" = [
       { detail = { requestContext = { condition = [{ exists = false }, { "anything-but" = "RetriesExhausted" }] } } },
-      { detail = { responsePayload = { errorType = [{ exists = false }, { "anything-but" = "EntsoeReadTimeoutOnly" }] } } }
+      { detail = { responsePayload = { errorType = [{ exists = false }, { "anything-but" = ["EntsoeReadTimeoutOnly", "PublisherReadTimeoutOnly"] }] } } }
     ]
   })
 }
@@ -197,9 +204,16 @@ resource "aws_cloudwatch_metric_alarm" "entsoe_delivery" {
       metric      = "DestinationDeliveryFailures"
       dimensions  = { FunctionName = aws_lambda_function.market_archive["entsoe"].function_name }
     }
+    jao_destination = {
+      alarm_name  = "coppersushi-market-jao-destination-failed"
+      description = "Lambda could not deliver an exhausted JAO event. Inspect the asynchronous invocation destination."
+      namespace   = "AWS/Lambda"
+      metric      = "DestinationDeliveryFailures"
+      dimensions  = { FunctionName = aws_lambda_function.market_archive["jao"].function_name }
+    }
     alert_delivery = {
       alarm_name  = "coppersushi-market-entsoe-alert-delivery-failed"
-      description = "EventBridge could not forward an actionable ENTSO-E failure to SNS. Inspect the rule target and its publishing role."
+      description = "EventBridge could not forward an actionable market collector failure to SNS. Inspect the rule target and its publishing role."
       namespace   = "AWS/Events"
       metric      = "FailedInvocations"
       dimensions  = { EventBusName = aws_cloudwatch_event_bus.entsoe_failures[0].name, RuleName = aws_cloudwatch_event_rule.entsoe_alert[0].name }

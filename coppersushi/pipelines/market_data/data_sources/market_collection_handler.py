@@ -18,8 +18,8 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 
-class EntsoeReadTimeoutOnly(RuntimeError):
-    """Every outstanding failure is a recorded ENTSO-E upstream read timeout."""
+class PublisherReadTimeoutOnly(RuntimeError):
+    """Every outstanding failure is a verified read timeout for a monitored publisher."""
 
     def __init__(self, details: str, failures: list[AttemptOutcome]) -> None:
         super().__init__(details)
@@ -73,7 +73,7 @@ def handler(event: dict, context: _Invocation) -> dict:
     invocation_id = UUID(context.aws_request_id)
     try:
         return _poll(client, bucket, request, day, zones, invocation_id)
-    except EntsoeReadTimeoutOnly as error:
+    except PublisherReadTimeoutOnly as error:
         # A previous execution may have died before it could archive its cause.
         # Suppression requires positive evidence for the entire retry budget.
         executions = record_timeout_only_execution(client, bucket, invocation_id, error.failures)
@@ -98,7 +98,7 @@ def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
     if actionable:
         # A later socket timeout can otherwise hide an earlier parse failure for
         # the same zone under Lambda's original invocation ID.
-        if all(_entsoe_read_timeout(failure) for failure in actionable):
+        if all(_eligible_read_timeout(failure) for failure in actionable):
             prior = read_invocation_failures(client, bucket, day, invocation_id)
             seen = {failure.attempt_id for failure in actionable}
             actionable.extend(failure for failure in prior if failure.zone not in recovered and failure.attempt_id not in seen)
@@ -119,14 +119,14 @@ def _deferred(request: PollRequest, day: date, pause: PublisherCoolingDown, fail
             "status": "deferred", "retry_at": pause.until.isoformat(), "attempt_id": str(pause.attempt)}
 
 
-def _entsoe_read_timeout(failure: AttemptOutcome) -> bool:
-    return failure.publisher == "entsoe" and failure.transport_failure == "upstream_read_timeout"
+def _eligible_read_timeout(failure: AttemptOutcome) -> bool:
+    return failure.publisher in {"entsoe", "jao"} and failure.transport_failure == "upstream_read_timeout"
 
 
 def _raise_failures(failures: list[AttemptOutcome]) -> None:
     if failures:
         details = "; ".join(f"{f.publisher} {f.delivery_day} {f.zone} attempt {f.attempt_id}: {f.diagnostic}" for f in failures)
         message = f"Failed market polls: {details}"
-        if all(_entsoe_read_timeout(f) for f in failures):
-            raise EntsoeReadTimeoutOnly(message, failures)
+        if all(_eligible_read_timeout(f) for f in failures):
+            raise PublisherReadTimeoutOnly(message, failures)
         raise RuntimeError(message)

@@ -96,16 +96,30 @@ def test_cooldown_retry_reports_unfinished_archive_attempt(monkeypatch: pytest.M
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("first_failure", ["timeout", "malformed", "connection", "credentials", "archive"])
-def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silenced(monkeypatch, first_failure):
+@pytest.mark.parametrize(("publisher", "zone", "first_failure", "suppress"), [
+    ("entsoe", "DE-LU", "timeout", True),
+    ("entsoe", "DE-LU", "malformed", False),
+    ("entsoe", "DE-LU", "connection", False),
+    ("entsoe", "DE-LU", "credentials", False),
+    ("entsoe", "DE-LU", "archive", False),
+    ("jao", "CORE", "timeout", True),
+    ("jao", "CORE", "malformed", False),
+    ("jao", "CORE", "archive", False),
+    ("smard", "DE-LU", "timeout", False),
+    ("electricity_maps", "DE-LU", "timeout", False),
+])
+def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silenced(monkeypatch, publisher, zone, first_failure, suppress):
     store = CollectorS3()
     monkeypatch.setenv("COPPERSUSHI_MARKET_ASYNC_ATTEMPTS", "3")
     monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
     monkeypatch.setenv("ENTSOE_API_TOKEN", "test-key")
+    monkeypatch.setenv("ELECTRICITY_MAPS_API_KEY", "test-key")
     monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
     index = 0
     invocation = SimpleNamespace(aws_request_id=str(uuid4()))
-    event = {"publisher": "entsoe", "delivery_day": DAY.isoformat(), "zones": ["DE-LU"]}
+    event = {"publisher": publisher, "delivery_day": DAY.isoformat()}
+    if publisher != "jao":
+        event["zones"] = [zone]
 
     def respond(req, timeout):
         if index == 0:
@@ -116,7 +130,7 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
                 raise URLError(TimeoutError("connection timeout"))
         raise TimeoutError("read timed out")
 
-    request = collect_market_editions._REQUEST["entsoe"]
+    request = collect_market_editions._REQUEST[publisher]
     def build_request(*args):
         if index == 0 and first_failure == "credentials":
             raise TimeoutError("credentials store timed out")
@@ -129,15 +143,16 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
         return put(**kwargs)
 
     monkeypatch.setattr(store, "put_object", archive)
-    monkeypatch.setitem(collect_market_editions._REQUEST, "entsoe", build_request)
+    monkeypatch.setitem(collect_market_editions._REQUEST, publisher, build_request)
     monkeypatch.setattr(collect_market_editions, "urlopen", respond)
     for index in range(3):
         with pytest.raises(RuntimeError) as failed:
             market_collection_handler.handler(event, invocation)
-        assert isinstance(failed.value, market_collection_handler.EntsoeReadTimeoutOnly) == (
-            index == 2 and first_failure == "timeout"
+        assert isinstance(failed.value, market_collection_handler.PublisherReadTimeoutOnly) == (
+            index == 2 and suppress
         )
     diagnostics = read_day_diagnostics(store, "test", DAY, datetime.now(UTC) + timedelta(seconds=1))
     assert diagnostics[-1].transport_failure == "upstream_read_timeout"
-    if first_failure == "timeout":
+    assert {(record.publisher, record.zone) for record in diagnostics} == {(publisher, zone)}
+    if suppress:
         assert len(diagnostics) == 3 and all(str(record.attempt_id) in str(failed.value) for record in diagnostics)
