@@ -18,7 +18,7 @@ For a single S3 object, a successful PUT makes the complete object available to 
 
 ## Automation-scope
 
-Research evaluation and reproduction run locally. Monthly fitting and daily issuance also run in AWS using the same scientific commands. The [forecast runbook](../../forecasts/README.md) documents both entry points. The [evaluation receipt](../../forecasts/reports/evaluation.json) records the historical comparison.
+Research evaluation and reproduction run locally. [Standalone training and inference](../../forecasts/kedro/README.md) verify the configured price snapshot. The fit records the price table checksum, and each issued quarter records the fit version. Monthly fitting and daily issuance also run in AWS using the same scientific commands. The [forecast runbook](../../forecasts/README.md) documents both entry points. The [evaluation receipt](../../forecasts/reports/evaluation.json) records the historical comparison.
 
 ## First-stage
 

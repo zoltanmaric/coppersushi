@@ -3,7 +3,6 @@ from forecasts.evaluation.contracts import BacktestPredictions, Predictions, Sco
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
-from kedro.pipeline import Pipeline
 from polars.testing import assert_frame_equal
 from forecasts.kedro.price_flow.pipeline_registry import register_pipelines
 from forecasts.model.window import TrainingWindow, required_training_window
@@ -80,47 +79,27 @@ class EvaluationTests(unittest.TestCase):
 
     def test_training_and_inference_features_match_for_same_delivery_day(self) -> None:
         pipelines = register_pipelines()
-        def through(pipeline: str, output: str) -> Pipeline:
-            graph = pipelines[pipeline]
-            return (graph - graph.only_nodes_with_namespaces(["prepare_price_history"])).to_outputs(output)
-
-        training = through("training", "historical_price_features")
-        inference = through("inference", "forecast_delivery_day.forecast_quarters")
+        training = pipelines["training"].to_outputs("train_archive_fit.training_rows")
+        inference = pipelines["inference"].to_outputs("requested_price_features")
+        from forecasts.model.features import period_feature_operation
+        feature_functions = {node.func for node in period_feature_operation().nodes}
+        for graph in [training, inference, pipelines["__default__"]]:
+            self.assertTrue(feature_functions <= {node.func for node in graph.nodes})
         for day, expected_quarters in [(date(2026, 3, 29), 92), (date(2025, 10, 26), 100)]:
             with self.subTest(day=day):
                 next_fit = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
                 settings = replace(config(), history_start=day.replace(day=1) - timedelta(days=15),
                                    train_start=day.replace(day=1) - timedelta(days=1), evaluation_start=day,
                                    end_exclusive=next_fit + timedelta(days=1))
-                prices = reader(history(settings.history_start, next_fit))
-                inputs = dict(price_snapshot=prices, forecast_run_config=settings)
+                prices = reader(history(settings.history_start, settings.end_exclusive))
+                inputs = dict(verified_price_snapshot=prices.price_snapshot, forecast_run_config=settings)
                 window = execute(training, **inputs, **{"params:delivery_date": next_fit})
                 issued = execute(inference, **inputs, **{"params:delivery_date": day,
                                                          "params:require_complete": True})
                 assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
-                same_day = window.filter(pl.col("delivery_date") == day)
+                same_day = window.filter(pl.col("delivery_date") == day).drop("target")
                 self.assertEqual(same_day.height, expected_quarters)
-                assert_frame_equal(same_day, issued, rel_tol=1e-12, abs_tol=1e-12)
-
-    def test_shared_feature_rows_fork_before_labels_and_forecast(self) -> None:
-        graph = register_pipelines()["__default__"]
-        producer, = graph.only_nodes_with_outputs("day_ahead_price_features").nodes
-        consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
-        self.assertEqual(producer.namespace, "build_day_ahead_price_features")
-        self.assertEqual({node.func.__name__ for node in consumers}, {"pair_training_labels", "select_forecast_quarters"})
-
-        day = date(2026, 4, 1)
-        window = TrainingWindow(start=day - timedelta(days=1), end_exclusive=day)
-        prices = reader(history(window.start - timedelta(days=14), day + timedelta(days=1)))
-        inputs = dict(price_snapshot=prices, forecast_run_config=replace(config(), train_start=window.start),
-                      **{"params:delivery_date": day, "params:require_complete": True})
-        branch = graph - graph.only_nodes_with_namespaces(["prepare_price_history"])
-        rows = execute(branch.to_outputs("train_model.training_rows"), **inputs)
-        forecast = execute(branch.to_outputs("forecast_delivery_day.forecast_quarters"), **inputs)
-        assert isinstance(rows, pl.DataFrame) and isinstance(forecast, pl.DataFrame)
-        self.assertEqual(rows["delivery_date"].unique().to_list(), [window.start])
-        self.assertEqual(forecast["delivery_date"].unique().to_list(), [day])
-        self.assertEqual(rows.drop("target").schema, forecast.schema)
+                assert_frame_equal(same_day, issued, check_exact=True)
 
     def test_replay_selects_fit_across_month_boundary(self) -> None:
         from forecasts.kedro.price_flow.datasets import PublishedFit

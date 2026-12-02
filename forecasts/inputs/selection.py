@@ -29,7 +29,7 @@ class InputReader:
     """Read retained price versions without building model features."""
 
     def __init__(self, tables: Mapping[str, pa.Table]) -> None:
-        self._prices = read_prices(tables["prices"])
+        self.price_snapshot = read_prices(tables["prices"])
 
     def price_history(self, day: date, deadline: datetime, *, live: bool = False,
                       earliest_day: date | None = None) -> DataFrame[PriceHistory]:
@@ -40,11 +40,11 @@ class InputReader:
     def price_versions(self, day: date, deadline: datetime, *, live: bool = False,
                        earliest_day: date | None = None) -> DataFrame[PriceVersions]:
         """Retain the revision identity of each selected physical quarter."""
-        return select_history(self._prices, day, deadline, live, earliest_day=earliest_day)
+        return select_history(self.price_snapshot, day, deadline, live, earliest_day=earliest_day)
 
     def realized_prices(self) -> PriceSeries:
         """Read the latest retained prices for retrospective scoring or diagnostics."""
-        return dict(latest_versions(self._prices).select("valid_utc", "price_eur_mwh").iter_rows())
+        return dict(latest_versions(self.price_snapshot).select("valid_utc", "price_eur_mwh").iter_rows())
 
 
 PriceSource = DataFrame[PriceVersions] | PriceHistoryReader

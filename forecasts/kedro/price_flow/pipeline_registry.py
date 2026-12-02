@@ -1,41 +1,25 @@
 """Bind forecast functions to the historical replay catalog."""
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 
 from kedro.pipeline import Node, Pipeline
-import pandera.polars as pa
 from pandera.typing.polars import DataFrame
-import pyarrow as arrow
-import polars as pl
 
+import pandera.polars as pa
+import polars as pl
 from forecasts.evaluation.contracts import Predictions
-from forecasts.model.price_features import DeliveryQuarters
+from forecasts.model.prediction import predict_day
+from forecasts.market import cutoff, require_quarters
+from forecasts.model.price_features import RequestedQuarters
 from forecasts.model.tables import Features
-from .datasets import PublishedFit
+from forecasts.kedro.price_flow.datasets import PublishedFit
 
 from forecasts.config import RunConfig
 from forecasts.evaluation.backtest import prediction_table
-from forecasts.inputs.input_types import Report
-from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
-from forecasts.inputs.schemas import SCHEMAS, validate
-from forecasts.inputs.snapshot import archive_key, archived_revision_evidence, price_revision_rows
-from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import (build_day_ahead_price_features, day_feature_operation, delivery_quarters,
-                                      historical_feature_request, select_delivery_features, select_observations)
-from forecasts.model.prediction import predict_day
+from forecasts.model.features import historical_feature_request, period_feature_operation, requested_quarters
 from forecasts.model.training import model_training, training_feature_requests
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import table_node
-
-
-def archived_price_snapshot(prices: DataFrame[PriceHistory], archive: SmardArchive,
-                           inventory: Report) -> DataFrame[PriceVersions]:
-    """Bind the collector's price revisions to the original archive name."""
-    checksum = archive.checksum
-    original, = [entry for entry in inventory["payloads"] if entry["sha256"] == checksum]
-    evidence = archived_revision_evidence(archive_key("prices", checksum, original["path"]), None)
-    rows = price_revision_rows(prices, checksum, evidence)
-    return read_prices(validate("prices", arrow.Table.from_pylist(rows, schema=SCHEMAS["prices"])))
 
 
 def _delivery_day(day: date, config: RunConfig) -> date:
@@ -49,27 +33,13 @@ def resolve_training_window(config: RunConfig, delivery_date: date) -> TrainingW
     return required_training_window(_delivery_day(delivery_date, config), config.train_start)
 
 
-def build_delivery_quarters(config: RunConfig, delivery_date: date) -> DataFrame[DeliveryQuarters]:
+def build_delivery_quarters(config: RunConfig, delivery_date: date, require_complete: bool) -> DataFrame[RequestedQuarters]:
     day = _delivery_day(delivery_date, config)
-    return delivery_quarters(historical_feature_request(day, False))
+    return requested_quarters([historical_feature_request(day, require_complete)])
 
 
-def historical_feature_rows(prices: DataFrame[PriceVersions], config: RunConfig, delivery_date: date) -> DataFrame[Features]:
-    window = resolve_training_window(config, delivery_date)
-    return build_day_ahead_price_features(prices, training_feature_requests(window))
-
-
-def collect_feature_rows(history: DataFrame[Features], delivery: DataFrame[Features]) -> DataFrame[Features]:
-    return Features.validate(pl.concat([history, delivery]))
-
-
-def select_forecast_quarters(rows: DataFrame[Features], config: RunConfig, delivery_date: date) -> DataFrame[Features]:
-    return select_delivery_features(rows, historical_feature_request(_delivery_day(delivery_date, config), False))
-
-
-class IssuedPredictions(Predictions):
-    """Forecast quarters attributed to the loaded monthly fit."""
-    fit_id: str = pa.Field(str_length={"min_value": 1})
+def training_quarters(window: TrainingWindow) -> DataFrame[RequestedQuarters]:
+    return requested_quarters(training_feature_requests(window))
 
 
 def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) -> PublishedFit:
@@ -81,8 +51,17 @@ def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) 
     return fit
 
 
-def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig) -> DataFrame[IssuedPredictions]:
-    day = rows["delivery_date"].unique().item()
+class IssuedPredictions(Predictions):
+    """Forecast quarters attributed to the selected published fit."""
+    fit_id: str = pa.Field(str_length={"min_value": 1})
+
+
+def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig,
+                      delivery_date: date) -> DataFrame[IssuedPredictions]:
+    day = _delivery_day(delivery_date, config)
+    require_quarters(rows["delivery_utc"], day, day + timedelta(days=1), "Requested delivery features")
+    if rows["information_cutoff_utc"].unique().to_list() != [cutoff(day)]:
+        raise ValueError(f"Forecast features do not match the information cutoff for {day}")
     _validate_fit(fit, required_training_window(day, config.train_start), config)
     forecast = predict_day(rows, fit.models, fit.reference, fit.config)
     result = prediction_table(rows, forecast, fit.window.end_exclusive, fit.config)
@@ -90,48 +69,27 @@ def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunC
 
 
 def register_pipelines() -> dict[str, Pipeline]:
-    snapshot = Pipeline([
-        table_node(decode_smard_prices, "smard_archive", "decoded_prices"),
-        table_node(archived_price_snapshot, ["decoded_prices", "smard_archive", "archive_inventory"], "price_snapshot"),
-    ], namespace="prepare_price_history", inputs={"smard_archive", "archive_inventory"}, outputs="price_snapshot")
     config = "forecast_run_config"
     day = "params:delivery_date"
     complete = "params:require_complete"
     shared = "day_ahead_price_features"
-    history = table_node(historical_feature_rows, ["price_snapshot", config, day], "historical_features")
-    delivery = Pipeline([
-        table_node(build_delivery_quarters, [config, day], "delivery_quarters"),
-        table_node(select_observations, ["prices", "delivery_quarters", complete], "selected_price_revisions"),
-        day_feature_operation(),
-    ], inputs={"prices": "price_snapshot"})
-
-    combined = Pipeline([
-        history, delivery,
-        table_node(collect_feature_rows, ["historical_features", "delivery_day_features"], shared),
-    ], namespace="build_day_ahead_price_features", inputs={"price_snapshot", config},
-       parameters={"delivery_date", "require_complete"}, outputs=shared)
-
-    training = Pipeline([
+    training_features = Pipeline([
         Node(resolve_training_window, [config, day], "training_window"),
-        Pipeline(model_training(), inputs={"prices": "price_snapshot"}),
-    ], namespace="train_model", inputs={shared, "price_snapshot", config}, parameters="delivery_date",
-       outputs="published_fit")
+        table_node(training_quarters, "training_window", "delivery_quarters"),
+        period_feature_operation(),
+    ], namespace="prepare_training_features", inputs={"prices": "verified_price_snapshot", config: config}, parameters="delivery_date",
+       outputs={shared: "historical_price_features", "training_window": "training_window"})
+    training = Pipeline(model_training(), namespace="train_archive_fit",
+                        inputs={"prices": "verified_price_snapshot", shared: "historical_price_features",
+                                config: config, "training_window": "training_window"},
+                        outputs="published_fit")
 
-    forecast = Pipeline([
-        table_node(select_forecast_quarters, [shared, config, day], "forecast_quarters"),
-        table_node(forecast_with_fit, ["forecast_quarters", "published_fit", config], "final_forecast"),
-    ], namespace="forecast_delivery_day", inputs={shared, "published_fit", config},
-       parameters="delivery_date", outputs="final_forecast")
-
-    training_features = Pipeline([history], namespace="build_day_ahead_price_features",
-                                 inputs={"price_snapshot", config}, parameters="delivery_date",
-                                 outputs={"historical_features": "historical_price_features"})
-    delivery_features = Pipeline(delivery, namespace="build_day_ahead_price_features",
-                                 inputs={"price_snapshot", config}, parameters={"delivery_date", "require_complete"},
-                                 outputs={"delivery_day_features": "requested_price_features"})
-    return {
-        "__default__": snapshot + combined + training + forecast,
-        "training": snapshot + training_features + Pipeline(training, inputs={shared: "historical_price_features"}),
-        "inference": snapshot + delivery_features + Pipeline(forecast, inputs={shared: "requested_price_features"}),
-        "issue_detail": snapshot + delivery_features,
-    }
+    delivery_features = Pipeline([
+        table_node(build_delivery_quarters, [config, day, complete], "delivery_quarters"),
+        period_feature_operation(),
+    ], namespace="build_day_ahead_price_features", inputs={"prices": "verified_price_snapshot", config: config},
+       parameters={"delivery_date", "require_complete"}, outputs={shared: "requested_price_features"})
+    forecast = table_node(forecast_with_fit, ["requested_price_features", "published_fit", config, day], "final_forecast")
+    inference = delivery_features + Pipeline([forecast])
+    train = training_features + training
+    return {"__default__": train + inference, "training": train, "inference": inference}

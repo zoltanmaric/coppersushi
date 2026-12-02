@@ -9,7 +9,7 @@
       }
     }
   },
-  "forecast_delivery_day.forecast_quarters": {
+  "final_forecast": {
     "themes": {
       "light": {
         "stroke": "#996100"
@@ -19,7 +19,7 @@
       }
     }
   },
-  "final_forecast": {
+  "requested_price_features": {
     "themes": {
       "light": {
         "stroke": "#996100"

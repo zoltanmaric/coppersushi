@@ -23,4 +23,4 @@ The [research index](price-forecasting/research/index.md) owns proposals, relati
 
 ## Inspecting price features
 
-The [executable Kedro replay](../forecasts/kedro/README.md) runs archive preparation, feature construction, training and prediction. Training and inference consume the same point-in-time feature table. Expand the feature operation to follow a quarter’s information cutoff and SMARD revision into its lag value, then match the forecast’s fit ID to the published bundle. The September 30, 2026 run produced 30,912 feature rows, 30,816 labeled training rows and 96 forecast quarters. A fresh inference process using the saved fit reproduced all 96 rows. Historical publication timing is assumed.
+[Standalone Kedro training and inference](../forecasts/kedro/README.md) read the verified price snapshot. Each job builds features with the same point-in-time selection, lag matching and calendar operations. During both Berlin clock transitions the inference rows match the training inputs for the same delivery day, including all 92 spring or 100 autumn quarters. A forecast’s fit ID selects its immutable training evidence in Viz.
