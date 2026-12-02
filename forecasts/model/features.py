@@ -25,29 +25,31 @@ from forecasts.model.tables import CalendarFeatures, Features, TrainingRows
 
 
 @dataclass(frozen=True)
-class FeatureRequest:
+class DeliveryDayFeatureRequest:
+    """Input cutoff and coverage requirements for one delivery day’s quarter-hour features."""
+
     delivery_day: date
     information_cutoff_utc: datetime
     live: bool
     require_complete: bool
 
 
-def live_feature_request(day: date, issue_time: datetime, require_complete: bool) -> FeatureRequest:
-    return FeatureRequest(day, issue_deadline(day, True, issue_time), True, require_complete)
+def live_feature_request(day: date, issue_time: datetime, require_complete: bool) -> DeliveryDayFeatureRequest:
+    return DeliveryDayFeatureRequest(day, issue_deadline(day, True, issue_time), True, require_complete)
 
 
-def historical_feature_request(day: date, require_complete: bool) -> FeatureRequest:
-    return FeatureRequest(day, cutoff(day), False, require_complete)
+def historical_feature_request(day: date, require_complete: bool) -> DeliveryDayFeatureRequest:
+    return DeliveryDayFeatureRequest(day, cutoff(day), False, require_complete)
 
 
-def historical_feature_requests(start: date, end: date, *, complete_from: date) -> tuple[FeatureRequest, ...]:
+def historical_feature_requests(start: date, end: date, *, complete_from: date) -> list[DeliveryDayFeatureRequest]:
     if start >= end:
         raise ValueError("Feature start must precede end")
     days = (start + timedelta(days=offset) for offset in range((end - start).days))
-    return tuple(historical_feature_request(day, day >= complete_from) for day in days)
+    return [historical_feature_request(day, day >= complete_from) for day in days]
 
 
-def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[FeatureRequest]) -> DataFrame[Features]:
+def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[Features]:
     """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
     grid = requested_quarters(requests)
     return cast(DataFrame[Features], execute(
@@ -55,7 +57,7 @@ def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[Featu
         delivery_quarters=grid, prices=prices))
 
 
-def requested_quarters(requests: Sequence[FeatureRequest]) -> DataFrame[RequestedQuarters]:
+def requested_quarters(requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[RequestedQuarters]:
     if not requests:
         raise ValueError("At least one feature request is required")
     grids = [delivery_quarters(request).with_columns(
@@ -114,7 +116,7 @@ def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: 
     return rows.select(fields).to_numpy().astype(np.float64, copy=False)
 
 
-def delivery_quarters(request: FeatureRequest) -> DataFrame[DeliveryQuarters]:
+def delivery_quarters(request: DeliveryDayFeatureRequest) -> DataFrame[DeliveryQuarters]:
     """Physical UTC intervals belonging to the local delivery day."""
     timestamps = list(quarters(request.delivery_day, request.delivery_day + timedelta(days=1)))
     return DeliveryQuarters.validate(pl.DataFrame({"delivery_utc": timestamps}).with_columns(

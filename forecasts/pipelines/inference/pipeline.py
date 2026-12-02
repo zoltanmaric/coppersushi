@@ -12,7 +12,7 @@ from forecasts.evaluation.contracts import Predictions
 from forecasts.inputs.selection import PriceSource
 from forecasts.market import issue_deadline, require_quarters
 from forecasts.model.features import (
-    FeatureRequest, historical_feature_request, live_feature_request, build_price_features, requested_quarters,
+    DeliveryDayFeatureRequest, historical_feature_request, live_feature_request, build_price_features, requested_quarters,
 )
 from forecasts.model.operations import execute, table_node
 from forecasts.model.price_features import RequestedQuarters
@@ -59,7 +59,7 @@ def create_pipeline() -> Pipeline:
     ])
 
 
-def run_inference(prices: PriceSource, fit: PublishedFit, request: FeatureRequest) -> DataFrame[Predictions]:
+def run_inference(prices: PriceSource, fit: PublishedFit, request: DeliveryDayFeatureRequest) -> DataFrame[Predictions]:
     """Run the registered inference graph on a verified input selection and fit."""
     return cast(DataFrame[Predictions], execute(
         create_pipeline(), price_history=prices, published_fit=fit, forecast_run_config=fit.config, **{
