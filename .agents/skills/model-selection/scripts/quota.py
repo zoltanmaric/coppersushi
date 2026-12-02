@@ -48,6 +48,13 @@ class BurnShape(TypedDict):
     laterRatePercentagePointsPerHour: float
 
 
+class PaceWarning(TypedDict):
+    """Observed spend ahead of an even budget to the scheduled refresh."""
+
+    observedSpendPoints: float
+    budgetedSpendPoints: float
+
+
 class WeeklyProjection(ResetPlan):
     paceSince: str | None
     pointsPerHour: float | None
@@ -55,6 +62,7 @@ class WeeklyProjection(ResetPlan):
 
 class ProjectionFields(TypedDict, total=False):
     weeklyProjection: WeeklyProjection
+    weeklyPaceWarning: PaceWarning
 
 
 class WindowSummary(ProjectionFields):
@@ -246,6 +254,20 @@ def recent_pace(run: list[TimedUsage]) -> tuple[datetime | None, float | None]:
     return start.at, start.rate_to(last)
 
 
+def weekly_pace_warning(first: TimedUsage, last: TimedUsage, refresh_at: int) -> PaceWarning | None:
+    """Compare cumulative spend with the budget implied by the first recorded balance."""
+    elapsed = (last.at - first.at).total_seconds()
+    if elapsed < 3600 or last.at.timestamp() >= refresh_at:
+        return None
+    available_time = refresh_at - first.at.timestamp()
+    planned = (100 - first.used_percent) * elapsed / available_time
+    spent = last.used_percent - first.used_percent
+    # Ignore small deviations, including percentage rounding and short bursts.
+    if spent - planned < 5:
+        return None
+    return PaceWarning(observedSpendPoints=spent, budgetedSpendPoints=round(planned, 2))
+
+
 def summarize_window(
     current: UsageWindow, observed_at: datetime, observations: list[TimedUsage], expiries: list[int] | None = None,
     sibling: UsageWindow | None = None,
@@ -300,6 +322,10 @@ def summarize_window(
         shape=shape,
     )
     if expiries is not None and seconds_until_reset:
+        if first and last:
+            warning = weekly_pace_warning(first, last, current["resetsAt"])
+            if warning is not None:
+                summary["weeklyPaceWarning"] = warning
         since, pace = recent_pace(run)
         plan = plan_weekly_resets(
             now=observed_epoch, remaining=remaining, refresh_at=current["resetsAt"],

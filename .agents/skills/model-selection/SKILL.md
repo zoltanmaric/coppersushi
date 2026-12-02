@@ -9,11 +9,18 @@ Honor explicit model choices and the current harness's delegation permissions. T
 skill chooses how to staff authorized work; it does not authorize extra agents or
 change the current conversation's model.
 
-Discover available models and usage tools before claiming either is unavailable.
-For Codex, call `get_usage_limits`. After each successful check, pass the response's
-JSON payload (not its tool envelope) on stdin to `python .agents/skills/model-selection/scripts/quota.py record`,
-using the selected local Python environment. Transfer JSON as data, not interpolated
-shell code. The recorder uses only the standard library on macOS/Linux.
+Before launching a delegated agent or independent reviewer, check live quota
+if available. In Codex, call `get_usage_limits` and pass the response JSON
+payload on stdin to `python .agents/skills/model-selection/scripts/quota.py record`.
+Transfer JSON as data. The recorder uses the standard library on macOS/Linux.
+
+If the recorder emits `weeklyPaceWarning`, warn the user in the next update
+and before launching a reviewer, even if staffing stays the same. State the
+observed spend, the budgeted spend, and the remaining daily budget (24 times
+the sustainable hourly rate). Compare both spends over the observed span.
+This is the even pace to the scheduled refresh. Consider idle time and reserve
+credits before recommending a speed or model change. Repeat only when the
+advice changes materially within the chat.
 
 The recorder stores account/bucket identifiers, observation times, usage percentages
 and reset windows in `~/.local/state/agent-quota/usage.csv`, shared across repositories.

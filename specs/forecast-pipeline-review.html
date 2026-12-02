@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Explore the forecast pipelines · Copper Sushi</title>
+<link rel="stylesheet" href="../theme/article.css"><link rel="stylesheet" href="forecast-pipeline-review.css"></head>
+<body><header><a class="brand" href="../forecasts/web/README.md">COPPER SUSHI <span>/ FORECAST OBSERVATORY</span></a></header>
+<main><div class="intro"><p class="eyebrow">Saved-run design</p><h1>Where do the forecast features go?</h1>
+<p class="dek">Open How it works beside a saved forecast. Follow the features into training and evaluation, then give feedback on the handoff by name.</p></div>
+<section><h2>One dataset, two readers</h2>
+<p>This example follows the <a href="../forecasts/backtest/pipeline.py">registered backtest</a> in this checkout. Each box names an operation or dataset you can find in the executable graph.</p>
+<figure><div class="stage">join_price_and_calendar_features</div><div class="arrow">↓ writes</div><div class="data">backtest.day_ahead_features</div>
+<div class="fork"><div><div class="arrow">↙ read by training</div><div class="stage">train_model_versions.<wbr>build_training_examples_by_window</div></div>
+<div><div class="arrow">↘ read by evaluation</div><div class="stage">evaluate_model_versions.<wbr>forecast_day_ahead_prices.<wbr>select_evaluation_features</div></div></div>
+<figcaption>Review question: if the feature schema changes, which two operations must still be able to read it?</figcaption></figure></section>
+<section><h2>The first page</h2><p>Keep the editorial explanation in How it works. Add an ordinary link to an offline graph page in the saved-run directory. Open Backtest first. Give Training and Inference sibling links with their own URL and browser title. Keep a link back to the run.</p>
+<p>The Observatory owns navigation, layout and theme selection. Mount the upstream Kedro-Viz React component on the graph page with its bundled styles. Browser search, zoom and modular expansion use the exported graph. Live previews, execution status and running jobs fall outside this release.</p></section>
+<section><h2>Publish once, read offline</h2><p>The Python exporter packages the three named Viz flowchart responses with the producing revision and Viz version. Preserve node IDs, edges and namespaces. Use only a verified source match for the saved run. If that cannot be established, the forecast remains readable and the graph view identifies the affected run and reason. A graph describes the declared calculation. Historical execution requires separate evidence.</p></section>
+<section><h2>Acceptance</h2><ol><li>Copy an export, stop Viz and open the page from disk with network access disabled. Open each pipeline in its own tab and refresh. Check the pipeline, title, back link and absence of failed requests.</li>
+<li>Trace the dataset above into both consumers and use the registered graph from the same revision to verify the result.</li><li>Exercise an unknown pipeline and an unavailable revision. Each must give an actionable reason. Existing saved-run results must remain readable.</li></ol></section>
+<p><a href="../forecasts/web/README.md">Saved-run publishing</a> · <a href="../forecasts/WORKFLOWS.md">Pipeline guide</a> · <a href="https://github.com/zoltanmaric/zaprega/pull/26">Shared harness proposal</a></p></main></body></html>
