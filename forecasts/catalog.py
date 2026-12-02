@@ -32,6 +32,7 @@ class ReplayConfigLoader(OmegaConfigLoader):
             values["delivery_utc"] = instant.astimezone(UTC)
             for name in ("backtest_output", "snapshot_path"):
                 values[name] = Path(values[name]).resolve()
+            values["snapshot_destination"] = values["snapshot_path"] if "snapshot_path" in self.runtime_params else None
             if type(values["require_complete"]) is not bool:
                 raise ValueError("require_complete must be a boolean")
         if key == "catalog":

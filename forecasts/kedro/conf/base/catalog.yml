@@ -252,3 +252,23 @@ prepare_day_ahead_features.lag_revisions:
   metadata:
     kedro-viz:
       layer: Model inputs
+
+snapshot_declaration:
+  type: forecasts.kedro.price_flow.snapshot_pipeline.SnapshotDeclarationDataset
+  filepath: ${runtime_params:snapshot_declaration,${forecast_path:kedro/snapshot-declaration.json}}
+
+backtest_settings:
+  type: json.JSONDataset
+  filepath: ${runtime_params:config_path,${globals:config_path}}
+
+declare_snapshot.collected_snapshot:
+  type: forecasts.kedro.price_flow.datasets.SnapshotJSONHandoff
+  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/manifest.json
+
+declared_run_config:
+  type: forecasts.kedro.price_flow.snapshot_pipeline.BoundRunConfigDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
+
+declared_prices:
+  type: forecasts.kedro.price_flow.datasets.SnapshotPriceHandoff
+  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/prices.parquet

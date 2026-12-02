@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 
+from forecasts.kedro.price_flow.snapshot_pipeline import declared_snapshot_pipeline
 from forecasts.evaluation.trace import quarter_inspection_pipeline
 from forecasts.evaluation.workflow import backtest_pipeline
 from forecasts.evaluation.contracts import Predictions
@@ -85,6 +86,7 @@ def register_pipelines() -> dict[str, Pipeline]:
     backtest = backtest_pipeline()
     return {
         "__default__": backtest,
+        "backtest_from_sources": declared_snapshot_pipeline(backtest),
         "inspect_quarter": quarter_inspection_pipeline(),
         "training": training_features + training,
         "inference": delivery_features + Pipeline([forecast]),
