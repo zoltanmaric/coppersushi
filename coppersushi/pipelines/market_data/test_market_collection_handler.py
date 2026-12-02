@@ -187,6 +187,7 @@ def test_smard_publication_window(monkeypatch, delivery, observed, status, body,
     ("entsoe", "DE-LU", "credentials", False),
     ("entsoe", "DE-LU", "archive", False),
     ("entsoe", "DE-LU", "marker_write", False),
+    ("entsoe", "DE-LU", "marker_list", False),
     ("jao", "CORE", "timeout", True),
     ("jao", "CORE", "malformed", False),
     ("jao", "CORE", "archive", False),
@@ -238,6 +239,13 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
             raise TimeoutError("archive write timed out")
         return put(**kwargs)
 
+    paginate = store.paginate
+    def list_archive(**kwargs):
+        if index == 0 and first_failure == "marker_list" and kwargs["Prefix"].startswith("market-data/timeout-only-executions/"):
+            raise OSError("marker listing unavailable")
+        return paginate(**kwargs)
+
+    monkeypatch.setattr(store, "paginate", list_archive)
     monkeypatch.setattr(store, "put_object", archive)
     monkeypatch.setitem(collect_market_editions._REQUEST, publisher, build_request)
     monkeypatch.setattr(collect_market_editions, "urlopen", respond)
@@ -250,6 +258,8 @@ def test_only_proven_upstream_read_timeouts_across_all_executions_can_be_silence
     diagnostics = read_day_diagnostics(store, "test", DAY, datetime.now(UTC) + timedelta(seconds=1))
     assert diagnostics[-1].transport_failure == "upstream_read_timeout"
     assert {(record.publisher, record.zone) for record in diagnostics} == {(publisher, zone)}
+    if first_failure == "marker_list":
+        assert "Verified timeout-only executions: 2/3" in str(failed.value)
     if first_failure == "marker_write":
         assert "marker storage unavailable" in str(failed.value) and str(invocation.aws_request_id) in str(failed.value)
         assert all(str(record.attempt_id) in str(failed.value) for record in diagnostics)

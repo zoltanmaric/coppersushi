@@ -127,9 +127,11 @@ def record_timeout_only_execution(client: "S3Client", bucket: str, invocation_id
     """Count executions that finished with archived, exclusively upstream timeout evidence."""
     prefix = f"market-data/timeout-only-executions/{invocation_id}/"
     body = json.dumps([str(f.attempt_id) for f in failures]).encode()
-    put_once(client, bucket, f"{prefix}{uuid4()}.json", body)
     pages = client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
-    return sum(len(page.get("Contents", [])) for page in pages)
+    # A failed listing must leave this execution unmarked for subsequent retries.
+    previous = sum(len(page.get("Contents", [])) for page in pages)
+    put_once(client, bucket, f"{prefix}{uuid4()}.json", body)
+    return previous + 1
 
 
 def _diagnostic_key(outcome: AttemptOutcome) -> str:
