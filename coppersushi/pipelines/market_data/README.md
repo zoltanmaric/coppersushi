@@ -26,6 +26,7 @@ flowchart TB
     Caller -->|Poll for delivery day| Publishers
     Publishers -->|HTTP response| Caller
     Caller -->|Publisher retry time| Archive
+    Archive -->|Invocation history and raw gateway responses| Runtime
     Archive -->|Saved cooldown| Caller
     Caller -->|Response bytes, parsed rows or failure details| Writer
     Writer -->|Raw attempts, validated editions and diagnostics| Archive

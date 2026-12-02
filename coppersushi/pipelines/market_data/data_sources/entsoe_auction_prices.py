@@ -73,8 +73,11 @@ def is_gateway_connect_timeout(body: bytes) -> bool:
             raise ValueError("Ambiguous gateway error payload")
         return obj
 
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"Invalid JSON constant {value}")
+
     try:
-        payload = json.loads(body, object_pairs_hook=unique_keys)
+        payload = json.loads(body, object_pairs_hook=unique_keys, parse_constant=reject_constant)
     except (ValueError, RecursionError):
         return False
     if not isinstance(payload, dict) or payload.keys() != {"uuAppErrorMap"}:

@@ -48,6 +48,7 @@ flowchart TB
     collector["Market collector · AWS Lambda"] -->|Poll by delivery day| publishers["Market publishers"]
     publishers -->|Auction prices and border spreads| collector
     collector -->|Raw receipts and validated editions| shared["Market data · private S3 archive"]
+    shared -->|Archived timeout evidence| collector
     grid["Grid and constraint data"] --> critical["Critical Elements ⚡️"]
     networks["Solved networks"] -->|Power Flow preparation| power["Power Flow 🍣"]
     power -->|Static results| maps["Copper Sushi maps · CloudFront"]

@@ -1,10 +1,12 @@
 """One independent market publisher poll, invoked by Scheduler or a researcher."""
 from datetime import date, timedelta
+from http.client import HTTPException
 import os
 from typing import TYPE_CHECKING, Annotated, Literal, Protocol, get_args
 from uuid import UUID
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from coppersushi.pipelines.market_data.data_sources.entsoe_auction_prices import is_gateway_connect_timeout
@@ -101,15 +103,21 @@ def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
         earlier = []
         if request.publisher in {"entsoe", "jao"}:
             seen = {failure.attempt_id for failure in actionable}
-            earlier = [failure for failure in read_invocation_failures(client, bucket, day, invocation_id)
-                       if failure.attempt_id not in seen]
+            try:
+                prior = read_invocation_failures(client, bucket, day, invocation_id)
+            except (BotoCoreError, ClientError, OSError, HTTPException, ValueError) as error:
+                raise RuntimeError(f"Failed market polls: {_failure_details(actionable)}. "
+                                   f"Cannot read earlier attempts for {invocation_id}: {error}") from error
+            earlier = [failure for failure in prior if failure.attempt_id not in seen]
         _raise_failures(client, bucket, actionable, earlier)
     if failures:
         throttle = failures[-1]
         assert throttle.publisher_retry_at is not None
         pause = PublisherCoolingDown(request.publisher, throttle.publisher_retry_at, throttle.attempt_id)
         previous = read_invocation_failures(client, bucket, day, invocation_id)
-        return _deferred(client, bucket, request, day, pause, [failure for failure in previous if failure.zone not in recovered])
+        outstanding = [failure for failure in previous if failure.zone not in recovered]
+        resolved = [failure for failure in previous if failure.zone in recovered]
+        return _deferred(client, bucket, request, day, pause, outstanding, resolved)
     result = {"publisher": request.publisher, "delivery_day": day.isoformat(),
               "attempt_ids": [str(attempt.attempt_id) for attempt in attempts]}
     if any(attempt.outcome == "pending" for attempt in attempts):
@@ -117,8 +125,10 @@ def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
     return result
 
 
-def _deferred(client: "S3Client", bucket: str, request: PollRequest, day: date, pause: PublisherCoolingDown, failures: list[AttemptOutcome]) -> dict:
-    _raise_failures(client, bucket, failures)
+def _deferred(client: "S3Client", bucket: str, request: PollRequest, day: date,
+              pause: PublisherCoolingDown, failures: list[AttemptOutcome],
+              earlier: list[AttemptOutcome] | None = None) -> dict:
+    _raise_failures(client, bucket, failures, earlier)
     return {"publisher": request.publisher, "delivery_day": day.isoformat(),
             "status": "deferred", "retry_at": pause.until.isoformat(), "attempt_id": str(pause.attempt)}
 
@@ -147,6 +157,10 @@ def _raise_failures(client: "S3Client", bucket: str, failures: list[AttemptOutco
         if earlier:
             message += f". Earlier attempts: {_failure_details(earlier)}"
         evidence = failures + (earlier or [])
-        if all(_eligible_timeout(client, bucket, f) for f in evidence):
+        try:
+            timeout_only = all(_eligible_timeout(client, bucket, f) for f in evidence)
+        except (BotoCoreError, ClientError, OSError, HTTPException, ValueError) as error:
+            raise RuntimeError(f"{message}. Cannot verify timeout evidence: {error}") from error
+        if timeout_only:
             raise PublisherReadTimeoutOnly(message, evidence)
         raise RuntimeError(message)
