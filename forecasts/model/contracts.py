@@ -38,6 +38,5 @@ class DayForecast:
     raw: dict[str, FloatArray]
     ordered: dict[str, FloatArray]
     failures: dict[str, str]
-    crossings: dict[str, int]
     selected_model: str
     fallback_reason: str

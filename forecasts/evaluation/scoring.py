@@ -16,7 +16,6 @@ from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import structural_lag_gap
-from forecasts.model.prediction import count_quantile_crossings
 
 
 QUANTILES = np.array(FIXED_QUANTILES)
@@ -43,6 +42,11 @@ def _require_scoring_quarters(rows: pl.DataFrame, config: RunConfig) -> None:
     _require_recorded_inputs(rows)
 
 
+def _count_quantile_crossings(raw: FloatArray) -> int:
+    """Count quarters with at least one pair of adjacent quantiles out of order."""
+    return int((np.diff(raw, axis=1) < 0).any(axis=1).sum())
+
+
 def evaluation_summary(predictions: DataFrame[ScoredPredictions], folds: list[Report], config: RunConfig) -> Report:
     """Compare model and reference forecasts on the same realised delivery quarters."""
     predictions = ScoredPredictions.validate(predictions)
@@ -51,7 +55,7 @@ def evaluation_summary(predictions: DataFrame[ScoredPredictions], folds: list[Re
     if missing.height:
         first = cast(datetime, missing["delivery_utc"].min())
         raise ValueError(f"Missing realised scoring target for {missing.height} quarters, first {first.isoformat()}")
-    crossings = {name: count_quantile_crossings(predictions.select(
+    crossings = {name: _count_quantile_crossings(predictions.select(
         [f"{name}_raw_q{q}" for q in config.quantiles]).to_numpy()) for name in config.features}
     names = [config.model_method, "reference"]
     monthly: Report = {}

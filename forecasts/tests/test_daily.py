@@ -180,7 +180,7 @@ class SavedArtifactTests(unittest.TestCase):
         deadline = cutoff(day)
         self.manifest()
         quantiles = np.zeros((1, 5))
-        forecast = DayForecast({}, {"prices": quantiles, "reference": quantiles}, {}, {}, "prices", "")
+        forecast = DayForecast({}, {"prices": quantiles, "reference": quantiles}, {}, "prices", "")
         dump, link = json.dump, os.link
         with patch("forecasts.daily.datetime", wraps=datetime) as clock, patch(
             "forecasts.daily.ArchiveHistory",
@@ -575,7 +575,7 @@ class SavedArtifactTests(unittest.TestCase):
         }
         intervals = list(quarters(day, day + timedelta(days=1)))
         values = np.zeros((len(intervals), len(QUANTILES)))
-        forecast = DayForecast({}, {"prices": values, "reference": values}, {}, {}, "prices", "")
+        forecast = DayForecast({}, {"prices": values, "reference": values}, {}, "prices", "")
         with (
             patch("forecasts.daily.datetime", wraps=datetime) as clock,
             patch("forecasts.daily.ArchiveHistory") as archive,

@@ -320,7 +320,6 @@ class EvaluationTests(unittest.TestCase):
         models = {name: Model() for name in FEATURES}
         forecast = predict_day(rows, models, reference, c)
         self.assertEqual(forecast.selected_model, "prices")
-        self.assertEqual(forecast.crossings["prices"], 92)
         self.assertEqual(set(forecast.ordered), {"prices", "reference"})
         self.assertFalse(any(key.startswith(("weather_", "demand_")) for key in rows.columns))
         partial = Features.validate(rows.with_columns(
