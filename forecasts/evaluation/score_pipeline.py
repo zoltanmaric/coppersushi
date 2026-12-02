@@ -4,7 +4,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_dataset import FitBundle
+from forecasts.evaluation.fit_dataset import FitBundle, LoadedFit
 from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
 from forecasts.evaluation.scoring import evaluation_summary, match_price_actuals
 from forecasts.inputs.input_types import Report
@@ -13,10 +13,11 @@ from forecasts.inputs.selection import realized_prices
 from forecasts.model.operations import table_node
 
 
-def _verify_forecast_fits(rows: pl.DataFrame, fits: FitBundle, config: RunConfig) -> None:
-    fits.require_config(config)
+def _verify_forecast_fits(rows: pl.DataFrame, fits: FitBundle, config: RunConfig) -> list[LoadedFit]:
+    versions = fits.scheduled_versions(config)
     for day, fold, model_version_id in rows.select("delivery_date", "fold", "model_version_id").unique().iter_rows():
         fits.serving_fit(day, fold, model_version_id)
+    return versions
 
 
 def join_price_actuals(forecasts: DataFrame[Predictions], prices: DataFrame[PriceVersions],
@@ -28,15 +29,21 @@ def join_price_actuals(forecasts: DataFrame[Predictions], prices: DataFrame[Pric
 
 def score_forecasts(forecasts_with_actuals: DataFrame[ForecastsWithActuals], fits: FitBundle, config: RunConfig) -> Report:
     """Report skill against the seasonal reference for the same scored quarters."""
-    _verify_forecast_fits(forecasts_with_actuals, fits, config)
-    folds = [fit.record.scoring_record() for fit in fits.fits.values()]
+    folds = []
+    for version in _verify_forecast_fits(forecasts_with_actuals, fits, config):
+        record = version.record
+        fold = record.scoring_record()
+        if config.evaluation_start > max(fits.config.evaluation_start, record.first_delivery_day):
+            fold["evaluation_start"] = config.evaluation_start.isoformat()
+        fold["end_exclusive"] = min(record.end_exclusive, config.end_exclusive).isoformat()
+        folds.append(fold)
     return evaluation_summary(forecasts_with_actuals, folds, config)
 
 
 def evaluate_forecasts() -> Pipeline:
     """Score only after forecasts and their fit records have been published."""
     forecasts, prices = "backtest.day_ahead_forecasts", "verified_price_snapshot"
-    config, fits = "forecast_run_config", "published_model_versions"
+    config, fits = "forecast_run_config", "pinned_model_versions"
     return Pipeline([
         table_node(join_price_actuals, [forecasts, prices, config, fits], "forecasts_with_actuals"),
         Node(score_forecasts, ["forecasts_with_actuals", fits, config], "evaluation_report"),

@@ -12,7 +12,8 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 |---|---|---|
 | Training | [training/pipeline.py](pipelines/training/pipeline.py) | A published forecast model version |
 | Inference | [inference/pipeline.py](pipelines/inference/pipeline.py) | Day-ahead forecasts linked to their model version |
-| Backtest | [backtest/pipeline.py](pipelines/backtest/pipeline.py) | Scheduled model versions, forecasts and scores over the evaluation period |
+| Backtest | [backtest/pipeline.py](pipelines/backtest/pipeline.py) | Point-in-time features, trained model versions, forecasts and scores |
+| Evaluate saved model versions | [evaluate_model_versions/pipeline.py](pipelines/evaluate_model_versions/pipeline.py) | Forecasts and scores from a saved backtest’s features and model versions |
 
 [Run training, load a model version for inference, replay a backtest or inspect a delivery interval in Kedro-Viz](pipelines/README.md).
 

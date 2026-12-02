@@ -1,5 +1,7 @@
 """Fit provenance must survive restoration and reject partial or mismatched bundles."""
 from dataclasses import replace
+import fcntl
+import os
 from datetime import date
 import json
 from pathlib import Path
@@ -10,10 +12,9 @@ import pytest
 
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig, SnapshotId
-from forecasts.evaluation.fit_dataset import (FitBatch, FitBundleDataset, FitComponentDataset, ModelFit,
-                                           RestoreFitDataset, plan_training_schedule)
-from forecasts.evaluation.fit_pipeline import calibrate_seasonal_references_by_window
-from forecasts.inputs.prices import PriceVersions
+from forecasts.evaluation.fit_dataset import (FitBatch, FitBundle, FitBundleDataset, FitComponentDataset, ModelFit,
+                                           plan_training_schedule)
+from forecasts.evaluation.fit_pipeline import train_model_versions
 from forecasts.model.contracts import Reference
 from forecasts.provenance import digest
 
@@ -54,7 +55,7 @@ def test_fit_rejects_tampered_manifest(saved: Path, field: str, value: object, m
 
 
 def test_restore_requires_matching_training_settings_and_effective_fit(saved: Path) -> None:
-    bundle = RestoreFitDataset(saved / "models").load()
+    bundle = FitBundleDataset(saved).load()
     assert bundle is not None
     settings = settings_for_april()
     bundle.require_config(replace(settings, evaluation_start=date(2026, 4, 10)), allow_evaluation_slice=True)
@@ -66,11 +67,9 @@ def test_restore_requires_matching_training_settings_and_effective_fit(saved: Pa
         bundle.require_config(replace(settings, end_exclusive=date(2026, 5, 2)), allow_evaluation_slice=True)
 
 
-def test_restored_fit_uses_the_published_reference_without_recalibration(saved: Path) -> None:
-    bundle = FitBundleDataset(saved).load()
-    prices = PriceVersions.empty()
-    references = calibrate_seasonal_references_by_window(prices, {}, {}, bundle.config, bundle)
-    assert references == {day: fit.reference for day, fit in bundle.fits.items()}
+def test_training_only_requires_training_inputs() -> None:
+    pipeline = train_model_versions()
+    assert pipeline.inputs() == {"verified_price_snapshot", "forecast_run_config", "backtest.day_ahead_features", "params:backtest_output"}
 
 
 def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) -> None:
@@ -94,15 +93,44 @@ def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) ->
     assert restored.fits.keys() == fresh.fits.keys()
     for day, fit in restored.fits.items():
         assert fit.reference == fresh.fits[day].reference
-    republished = FitBundleDataset(saved / "republished")
-    republished.save(FitBatch(restored.config, plan_training_schedule(restored.config),
-                              dict(restored.fits), {day: fit.reference for day, fit in restored.fits.items()}))
-    for day, fit in republished.load().fits.items():
-        assert fit.files == restored.fits[day].files
-        assert fit.record.model_version_id == restored.fits[day].record.model_version_id
+        assert fit.record.model_version_id == FitBundleDataset(saved).load().fits[day].record.model_version_id
     (saved / "models/2026-04-01/prices.cbm").write_bytes(b"wrong fold")
     with pytest.raises(DatasetError, match="checksum mismatch"):
         dataset.load()
+
+
+def test_publisher_pins_verified_bytes_before_another_run_replaces_them(saved: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = settings_for_april()
+    schedule = plan_training_schedule(config)
+    day, = schedule
+    original = FitBundleDataset(saved).load().fits[day]
+    models = {day: ModelFit(original.models, original.record.training_rows)}
+    references = {day: original.reference}
+    publisher = FitBundleDataset(saved)
+    verify = publisher._load_verified
+
+    def verify_while_other_readers_are_excluded() -> FitBundle:
+        fd = os.open(saved, os.O_RDONLY)
+        try:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        finally:
+            os.close(fd)
+        return verify()
+
+    monkeypatch.setattr(publisher, "_load_verified", verify_while_other_readers_are_excluded)
+    first = publisher.publish(FitBatch(config, schedule, models, references))
+    changed: Reference = {**original.reference, "offsets": [1.0] * len(config.quantiles)}
+    second = FitBundleDataset(saved).publish(FitBatch(config, schedule, models, {day: changed}))
+    handoff = FitComponentDataset(saved, "published_model_versions")
+    handoff.save(first)
+    assert json.loads(handoff.preview())[0]["model_version_id"] == first.fits[day].record.model_version_id
+    handoff.release()
+    assert json.loads(handoff.preview())[0]["model_version_id"] == second.fits[day].record.model_version_id
+    assert first.fits[day].reference == original.reference
+    assert second.fits[day].reference == changed
+    assert first.fits[day].record.model_version_id != second.fits[day].record.model_version_id
+    assert FitBundleDataset(saved).load().fits[day].record.model_version_id == second.fits[day].record.model_version_id
 
 
 def test_catalog_previews_show_published_fit_components_after_release(saved: Path) -> None:
@@ -110,7 +138,7 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
     day = "2026-04-01"
     bundle_start = FitBundleDataset(saved).load().config.evaluation_start.isoformat()
     record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
-    for name in ("prepare_scheduled_model_versions.training_schedule", "prepare_scheduled_model_versions.price_models", "prepare_scheduled_model_versions.seasonal_references",
+    for name in ("train_model_versions.training_schedule", "train_model_versions.price_models", "train_model_versions.seasonal_references",
                  "forecast_day_ahead_prices.scheduled_model_versions"):
         dataset = catalog[name]
         assert isinstance(dataset, FitComponentDataset)
@@ -130,8 +158,7 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
             assert preview == record["reference"]
         else:
             assert preview["forecast_end_exclusive"] == record["end_exclusive"]
-    source = catalog["model_versions_to_restore"]
-    assert isinstance(source, RestoreFitDataset)
+    source = catalog["stored_model_versions"]
+    assert isinstance(source, FitBundleDataset)
     model_version_id = FitBundleDataset(saved).load().fits[date.fromisoformat(day)].record.model_version_id
-    assert json.loads(source.preview())["fits"] == [{"model_version_id": model_version_id, **record}]
-    assert json.loads(RestoreFitDataset(None).preview()) == {"mode": "train from scratch"}
+    assert json.loads(source.preview()) == [{"model_version_id": model_version_id, **record}]

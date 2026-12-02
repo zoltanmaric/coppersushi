@@ -1,8 +1,6 @@
 # Forecast pipelines
 
-Open [training](training/pipeline.py), [inference](inference/pipeline.py), or [backtest](backtest/pipeline.py) to read the graph for that workflow. The [project registry](../pipeline_registry.py) also exposes source collection with evaluation and inspection of one saved forecast interval.
-
-The default graph is the backtest. It builds point-in-time features for the configured history, fits on the scheduled dates, predicts each evaluation day using its scheduled fit, and scores the fixed predictions against realised prices. The [backtest CLI](../evaluation/README.md) runs the same graph.
+The default [backtest](backtest/pipeline.py) builds point-in-time features, trains scheduled model versions and calls [evaluate_model_versions](evaluate_model_versions/pipeline.py) to forecast and score the delivery days they serve. You can also run the evaluator directly against a saved backtest. [Training](training/pipeline.py) and [inference](inference/pipeline.py) run for individual delivery dates. The [registry](../pipeline_registry.py) also exposes source collection and interval inspection.
 
 Use the verified snapshot named in [run-config.json](../run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Use a fresh output directory for a new snapshot or settings. The first run records both in `config.json` before any backtest node executes. Full and partial retries check that binding before using or replacing saved tables. Earlier runs with matching saved settings can be resumed. Keep these environment variables set when opening Viz in a separate process.
 
@@ -20,11 +18,24 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 |---|---|
 | **prepare_delivery_intervals** | Open the delivery day requests to see which cutoffs each product uses. |
 | **build_day_ahead_features** | Start at the delivery intervals. Follow the price-lag and Berlin calendar branches into the shared feature table. |
-| **prepare_scheduled_model_versions** | Open **training_schedule** for each training window and the delivery days it serves. **training_price_actuals_by_window** and **training_examples_by_window** show the eligible price revisions and paired examples for each window. Both the price model and seasonal reference accept **model_versions_to_restore** for replay. |
+| **train_model_versions** | Open **training_schedule** for each training window and the delivery days it serves. **training_price_actuals_by_window** and **training_examples_by_window** show the eligible price revisions and paired examples for each window. Training produces the price models and seasonal reference for each window. |
 | **forecast_day_ahead_prices** | Open **evaluation_features** to see the model inputs selected for evaluation and **scheduled_model_versions** to see which versions serve them. **backtest.day_ahead_forecasts** contains the fixed quantiles before scoring. |
 | **evaluate_forecasts** | Open **forecasts_with_actuals** to see those quantiles alongside the price actual. **evaluation_report** compares the model and reference on the same quarters. |
 
-**published_model_versions** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_delivery_interval` pipeline records a new execution.
+Training publishes the model and seasonal reference for each window. Evaluation pins the verified versions for both forecasting and scoring. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_delivery_interval` pipeline records a new execution.
+
+## Evaluate saved model versions
+
+From `forecasts/`, select a source backtest and a separate output directory. Set `FORECAST_SNAPSHOT` to the verified snapshot named in the source config.
+
+```sh
+export FORECAST_RESTORE_MODELS="/absolute/path/to/saved-backtest/models"
+export FORECAST_RUN_CONFIG="/absolute/path/to/saved-backtest/config.json"
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/saved-model-evaluation"
+pixi run --manifest-path ../pyproject.toml kedro run --pipeline evaluate_model_versions
+```
+
+The evaluator reads **stored_model_versions** and **stored_day_ahead_features** from the source run, including its `features.parquet`. It validates the versions against the requested settings, selects the evaluation intervals, issues forecasts and joins verified price actuals for scoring. For a shorter evaluation, point `FORECAST_RUN_CONFIG` at a copy of the source settings with the desired evaluation dates. The saved features and scheduled model versions must cover those dates. Inspect forecasts, actuals and the report in the output directory. The source backtest owns the training examples and model files.
 
 ## Backtest with a new snapshot
 

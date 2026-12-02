@@ -2,23 +2,23 @@
 
 [Forecasts](../README.md) · [Inputs](../inputs/README.md) · [Model](../model/README.md) · [Tracked execution](../execution/README.md)
 
-[The registered Kedro backtest](../pipelines/backtest/pipeline.py) builds point-in-time features for the complete period. [Training](fit_pipeline.py) expands the history at each training date and publishes a model version. [Forecasting](forecast_pipeline.py) reloads it for the delivery days it serves. [Scoring](scoring.py) joins the fixed forecasts to price actuals. The score compares the five-quantile price model and seasonal reference over the same delivery quarters. See the [evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md) for metrics and interpretation.
+The [backtest](../pipelines/backtest/pipeline.py) prepares point-in-time features and [trains scheduled model versions](fit_pipeline.py). Its final stage, [evaluate_model_versions](../pipelines/evaluate_model_versions/pipeline.py), also runs on its own. Both paths use the same [forecasting](forecast_pipeline.py) and [scoring](score_pipeline.py) nodes. The report compares the price model and seasonal reference over the same delivery intervals. [Evaluation contract and result](../../coppersushi-wiki/price-forecasting/evaluation.md)
 
 ```mermaid
 flowchart TD
-    collect["Collect declared sources"] --> snapshot[("Verified snapshot")]
-    snapshot -->|Price revisions| features["Prepare features at each cutoff"]
-    features -->|Training examples' features| train["Train scheduled model versions"]
-    snapshot -->|Eligible price actuals| train
-    train --> fits[("Model and reference artifacts")]
-    fits --> predict["Forecast day-ahead prices"]
-    features -->|Evaluation features| predict
-    predict -->|Fixed quantiles and model version IDs| score["Score forecasts"]
+    snapshot[("Verified price snapshot")] --> backtest["Backtest · prepare features and train"]
+    backtest --> artifacts[("Saved day-ahead features and model versions")]
+    artifacts -->|Feature rows and verified versions| predict["Forecast evaluation intervals"]
+    predict -->|Fixed forecasts and model version IDs| score["Score forecasts"]
     snapshot -->|Price actuals| score
-    fits -->|Verify model version| score
-    click collect "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
-    click features "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/model/README.md"
+    artifacts -->|Pinned model versions| score
+    score --> results[("Predictions and evaluation report")]
+    click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
+    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/pipelines/README.md"
+    click predict "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/pipelines/README.md#evaluate-saved-model-versions"
 ```
+
+[Run the evaluator on saved artifacts](../pipelines/README.md#evaluate-saved-model-versions). To build and evaluate a fresh backtest from the repository root:
 
 ```sh
 pixi run --locked python -m forecasts.evaluation --snapshot data/forecasts/loaded-snapshot --output data/forecasts/evaluations/baseline

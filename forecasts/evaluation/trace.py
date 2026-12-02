@@ -176,7 +176,7 @@ class ForecastTraceDataset(JSONDataset):
 def inspect_delivery_interval() -> Pipeline:
     return Pipeline([Node(trace_delivery_interval, {
         "delivery_utc": "params:delivery_utc",
-        "bundle": "published_model_versions",
+        "bundle": "recorded_model_versions",
         "prices": "recorded_price_snapshot",
         "forecasts": "backtest.day_ahead_forecasts",
         "forecasts_with_actuals": "evaluate_forecasts.forecasts_with_actuals",
@@ -184,8 +184,8 @@ def inspect_delivery_interval() -> Pipeline:
         "shared_features": "backtest.day_ahead_features",
         "selected": "backtest.selected_prices",
         "lags": "backtest.price_lag_matches",
-        "labels": "prepare_scheduled_model_versions.training_price_actuals_by_window",
-        "examples": "prepare_scheduled_model_versions.training_examples_by_window",
+        "labels": "train_model_versions.training_price_actuals_by_window",
+        "examples": "train_model_versions.training_examples_by_window",
     }, "forecast_trace")])
 
 

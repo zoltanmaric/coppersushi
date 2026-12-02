@@ -17,14 +17,17 @@ from forecasts.inputs.snapshot import read_local
 
 def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_models: Path | None = None) -> Report:
     """Run the registered evaluation on a verified snapshot and persist its scored outputs."""
-    from forecasts.pipelines.backtest.pipeline import create_pipeline
+    from forecasts.pipelines.backtest.pipeline import create_pipeline as backtest
+    from forecasts.pipelines.evaluate_model_versions.pipeline import create_pipeline as evaluate_model_versions
 
     bind_run_config(output, config)
     catalog = forecast_catalog({"backtest_output": str(output.resolve()),
                                 "restore_models": str(restore_models.resolve()) if restore_models else None})
     catalog["verified_price_snapshot"] = MemoryDataset(data=reader.price_snapshot, copy_mode="assign")
     catalog["forecast_run_config"] = MemoryDataset(data=config, copy_mode="assign")
-    SequentialRunner().run(create_pipeline(), catalog)
+    catalog["params:backtest_output"] = MemoryDataset(data=output.resolve())
+    pipeline = evaluate_model_versions() if restore_models else backtest()
+    SequentialRunner().run(pipeline, catalog)
     return cast(Report, catalog.load("evaluation_report"))
 
 

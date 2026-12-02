@@ -124,7 +124,7 @@ class LoadedFit:
 class FitBatch:
     config: RunConfig
     schedule: dict[date, ScheduledFit]
-    models: dict[date, ModelFit | LoadedFit]
+    models: dict[date, ModelFit]
     references: dict[date, Reference]
 
 
@@ -146,8 +146,22 @@ class FitBundle:
                      if allow_evaluation_slice else self.config)
         if requested != expected:
             raise ValueError("Published fit training configuration or snapshot differs from the requested run")
-        if missing := plan_training_schedule(expected).keys() - self.fits.keys():
+        schedule = plan_training_schedule(expected)
+        if missing := schedule.keys() - self.fits.keys():
             raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
+        if expected.evaluation_start < self.config.evaluation_start or expected.end_exclusive > self.config.end_exclusive:
+            raise ValueError(f"Requested deliveries [{expected.evaluation_start}, {expected.end_exclusive}) exceed "
+                             f"the published model coverage [{self.config.evaluation_start}, {self.config.end_exclusive})")
+        for day, slot in schedule.items():
+            record = self.fits[day].record
+            if record.first_delivery_day != day or record.end_exclusive < slot.forecast_end_exclusive:
+                raise ValueError(f"Published model for {day} does not cover deliveries through "
+                                 f"{slot.forecast_end_exclusive - timedelta(days=1)}")
+
+    def scheduled_versions(self, config: RunConfig) -> list[LoadedFit]:
+        """Return the chronological model versions required for the requested evaluation dates."""
+        self.require_config(config, allow_evaluation_slice=True)
+        return [self.fits[day] for day in plan_training_schedule(config)]
 
 
 @contextmanager
@@ -218,21 +232,28 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
 
     def load(self) -> FitBundle:
         with _locked(self.output, fcntl.LOCK_SH):
-            records, config = self._manifest()
-            fits = {}
-            for record in records:
-                directory = self.output / "models" / record.first_delivery_day.isoformat()
-                files = {name: (directory / name).read_bytes() for name in model_artifact_names(config)}
-                for name, payload in files.items():
-                    if sha256(payload).hexdigest() != record.files_sha256[name]:
-                        raise ValueError(f"Fit {record.first_delivery_day} checksum mismatch: {name}")
-                reference = TypeAdapter(Reference).validate_json(files["reference.json"], strict=True)
-                if reference != record.reference or json.loads(files["failures.json"]) != {}:
-                    raise ValueError(f"Fit {record.first_delivery_day} reference or failures disagree with its manifest")
-                fits[record.first_delivery_day] = LoadedFit(record, files)
+            return self._load_verified()
+
+    def _load_verified(self) -> FitBundle:
+        records, config = self._manifest()
+        fits = {}
+        for record in records:
+            directory = self.output / "models" / record.first_delivery_day.isoformat()
+            files = {name: (directory / name).read_bytes() for name in model_artifact_names(config)}
+            for name, payload in files.items():
+                if sha256(payload).hexdigest() != record.files_sha256[name]:
+                    raise ValueError(f"Fit {record.first_delivery_day} checksum mismatch: {name}")
+            reference = TypeAdapter(Reference).validate_json(files["reference.json"], strict=True)
+            if reference != record.reference or json.loads(files["failures.json"]) != {}:
+                raise ValueError(f"Fit {record.first_delivery_day} reference or failures disagree with its manifest")
+            fits[record.first_delivery_day] = LoadedFit(record, files)
         return FitBundle(config, fits)
 
     def save(self, data: FitBatch) -> None:
+        self.publish(data)
+
+    def publish(self, data: FitBatch) -> FitBundle:
+        """Publish the batch and read back its verified bytes before releasing the writer lock."""
         bind_run_config(self.output, data.config)
         with TemporaryDirectory(dir=self.output) as temp:
             staging = Path(temp)
@@ -245,20 +266,13 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                 model = data.models[day]
                 directory = staging / "models" / day.isoformat()
                 directory.mkdir(parents=True)
-                if isinstance(model, LoadedFit):
-                    if model.reference != data.references[day]:
-                        raise ValueError(f"Restored reference for {day} differs from its fitted artifact")
-                    for name in model_artifact_names(data.config):
-                        (directory / name).write_bytes(model.files[name])
-                    training_rows = model.record.training_rows
-                else:
-                    if model.models.keys() != data.config.features.keys():
-                        raise ValueError(f"Missing or unexpected trained model for {day}")
-                    for name, trained in model.models.items():
-                        trained.save_model(str(directory / f"{name}.cbm"))
-                    (directory / "reference.json").write_bytes(canonical(data.references[day]))
-                    (directory / "failures.json").write_bytes(b"{}")
-                    training_rows = model.training_rows
+                if model.models.keys() != data.config.features.keys():
+                    raise ValueError(f"Missing or unexpected trained model for {day}")
+                for name, trained in model.models.items():
+                    trained.save_model(str(directory / f"{name}.cbm"))
+                (directory / "reference.json").write_bytes(canonical(data.references[day]))
+                (directory / "failures.json").write_bytes(b"{}")
+                training_rows = model.training_rows
                 records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.window.start, first_delivery_day=day,
                     end_exclusive=plan.forecast_end_exclusive, fit_cutoff=plan.window.label_cutoff_utc,
                     snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
@@ -266,9 +280,9 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                     files_sha256={name: digest(directory / name) for name in model_artifact_names(data.config)}))
             (staging / "fit_diagnostics.json").write_bytes(TypeAdapter(list[FitRecord]).dump_json(records, indent=2))
             with _locked(self.output, fcntl.LOCK_EX):
-                self._install(staging)
+                return self._install(staging)
 
-    def _install(self, staging: Path) -> None:
+    def _install(self, staging: Path) -> FitBundle:
         """Replace the model files and their manifest together, rolling back a failed replacement."""
         backups, installed = {}, []
         try:
@@ -280,6 +294,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                     backups[dest] = backup
                 (staging / name).rename(dest)
                 installed.append(dest)
+            return self._load_verified()
         except BaseException:
             for dest in reversed(installed):
                 dest.rename(staging / dest.name)
@@ -315,6 +330,7 @@ def _verified_legacy_records(output: Path, records: list[dict] | None, config: R
 
 
 class FitComponent(StrEnum):
+    PUBLISHED_MODEL_VERSIONS = "published_model_versions"
     TRAINING_SCHEDULE = "training_schedule"
     PRICE_MODELS = "price_models"
     SEASONAL_REFERENCES = "seasonal_references"
@@ -324,12 +340,17 @@ class FitComponent(StrEnum):
 class FitComponentDataset(MemoryDataset):
     """Pass the original runtime value and preview its evidence from the last published fit bundle."""
 
-    def __init__(self, filepath: str | Path, component: str) -> None:
-        super().__init__(copy_mode="assign")
+    def __init__(self, filepath: str | Path, component: str, metadata: dict | None = None) -> None:
+        super().__init__(copy_mode="assign", metadata=metadata)
         self.bundle = FitBundleDataset(filepath)
         self.component = FitComponent(component)
 
     def preview(self) -> JSONPreview:
+        if self.component == FitComponent.PUBLISHED_MODEL_VERSIONS:
+            if self.exists():
+                pinned: FitBundle = self.load()
+                return JSONPreview(json.dumps([fit.record.preview_fields() for fit in pinned.fits.values()]))
+            return self.bundle.preview()
         records, config = self.bundle.read_manifest()
         rows = {}
         for fit in records:
@@ -351,35 +372,3 @@ class FitComponentDataset(MemoryDataset):
                              "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
             rows[day.isoformat()] = value
         return JSONPreview(json.dumps(rows))
-
-
-class RestoreFitDataset(AbstractDataset[None, FitBundle | None]):
-    """Read verified fits from a previous backtest when restoration was requested."""
-
-    def __init__(self, filepath: str | Path | None, metadata: dict | None = None) -> None:
-        self.path = Path(filepath) if filepath is not None else None
-        self.metadata = metadata
-
-    def _source(self) -> FitBundleDataset | None:
-        if self.path is None:
-            return None
-        if self.path.name != "models" or not self.path.is_dir():
-            raise ValueError(f"Expected a saved run's models directory: {self.path}")
-        return FitBundleDataset(self.path.parent)
-
-    def load(self) -> FitBundle | None:
-        source = self._source()
-        return source.load() if source else None
-
-    def preview(self) -> JSONPreview:
-        source = self._source()
-        if source is None:
-            return JSONPreview(json.dumps({"mode": "train from scratch"}))
-        records, _ = source.read_manifest()
-        return JSONPreview(json.dumps({"mode": "restore", "fits": [fit.preview_fields() for fit in records]}))
-
-    def save(self, data: None) -> None:
-        raise DatasetError("The restore source is read-only")
-
-    def _describe(self) -> dict[str, str | None]:
-        return {"filepath": str(self.path) if self.path else None}

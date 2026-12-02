@@ -25,8 +25,7 @@ def select_evaluation_features(features: DataFrame[Features], config: RunConfig)
 
 def validate_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> list[LoadedFit]:
     """Require the fitted configuration and all scheduled cutoffs before issuing forecasts."""
-    bundle.require_config(config)
-    return list(bundle.fits.values())
+    return bundle.scheduled_versions(config)
 
 
 def predict_prices_by_delivery_day(features: DataFrame[Features], fits: list[LoadedFit], config: RunConfig) -> DataFrame[Predictions]:
@@ -35,7 +34,8 @@ def predict_prices_by_delivery_day(features: DataFrame[Features], fits: list[Loa
     predictions: list[pl.DataFrame] = []
     for fit in fits:
         day = max(config.evaluation_start, fit.record.first_delivery_day)
-        while day < fit.record.end_exclusive:
+        end = min(config.end_exclusive, fit.record.end_exclusive)
+        while day < end:
             rows = cast(DataFrame[Features], by_day[(day,)])
             predictions.append(predict_delivery_day_prices(rows, fit.models, fit.reference, fit.record.first_delivery_day,
                                                        fit.record.model_version_id, config))
@@ -46,9 +46,9 @@ def predict_prices_by_delivery_day(features: DataFrame[Features], fits: list[Loa
 def forecast_day_ahead_prices() -> Pipeline:
     return Pipeline([
         table_node(select_evaluation_features, ["backtest.day_ahead_features", "forecast_run_config"], "evaluation_features"),
-        Node(validate_scheduled_model_versions, ["published_model_versions", "forecast_run_config"], "scheduled_model_versions"),
+        Node(validate_scheduled_model_versions, ["pinned_model_versions", "forecast_run_config"], "scheduled_model_versions"),
         table_node(predict_prices_by_delivery_day, ["evaluation_features", "scheduled_model_versions", "forecast_run_config"],
              "backtest.day_ahead_forecasts"),
     ], namespace="forecast_day_ahead_prices",
-       inputs={"backtest.day_ahead_features", "published_model_versions", "forecast_run_config"},
+       inputs={"backtest.day_ahead_features", "pinned_model_versions", "forecast_run_config"},
        outputs="backtest.day_ahead_forecasts")

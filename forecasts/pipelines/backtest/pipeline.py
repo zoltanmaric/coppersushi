@@ -2,9 +2,8 @@
 from kedro.pipeline import Pipeline
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_pipeline import prepare_scheduled_model_versions
-from forecasts.evaluation.forecast_pipeline import forecast_day_ahead_prices
-from forecasts.evaluation.score_pipeline import evaluate_forecasts
+from forecasts.evaluation.fit_pipeline import train_model_versions
+from forecasts.pipelines.evaluate_model_versions.pipeline import evaluate_model_versions
 from forecasts.model.features import (
     DeliveryDayFeatureRequest, build_feature_requests, build_day_ahead_features, prepare_delivery_intervals,
 )
@@ -22,7 +21,6 @@ def create_pipeline() -> Pipeline:
     return Pipeline([
         prepare_delivery_intervals(backtest_feature_requests, config, "backtest"),
         build_day_ahead_features(prices, "backtest.delivery_intervals", features, "backtest"),
-        prepare_scheduled_model_versions(),
-        forecast_day_ahead_prices(),
-        evaluate_forecasts(),
+        train_model_versions(),
+        evaluate_model_versions(),
     ])

@@ -124,7 +124,7 @@ class EvaluationTests(unittest.TestCase):
         graph = register_pipelines()["__default__"]
         self.assertEqual(graph.nodes, create_pipeline().nodes)
         consumers = graph.only_nodes_with_inputs("backtest.day_ahead_features").nodes
-        self.assertEqual({node.namespace for node in consumers}, {"prepare_scheduled_model_versions", "forecast_day_ahead_prices"})
+        self.assertEqual({node.namespace for node in consumers}, {"train_model_versions", "evaluate_model_versions.forecast_day_ahead_prices"})
         predict, = graph.only_nodes_with_outputs("backtest.day_ahead_forecasts").nodes
         self.assertNotIn("verified_price_snapshot", predict.inputs)
         score, = graph.only_nodes_with_outputs("evaluate_forecasts.forecasts_with_actuals").nodes
@@ -263,13 +263,9 @@ class EvaluationTests(unittest.TestCase):
             paired = examples.join(labels.select("valid_utc", "price_eur_mwh"), left_on="delivery_utc",
                                    right_on="valid_utc", how="left", validate="1:1")
             self.assertTrue(paired["target"].equals(paired["price_eur_mwh"]))
-            restored_fit, = json.loads((restored / "fit_diagnostics.json").read_bytes())
-            first_publication = datetime.fromisoformat(fresh_fit.pop("published_at"))
-            replay_publication = datetime.fromisoformat(restored_fit.pop("published_at"))
-            self.assertLessEqual(first_publication, replay_publication)
-            self.assertEqual(fresh_fit, restored_fit)
-            self.assertEqual((restored / "models/2026-03-01/prices.cbm").read_bytes(),
-                             (original / "models/2026-03-01/prices.cbm").read_bytes())
+            self.assertFalse((restored / "models").exists())
+            self.assertFalse((restored / "training_rows").exists())
+            self.assertFalse((restored / "features.parquet").exists())
             before = pq.read_table(original / 'predictions.parquet').to_pydict()
             self.assertEqual(before, pq.read_table(restored / 'predictions.parquet').to_pydict())
             self.assertEqual(len(before['target']), 2972)
@@ -356,3 +352,34 @@ class EvaluationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_path: Path) -> None:
+    from forecasts.evaluation.fit_dataset import FitBundleDataset
+    from forecasts.evaluation.forecast_pipeline import forecast_day_ahead_prices
+    import pytest
+
+    settings = replace(config(), evaluation_start=date(2026, 4, 28), end_exclusive=date(2026, 5, 5))
+    prices = reader(history(settings.history_start, settings.end_exclusive))
+    evaluate(prices, settings, tmp_path)
+    bundle = FitBundleDataset(tmp_path).load()
+    features = pl.read_parquet(tmp_path / "features.parquet")
+    original = pl.read_parquet(tmp_path / "evaluation_predictions.parquet")
+    for start, end in [(date(2026, 4, 30), date(2026, 5, 2)), (date(2026, 5, 2), date(2026, 5, 3))]:
+        request = replace(settings, evaluation_start=start, end_exclusive=end)
+        forecasts = execute(forecast_day_ahead_prices(), **{
+            "backtest.day_ahead_features": features, "pinned_model_versions": bundle, "forecast_run_config": request})
+        assert isinstance(forecasts, pl.DataFrame)
+        expected = original.filter((pl.col("delivery_date") >= start) & (pl.col("delivery_date") < end))
+        assert_frame_equal(forecasts, expected, check_exact=True)
+        scored = join_price_actuals(Predictions.validate(forecasts), prices.price_snapshot, request, bundle)
+        result = score_forecasts(scored, bundle, request)
+        assert result["scored_rows"] == expected.height
+        assert [f["first_delivery_day"] for f in result["folds"]] == sorted(set(expected["fold"].dt.to_string()))
+        assert result["folds"][0]["evaluation_start"] == start.isoformat()
+        assert result["folds"][-1]["end_exclusive"] == end.isoformat()
+
+    for outside in [replace(settings, evaluation_start=date(2026, 4, 27)),
+                    replace(settings, end_exclusive=date(2026, 5, 6))]:
+        with pytest.raises(ValueError, match="published model coverage"):
+            bundle.scheduled_versions(outside)

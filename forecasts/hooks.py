@@ -31,7 +31,7 @@ class PinnedBacktestHook:
     @hook_impl
     def before_pipeline_run(self, run_params: dict, catalog: DataCatalog) -> None:
         """Check the selected output even when a partial run skips the config's consumers."""
-        if {"__default__", "backtest"}.intersection(run_params["pipeline_names"] or ["__default__"]):
+        if {"__default__", "backtest", "evaluate_model_versions"}.intersection(run_params["pipeline_names"] or ["__default__"]):
             bind_run_config(catalog.load("params:backtest_output"), catalog.load("forecast_run_config"))
 
 

@@ -58,7 +58,10 @@ flowchart TB
     monitor["Website monitoring"] -->|Checks map pages| maps
     monitor -->|Checks article pages| blog["1.21 Gigawatts"]
     shared -->|Prices and spreads| critical
-    snapshot["Frozen forecast snapshot"] --> evaluation["Historical evaluation · local"]
+    snapshot["Frozen forecast snapshot"] --> backtest["Historical backtest · local"]
+    backtest -->|Features and trained versions| saved_models[("Saved backtest artifacts")]
+    saved_models --> evaluation["Evaluate model versions · local"]
+    snapshot -->|Price actuals| evaluation
     snapshot -->|Monthly training and snapshot replay| forecast["DE–LU workflows · AWS Batch"]
     shared -->|Training prices, daily issue and replay| forecast
     forecast -->|Monthly bundles and daily editions| issued["Forecast operations · private S3"]
@@ -69,6 +72,7 @@ flowchart TB
     click power "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/powerflow/README.md"
     click monitor "https://github.com/zoltanmaric/coppersushi/blob/main/monitoring/README.md"
     click blog "https://github.com/zoltanmaric/coppersushi/blob/main/121gigawatts/hosting/README.md"
+    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/pipelines/README.md"
     click evaluation "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md"
     click forecast "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/README.md"
     click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"

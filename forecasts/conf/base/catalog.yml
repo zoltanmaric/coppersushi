@@ -159,11 +159,23 @@ evaluate_forecasts.forecasts_with_actuals:
     kedro-viz:
       layer: Evaluation
 
-model_versions_to_restore:
-  type: forecasts.evaluation.fit_dataset.RestoreFitDataset
-  filepath: ${globals:catalog_bindings.restore_models}
+stored_day_ahead_features:
+  <<: *table
+  filepath: ${globals:catalog_bindings.stored_run}/features.parquet
+
+stored_model_versions:
+  type: forecasts.evaluation.fit_dataset.FitBundleDataset
+  filepath: ${globals:catalog_bindings.stored_run}
 
 published_model_versions:
+  type: forecasts.evaluation.fit_dataset.FitComponentDataset
+  filepath: ${globals:catalog_bindings.backtest_output}
+  component: published_model_versions
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+recorded_model_versions:
   type: forecasts.evaluation.fit_dataset.FitBundleDataset
   filepath: ${globals:catalog_bindings.backtest_output}
   metadata:
@@ -182,16 +194,16 @@ forecast_trace:
   type: MemoryDataset
   copy_mode: assign
 
-prepare_scheduled_model_versions.training_schedule: &fit_component
+train_model_versions.training_schedule: &fit_component
   type: forecasts.evaluation.fit_dataset.FitComponentDataset
   filepath: ${globals:catalog_bindings.backtest_output}
   component: training_schedule
 
-prepare_scheduled_model_versions.price_models:
+train_model_versions.price_models:
   <<: *fit_component
   component: price_models
 
-prepare_scheduled_model_versions.seasonal_references:
+train_model_versions.seasonal_references:
   <<: *fit_component
   component: seasonal_references
 
@@ -199,7 +211,7 @@ forecast_day_ahead_prices.scheduled_model_versions:
   <<: *fit_component
   component: scheduled_model_versions
 
-prepare_scheduled_model_versions.training_price_actuals_by_window: &fit_partitions
+train_model_versions.training_price_actuals_by_window: &fit_partitions
   type: forecasts.datasets.FitPartitionedTable
   path: ${globals:catalog_bindings.backtest_output}/fit_labels
   dataset:
@@ -210,7 +222,7 @@ prepare_scheduled_model_versions.training_price_actuals_by_window: &fit_partitio
   filename_suffix: .parquet
   overwrite: true
 
-prepare_scheduled_model_versions.training_examples_by_window:
+train_model_versions.training_examples_by_window:
   <<: *fit_partitions
   path: ${globals:catalog_bindings.backtest_output}/training_rows
 

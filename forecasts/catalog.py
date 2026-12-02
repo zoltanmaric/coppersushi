@@ -29,6 +29,10 @@ class ReplayConfigLoader(OmegaConfigLoader):
                 for name, value in parameters.items()
                 if name in _CATALOG_PARAMETERS
             }
+            model_directory = parameters["restore_models"]
+            if model_directory is not None and model_directory.name != "models":
+                raise ValueError("restore_models must point to a saved run's models directory")
+            catalog_bindings["stored_run"] = str(model_directory.parent if model_directory else parameters["backtest_output"])
             self["globals"] = {**self["globals"], "catalog_bindings": catalog_bindings}
         values = super().__getitem__(key)
         if key == "parameters":

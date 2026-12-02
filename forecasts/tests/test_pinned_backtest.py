@@ -54,6 +54,9 @@ def test_pinned_partial_runs_verify_settings_before_reusing_or_replacing_feature
             with pytest.raises(ValueError, match="Different run settings or snapshot"):
                 run(snapshot, changed, **selection)
         with pytest.raises(ValueError, match="Different run settings or snapshot"):
+            run(snapshot, changed, pipeline_names=["evaluate_model_versions"],
+                to_outputs=["forecast_day_ahead_prices.evaluation_features"])
+        with pytest.raises(ValueError, match="Different run settings or snapshot"):
             evaluate(reader(records), changed, output)
     assert (table.stat().st_mtime_ns, digest(table)) == before
     assert not (output / "forecast_quarters.parquet").exists()

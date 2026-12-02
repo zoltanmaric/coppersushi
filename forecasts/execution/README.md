@@ -4,7 +4,7 @@
 
 [Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) runs the [registered Kedro backtest](../pipelines/backtest/pipeline.py) in its backtest step and checkpoints the resulting report. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
 
-Resuming the backtest step reruns the evaluation. Resuming at tracking reuses the saved report and original MLflow run ID. Start a fresh tracked run for a result you intend to retain.
+Resuming the backtest step runs feature construction, training and evaluation again. Resuming at tracking reuses the saved report and original MLflow run ID. Start a fresh tracked run for a result you intend to retain.
 
 ## Run and reproduce
 
@@ -15,7 +15,7 @@ pixi run --locked python -m forecasts.run run --snapshot "$BASELINE_SNAPSHOT" --
 pixi run --locked python -m forecasts.run reproduce RUN_ID --snapshot "$BASELINE_SNAPSHOT"
 ```
 
-The runner installs the locked Pixi `runtime` from the archived code. Package downloads require network access when the cache is incomplete. Reproduction verifies saved-model predictions and scores on the recorded platform. Supply `--profile` and `--bucket` together in place of `--snapshot` to load the archived snapshot from S3.
+The runner installs the locked Pixi `runtime` from the archived code. Package downloads require network access when the cache is incomplete. Reproduction executes the archived revision’s replay command in a fresh attempt directory. At this revision, replay supplies the source run’s saved features and verified monthly model versions to the standalone evaluator, then compares predictions and scores with the originals on the recorded platform. The reproduction command writes its verification locally. MLflow records the original tracked execution. Supply `--profile` and `--bucket` together in place of `--snapshot` to load the archived snapshot from S3.
 
 The data root defaults to `data/forecasts/`. Keep `runs/` to preserve code, environment, configuration and model artifacts. Each reproduction attempt has its own directory under `reproductions/RUN_ID/`, with its status in `attempt.json` and successful verification in `result/verification.json`. Set `FORECAST_DATA_ROOT` consistently for execution, reproduction and review to use a separate store. For smoke tests, use a temporary store and `run --exploratory` to execute the current checkout.
 
