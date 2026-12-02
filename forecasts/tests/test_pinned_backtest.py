@@ -41,6 +41,8 @@ def test_pinned_partial_runs_verify_settings_before_reusing_or_replacing_feature
     def run(snapshot: Path, settings: RunConfig, **selection: list[str]) -> None:
         config_path.write_text(json.dumps(settings.to_dict()))
         params = dict(snapshot_path=str(snapshot), config_path=str(config_path), backtest_output=str(output))
+        if selection.get("pipeline_names") == ["evaluate_model_versions"]:
+            params["restore_models"] = str(tmp_path / "source-run" / "models")
         with KedroSession.create(project_path=project, runtime_params=params) as session:
             session.run(**selection)
 
