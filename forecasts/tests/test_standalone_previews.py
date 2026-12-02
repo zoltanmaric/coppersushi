@@ -222,9 +222,8 @@ def test_coverage_binding_uses_merged_kedro_parameters(tmp_path: Path) -> None:
 def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from kedro.framework.session import KedroSession
     from kedro.framework.startup import bootstrap_project
-    from forecasts.inputs.tests.test_snapshot import history as snapshot_history
-    from datetime import date
-    from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
+    from forecasts.model.features import build_day_ahead_price_features, build_feature_requests
+    from forecasts.tests.test_evaluation import config as sample_config, history as full_history
     from unittest.mock import patch
 
     project = tmp_path / "forecasts"
@@ -238,11 +237,12 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
     for name, delivery_day, price in (("yaml", "2026-03-29", -71.), ("cli", "2025-10-26", -39.)):
         snapshot = tmp_path / name
         snapshot.mkdir()
-        records = snapshot_history()
+        sample = sample_config()
+        records = full_history(sample.history_start, sample.end_exclusive)
         records["prices"][0]["price_eur_mwh"] = price
         with patch("forecasts.inputs.tests.test_snapshot.history", return_value=records):
             snapshot_manifest = write_snapshot(snapshot)
-        settings = json.loads((PROJECT / "run-config.json").read_bytes())
+        settings = sample.to_dict()
         settings["snapshot_id"] = snapshot_manifest["snapshot_id"]
         config = tmp_path / f"{name}.json"
         config.write_text(json.dumps(settings))
@@ -255,8 +255,15 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
             context = session.load_context()
             prices = context.catalog.load("price_history")
             assert price in prices["price_eur_mwh"]
-            features = build_day_ahead_price_features(prices, [historical_feature_request(date.fromisoformat(delivery_day), False)])
+            requests = build_feature_requests(sample.history_start, sample.end_exclusive, complete_from=sample.train_start)
+            features = build_day_ahead_price_features(prices, requests)
             context.catalog.save("backtest.day_ahead_features", features)
+            with pytest.raises(DatasetError, match="schema or row count differs"):
+                context.catalog.save("backtest.day_ahead_features", features.head(96))
+            config.write_text(json.dumps({**settings, "reference_min_errors": sample.reference_min_errors + 1}))
+            with pytest.raises(DatasetError, match="Different run settings"):
+                context.catalog.save("backtest.day_ahead_features", features)
+            config.write_text(json.dumps(settings))
             session.run(pipeline_names=["inference"], to_outputs=["inference.delivery_intervals"])
         assert pl.read_parquet(output / "features.parquet").equals(features)
         rows = pl.read_parquet(project / f"data/issues/{delivery_day}/delivery_quarters.parquet")

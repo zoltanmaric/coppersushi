@@ -251,8 +251,9 @@ class EvaluationTests(unittest.TestCase):
         r = reader({"prices": records["prices"]})
         with tempfile.TemporaryDirectory() as temporary:
             original, restored = Path(temporary) / 'original', Path(temporary) / 'restored'
-            with patch("forecasts.model.feature_evidence.verify_saved_features",
-                       side_effect=AssertionError("A fresh feature table should be built only once")):
+            repeated = AssertionError("A fresh feature table should be built only once")
+            with (patch("forecasts.datasets.verify_saved_features", side_effect=repeated),
+                  patch("forecasts.model.feature_evidence.verify_saved_features", side_effect=repeated)):
                 report = evaluate(r, c, original)
             replay = evaluate(r, c, restored, restore_models=original / 'models')
             self.assertEqual(report, replay)

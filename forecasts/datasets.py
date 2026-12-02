@@ -17,7 +17,7 @@ from forecasts.config import RunConfig
 from forecasts.training.fit_records import Fingerprint
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, price_revisions_sha256, read_prices
-from forecasts.model.feature_evidence import feature_metadata, read_feature_artifact
+from forecasts.model.feature_evidence import feature_metadata, read_feature_artifact, verify_saved_features
 from forecasts.model.tables import Features
 from forecasts.inputs.snapshot import read_local, read_manifest
 from forecasts.provenance import digest
@@ -153,16 +153,21 @@ class BacktestFeatureTable(PriceTable):
         self.snapshot = VerifiedPriceSnapshot(snapshot_path, str(self.file.parent / "config.json"))
         self.write_config = RunConfigDataset(config_path) if config_path else self.snapshot.config
         self.reader_prices: DataFrame[PriceVersions] | None = None
+        self.expect_pipeline_features = False
 
     def prices(self) -> DataFrame[PriceVersions]:
         return self.snapshot.load() if self.reader_prices is None else self.reader_prices
 
     def save(self, data: pl.DataFrame) -> None:
-        if not self.snapshot.config.filepath.exists():
-            bind_run_config(self.file.parent, self.write_config.load())
-        config = self.snapshot.config.load()
+        from_producer = self.expect_pipeline_features
+        self.expect_pipeline_features = False
+        config = self.write_config.load()
+        bind_run_config(self.file.parent, config)
+        prices = self.prices()
         rows = Features.validate(data)
-        fields = feature_metadata(rows, price_revisions_sha256(self.prices()), config)
+        if not from_producer:
+            verify_saved_features(rows, prices, config, self.file)
+        fields = feature_metadata(rows, price_revisions_sha256(prices), config)
         with TemporaryDirectory(dir=self.file.parent) as temp:
             staged = Path(temp) / self.file.name
             rows.write_parquet(staged, metadata=fields)

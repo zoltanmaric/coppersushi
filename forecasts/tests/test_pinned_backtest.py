@@ -8,6 +8,7 @@ from unittest.mock import patch
 from kedro.framework.session import KedroSession
 from kedro.framework.startup import bootstrap_project
 import pytest
+import polars as pl
 
 from forecasts.catalog import PROJECT
 from forecasts.config import RunConfig, SnapshotId
@@ -64,6 +65,16 @@ def test_pinned_partial_runs_verify_settings_before_reusing_or_replacing_feature
     assert not (output / "forecast_quarters.parquet").exists()
     run(original, bound, from_inputs=["backtest.day_ahead_features"], to_outputs=["forecast_day_ahead_prices.evaluation_features"])
     assert (output / "forecast_quarters.parquet").is_file()
+
+    example_port = "train_model_versions.training_examples_by_window"
+    labels_port = "train_model_versions.training_price_actuals_by_window"
+    run(original, bound, to_outputs=[example_port])
+    for name, folder, column in ((example_port, "training_rows", "target"), (labels_port, "fit_labels", "price_eur_mwh")):
+        path = next((output / folder).glob("*.parquet"))
+        pl.read_parquet(path).with_columns((pl.col(column) + 10).alias(column)).write_parquet(path)
+        with pytest.raises(ValueError, match="Recompute training partitions"):
+            run(original, bound, from_inputs=[name], to_outputs=["published_model_versions"])
+        assert not (output / "models").exists()
 
 
 def test_existing_output_without_settings_cannot_be_claimed(tmp_path: Path) -> None:

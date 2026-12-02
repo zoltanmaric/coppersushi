@@ -45,11 +45,12 @@ def _run(source: InputReader | Path, config: RunConfig, output: Path, *, restore
     if isinstance(source, Path):
         parameters["snapshot_path"] = str(source.resolve())
     catalog = forecast_catalog(parameters)
+    name = "stored_day_ahead_features" if restore_models else "backtest.day_ahead_features"
+    features = catalog[name]
+    assert isinstance(features, BacktestFeatureTable)
+    features.expect_pipeline_features = restore_models is None
     if isinstance(source, InputReader):
         prices = source.price_snapshot
-        name = "stored_day_ahead_features" if restore_models else "backtest.day_ahead_features"
-        features = catalog[name]
-        assert isinstance(features, BacktestFeatureTable)
         features.reader_prices = prices
         catalog["verified_price_snapshot"] = MemoryDataset(data=prices, copy_mode="assign")
     catalog["params:backtest_output"] = MemoryDataset(data=output.resolve())

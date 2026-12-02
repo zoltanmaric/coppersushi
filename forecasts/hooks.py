@@ -11,9 +11,10 @@ from kedro.io.core import VersionNotFoundError
 from kedro.pipeline import Pipeline
 from polars.exceptions import PolarsError
 
+from forecasts.backtest.stored_features import StoredFeatureTable
 from forecasts.pipeline_names import PipelineName
 from forecasts.run_directory import bind_run_config, bind_saved_model_evaluation
-from forecasts.datasets import (DeliveryFeatureTable, FitPartitionedTable, PriceTable, PublishedFitDataset,
+from forecasts.datasets import (BacktestFeatureTable, DeliveryFeatureTable, FitPartitionedTable, PriceTable, PublishedFitDataset,
                                                StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
 
 
@@ -30,7 +31,7 @@ class RetainTrainingInputsHook:
 
 class PinnedBacktestHook:
     @hook_impl
-    def before_pipeline_run(self, run_params: dict, catalog: DataCatalog) -> None:
+    def before_pipeline_run(self, run_params: dict, catalog: DataCatalog, pipeline: Pipeline) -> None:
         """Check the selected output even when a partial run skips the config's consumers."""
         selected = run_params["pipeline_names"] or [PipelineName.DEFAULT]
         if PipelineName.EVALUATE_MODEL_VERSIONS in selected:
@@ -38,6 +39,19 @@ class PinnedBacktestHook:
                                         catalog.load("forecast_run_config"))
         elif {PipelineName.DEFAULT, PipelineName.BACKTEST}.intersection(selected):
             bind_run_config(catalog.load("params:backtest_output"), catalog.load("forecast_run_config"))
+
+        outputs = pipeline.all_outputs()
+        inputs = pipeline.inputs()
+        fit_outputs = {"train_model_versions.price_models", "train_model_versions.seasonal_references", "published_model_versions"}
+        partitions = inputs & set(catalog.filter(by_type=FitPartitionedTable))
+        if partitions and outputs & fit_outputs:
+            raise ValueError(f"Recompute training partitions from the verified prices and features before fitting: {sorted(partitions)}")
+        for name in outputs & set(catalog.filter(by_type=BacktestFeatureTable)):
+            table = catalog[name]
+            assert isinstance(table, BacktestFeatureTable)
+            # A partial run fed by retained feature intermediates must check its result against the source.
+            table.expect_pipeline_features = not any(source.startswith("backtest.") for source in inputs)
+
 
 
 class ReplayStatsHook:
@@ -55,7 +69,7 @@ class ReplayStatsHook:
         self._refresh(catalog)
 
     def _refresh(self, catalog: DataCatalog) -> None:
-        table_types = (PriceTable, FitPartitionedTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
+        table_types = (PriceTable, BacktestFeatureTable, StoredFeatureTable, FitPartitionedTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
         stats: dict[str, dict[str, int]] = {}
         for name in sorted(catalog.filter(by_type=[*table_types, PublishedFitDataset])):
             dataset = catalog[name]
