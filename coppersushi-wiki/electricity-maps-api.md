@@ -49,8 +49,7 @@ point. Read three fields together:
 ## Forecast example
 
 `GET /v4/electricity-mix/forecast?zone=DE&horizonHours=24&breakdownType=normal` returns future German
-mix points. `updatedAt` identifies the stored version's update time; it is not a selector for
-superseded forecast runs. Each `data[].datetime` is a target operating hour, so a next-day example
+mix points. The v4 response has no selector for superseded runs. The [migration guide](https://app.electricitymaps.com/docs/guides/migrating-from-v4) says most v4 forecast endpoints reported request time in `updatedAt`. Each `data[].datetime` is a target operating hour, so a next-day example
 must select the intended delivery timestamp rather than the first point.
 
 Where the aggregate flow totals are internally consistent, the point implies:
@@ -105,7 +104,11 @@ from `actual`, but still needs another source such as energy-charts for historic
 
 Authenticated checks on 2026-10-06 returned Germany’s live 48-hour price, total-load, total-reported-load, net-load and mix forecasts. The `total-reported-load/past-range` route also returned historical reported actuals, so the September access observation is not a blanket statement about subsequent access. These actuals are not the forecasts originally issued before delivery.
 
-The documented [reported-load forecast endpoint](https://app.electricitymaps.com/docs/reference/total-reported-load/forecast) has no past issue-time selector. `createdAt` and `updatedAt` do not retrieve superseded values. An original-run archive through another arrangement remains unconfirmed. The independent [day-ahead price forecast](price-forecasting/germany-luxembourg.md) therefore uses its own public-fundamentals inputs; current forecast access does not fill its historical demand gaps. No authenticated payloads or keys are included in the handover.
+The v4 [reported-load forecast endpoint](https://app.electricitymaps.com/docs/reference/total-reported-load/forecast) has no past issue-time selector. `createdAt` and `updatedAt` do not retrieve superseded values. The October check left original-run access unconfirmed. Copper Sushi’s [DE–LU baseline](price-forecasting/germany-luxembourg.md#inputs) uses past prices and the German calendar. Demand and weather are deferred research inputs.
+
+As of 2 December 2026, v5 documents `/forecasts/past?lastIssuedBefore=<datetime>` for each forecast signal, including price and load. It returns the last run issued before the cutoff. Each point’s `updatedAt` identifies that run. The migration guide says v5 serves model forecasts upon issue, about an hour earlier than v4 for day-ahead price. Expired history returns HTTP 400. During an outage an older run may be served, and a seven-day interval with no issue yields null steps. Archive depth and Copper Sushi’s entitlement have not been tested. See the [forecast methods and issue times](price-forecasting/research/electricity-maps-forecasting.md). [Forecast contract](https://app.electricitymaps.com/docs/concepts/forecasts) · [v4 migration guide](https://app.electricitymaps.com/docs/guides/migrating-from-v4)
+
+For a next-day DE–LU comparison, the price endpoint defaults to an hourly series spanning 24 hours from the issue hour, with forward filling enabled. That window ends before the following delivery evening. For a morning issue, request `horizonHours=48`, `temporalGranularity=15_minutes` and `resamplingMethod=NONE`. Select the next Berlin delivery day and verify that every expected quarter has a value, `isResampled=false` and an eligible issue time. An older run returned during an outage can still fall short of that day. [Past day-ahead price endpoint](https://app.electricitymaps.com/docs/reference/markets/day-ahead-price/forecasts/past)
 
 ### Price-spreads
 

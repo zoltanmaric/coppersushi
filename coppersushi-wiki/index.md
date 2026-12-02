@@ -27,6 +27,7 @@
 
 **Start here:** [Forecasting system design principles](forecasting-system-design.md#principles) for prices, weather, generation and demand.
 
+- [Electricity Maps forecasting](price-forecasting/research/electricity-maps-forecasting.md) — [GridCast releases](price-forecasting/research/electricity-maps-gridcast-sources.md), [engine, talks and benchmarks](price-forecasting/research/electricity-maps-forecast-engine-sources.md)
 - [Kpler day-ahead forecast features](price-forecasting/research/kpler-day-ahead-features.md) — methodology, related releases and ranked DE–LU experiments
 - [Research index](price-forecasting/research/index.md) — proposal status, relationships, recommendation and links to retrospective evidence
 

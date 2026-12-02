@@ -4,6 +4,8 @@ The [price-history baseline](prices-only-baseline.md) has a [recorded result](..
 
 The [Kpler methodology synthesis](kpler-day-ahead-features.md) ranks eight possible additions. Its first diagnostic checks whether median errors at each quarter position recur across development periods.
 
+The [Electricity Maps forecasting review](electricity-maps-forecasting.md) follows the production of fundamentals and prices, what was known at each issue, and how the auction and battery benchmarks were scored.
+
 ## Candidates
 
 | Proposal | Status | What it teaches / expected value | Rough cost | Relationship |
