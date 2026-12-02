@@ -25,7 +25,7 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 
 ## Backtest with a new snapshot
 
-Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **declared_prices** for a sample of the stored quarters, and **declared_run_config** for the settings used by the completed run. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
+Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **declared_prices** for a sample of the stored quarters, and **declared_run_config** for the settings used by the completed run. Both snapshot previews verify the saved snapshot against the output directory’s bound settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
 
 From `forecasts/kedro`, choose fresh snapshot and result directories. The checked-in [declaration](snapshot-declaration.json) uses the three [registered archives](../inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
 
@@ -44,7 +44,7 @@ For another source, supply a JSON file with `--params="snapshot_path=$FORECAST_S
 | `receipted_prices` | `archive_root` containing `inputs/prices.zip` with its retrieval receipt, plus `start` and `end_exclusive` |
 | `download_prices` | `start` and `end_exclusive`. Kedro retrieves prices from SMARD and retains the original download under the snapshot’s `raw/` directory. |
 
-Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. Once the settings bind successfully, the run saves them to `$FORECAST_BACKTEST_OUTPUT/config.json` before building features or fitting. If a later node fails, inspect the failing operation, keep the published snapshot, and retry with the pinned pipeline. For a retry after correcting an execution problem:
+Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. A weekly download error identifies the Berlin week and SMARD URL. Once the settings bind successfully, the run saves them to `$FORECAST_BACKTEST_OUTPUT/config.json` before building features or fitting. If a later node fails, inspect the failing operation, keep the published snapshot, and retry with the pinned pipeline. For a retry after correcting an execution problem:
 
 ```sh
 export FORECAST_RUN_CONFIG="$FORECAST_BACKTEST_OUTPUT/config.json"

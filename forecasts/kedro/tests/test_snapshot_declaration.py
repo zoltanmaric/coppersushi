@@ -2,10 +2,12 @@
 from datetime import date
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request
 from zipfile import ZipFile
 
 import pytest
+from kedro.io import DatasetError
 
 from forecasts.config import RunConfig
 from forecasts.catalog import CONFIG_LOADER_ARGS, PROJECT, ReplayConfigLoader, forecast_catalog
@@ -53,6 +55,18 @@ def test_receipted_collection_and_replay_bind_same_source(tmp_path: Path) -> Non
     assert len(preview["data"]) == 2
     assert preview["data"][0] == list(rows.row(0))
     assert preview["columns"] == [f"{name} · {dtype}" for name, dtype in rows.schema.items()]
+
+    previews = [catalog["declare_snapshot.collected_snapshot"], catalog["declared_prices"]]
+    config_path.write_text(json.dumps({**bound.to_dict(), "snapshot_id": "0" * 64}))
+    for dataset in previews:
+        with pytest.raises(DatasetError, match="configured input snapshot"):
+            dataset.preview()
+    config_path.write_text(json.dumps(bound.to_dict()))
+    (snapshot_path / "prices.parquet").write_bytes(b"corrupt")
+    for dataset in previews:
+        with pytest.raises((DatasetError, ValueError), match="checksum mismatch"):
+            dataset.preview()
+
 
 
 def test_failed_collection_leaves_no_published_snapshot(tmp_path: Path) -> None:
@@ -132,3 +146,29 @@ def test_downloaded_source_keeps_archive_and_aware_receipts(tmp_path: Path, monk
     assert evidence["retrieved_at_utc"] == "2026-10-01T10:00:00+00:00"
     assert len(evidence["files"]) == 2
     assert evidence["timing_evidence"] == "assumed"
+
+def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forecasts.inputs import fresh_sources
+    from forecasts.kedro.price_flow.snapshot_pipeline import DownloadPrices
+
+    start, end = date(2026, 9, 7), date(2026, 9, 19)
+    first, second = [int(next(iter(quarters(day, end))).timestamp() * 1000)
+                     for day in (start, date(2026, 9, 14))]
+    failed_url = fresh_sources.SMARD + f"4169_DE_quarterhour_{second}.json"
+    failure = HTTPError(failed_url, 503, "Service Unavailable", {}, None)
+
+    def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
+        if request.full_url == failed_url:
+            raise failure
+        body = {"timestamps": [first, second]} if request.full_url.endswith("index_quarterhour.json") else {"series": []}
+        return json.dumps(body).encode(), {"retrieved_at_utc": "2026-09-20T10:00:00Z"}
+
+    monkeypatch.setattr(fresh_sources, "_fetch", fetch)
+    destination = tmp_path / "snapshot"
+    declaration = DownloadPrices(source="download_prices", start=start, end_exclusive=end)
+    with pytest.raises(OSError, match="Berlin week starting 2026-09-14") as error:
+        collect_declared_snapshot(declaration, destination)
+    assert failed_url in str(error.value)
+    assert "503" in str(error.value)
+    assert error.value.__cause__ is failure
+    assert not destination.exists()

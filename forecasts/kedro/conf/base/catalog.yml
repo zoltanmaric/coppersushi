@@ -138,7 +138,7 @@ verified_price_snapshot: &verified_prices
   filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}
   config_path: ${runtime_params:config_path,${globals:config_path}}
 
-recorded_price_snapshot:
+recorded_price_snapshot: &recorded_prices
   <<: *verified_prices
   config_path: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
 
@@ -262,13 +262,13 @@ backtest_settings:
   filepath: ${runtime_params:config_path,${globals:config_path}}
 
 declare_snapshot.collected_snapshot:
+  <<: *recorded_prices
   type: forecasts.kedro.price_flow.datasets.SnapshotJSONHandoff
-  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/manifest.json
 
 declared_run_config:
   type: forecasts.kedro.price_flow.snapshot_pipeline.BoundRunConfigDataset
   filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
 
 declared_prices:
+  <<: *recorded_prices
   type: forecasts.kedro.price_flow.datasets.SnapshotPriceHandoff
-  filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}/prices.parquet

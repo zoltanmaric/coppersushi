@@ -24,7 +24,6 @@ from pydantic import TypeAdapter
 from forecasts.model.training import ModelFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, MemoryDataset, Version
 from kedro_datasets._typing import JSONPreview, TablePreview
-from kedro_datasets.json import JSONDataset
 from kedro_datasets.partitions import PartitionedDataset
 from kedro_datasets.polars import EagerPolarsDataset
 
@@ -98,23 +97,25 @@ def _parquet_stats(path: Path) -> dict[str, int]:
 class SnapshotJSONHandoff(MemoryDataset):
     """Pass the typed value to Kedro and preview its saved JSON in a later Viz process."""
 
-    def __init__(self, filepath: str) -> None:
+    def __init__(self, filepath: str, config_path: str) -> None:
         super().__init__(copy_mode="assign")
-        self.artifact = JSONDataset(filepath=filepath)
+        self.directory = Path(filepath)
+        self.config = RunConfigDataset(config_path)
 
     def preview(self) -> JSONPreview:
-        return self.artifact.preview()
+        manifest, _ = _verified_snapshot(self.directory, self.config.load())
+        return JSONPreview(json.dumps(manifest))
 
 
 class SnapshotPriceHandoff(MemoryDataset):
-    """Pass verified prices to Kedro and preview rows from their snapshot Parquet."""
+    """Pass verified prices to Kedro and preview rows from the bound run's snapshot."""
 
-    def __init__(self, filepath: str) -> None:
+    def __init__(self, filepath: str, config_path: str) -> None:
         super().__init__(copy_mode="assign")
-        self.filepath = Path(filepath)
+        self.snapshot = VerifiedPriceSnapshot(filepath, config_path)
 
     def preview(self, nrows: int = 100) -> TablePreview:
-        return preview_rows(pl.read_parquet(self.filepath, n_rows=nrows))
+        return self.snapshot.preview(nrows)
 
 
 class FitPartitionedTable(PartitionedDataset):

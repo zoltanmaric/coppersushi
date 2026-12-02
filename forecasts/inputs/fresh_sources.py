@@ -80,7 +80,7 @@ def source_receipts(root: Path) -> tuple[dict[str, Report], dict[str, Report]]:
 
 
 def _fetch_prices(path: Path, start: date, end: date) -> None:
-    raw, index_receipt = _fetch(Request(SMARD + "index_quarterhour.json"))
+    raw, index_receipt = _fetch_smard("index_quarterhour.json", "quarter-hour index")
     available = set(json.loads(raw)["timestamps"])
     first = start - timedelta(days=start.weekday())
     with ZipFile(path, "x", compression=ZIP_DEFLATED) as archive:
@@ -93,10 +93,18 @@ def _fetch_prices(path: Path, start: date, end: date) -> None:
             if timestamp not in available:
                 raise ValueError(f"SMARD quarter-hour index omits week starting {week}")
             name = f"4169_DE_quarterhour_{timestamp}.json"
-            data, receipt = _fetch(Request(SMARD + name))
+            data, receipt = _fetch_smard(name, f"Berlin week starting {week}")
             archive.writestr("prices/" + name, data)
             receipts["prices/" + name] = receipt
         _write_receipt(archive, receipts)
+
+
+def _fetch_smard(filename: str, period: str) -> tuple[bytes, Report]:
+    url = SMARD + filename
+    try:
+        return _fetch(Request(url))
+    except OSError as exc:
+        raise OSError(f"SMARD {period} request failed at {url}: {exc}") from exc
 
 
 def _fetch(request: Request) -> tuple[bytes, Report]:
