@@ -198,7 +198,7 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
     """Verify the frozen inputs, predictions and scores from saved models."""
     import numpy as np
     import pyarrow.parquet as pq
-    from forecasts.run_directory import bind_run_config
+    from forecasts.run_directory import bind_saved_model_evaluation
     from forecasts.evaluation.workflow import evaluate_model_versions
     manifest = json.loads((source / "manifest.json").read_text())
     if _environment() != manifest["environment"]:
@@ -208,7 +208,7 @@ def replay(source: Path, destination: Path, profile: str | None, bucket: str | N
     if snapshot is None:
         if not profile or not bucket:
             raise ValueError("Provide a local snapshot or an S3 profile and bucket")
-        bind_run_config(destination, config)
+        bind_saved_model_evaluation(destination, source / "models", config)
         snapshot = destination / "snapshot"
         load(profile, region, bucket, config.snapshot_id, snapshot)
     report = evaluate_model_versions(snapshot, config, destination, restore_models=source / "models")

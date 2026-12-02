@@ -26,7 +26,7 @@ Training publishes the model and seasonal reference for each window. A selective
 
 ## Evaluate saved model versions
 
-From `forecasts/`, select a source backtest and a separate output directory. Set `FORECAST_SNAPSHOT` to the verified snapshot named in the source config.
+From `forecasts/`, select a source backtest and a fresh output directory. You can rerun an evaluation there with the same settings and source model manifest. For an older evaluation without `evaluation_source.json`, use a fresh directory for new results. Set `FORECAST_SNAPSHOT` to the verified snapshot named in the source config.
 
 ```sh
 export FORECAST_RESTORE_MODELS="/absolute/path/to/saved-backtest/models"
