@@ -32,10 +32,10 @@ def build_graphs(run_id: str, revision: str, exploratory: bool) -> dict:
 
 
 def _named_graphs() -> dict:
-    from kedro_viz.api.rest.responses.pipelines import GraphAPIResponse, get_pipeline_response
-    from kedro_viz.data_access import data_access_manager
-    from kedro_viz.integrations.kedro.data_loader import load_data
-    from kedro_viz.server import populate_data
+    from kedro_viz.api.rest.responses.pipelines import GraphAPIResponse, get_pipeline_response  # type: ignore[import-untyped]
+    from kedro_viz.data_access import data_access_manager  # type: ignore[import-untyped]
+    from kedro_viz.integrations.kedro.data_loader import load_data  # type: ignore[import-untyped]
+    from kedro_viz.server import populate_data  # type: ignore[import-untyped]
 
     viz_version = version("kedro-viz")
     expected = json.loads((GRAPH_DIR / "package.json").read_text())["dependencies"]["@quantumblack/kedro-viz"]
