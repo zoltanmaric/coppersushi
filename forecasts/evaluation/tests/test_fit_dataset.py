@@ -13,7 +13,7 @@ import pytest
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig, SnapshotId
 from forecasts.evaluation.fit_dataset import (FitBatch, FitBundle, FitBundleDataset, FitComponentDataset, ModelFit,
-                                           plan_training_schedule)
+                                           plan_training_schedule, select_scheduled_model_versions)
 from forecasts.evaluation.fit_pipeline import train_model_versions
 from forecasts.model.contracts import Reference
 from forecasts.provenance import digest
@@ -58,13 +58,13 @@ def test_restore_requires_matching_training_settings_and_effective_fit(saved: Pa
     bundle = FitBundleDataset(saved).load()
     assert bundle is not None
     settings = settings_for_april()
-    bundle.require_config(replace(settings, evaluation_start=date(2026, 4, 10)), allow_evaluation_slice=True)
+    select_scheduled_model_versions(bundle, replace(settings, evaluation_start=date(2026, 4, 10)))
     for wrong in [replace(settings, snapshot_id=SnapshotId("0" * 64)),
                   replace(settings, catboost=replace(settings.catboost, depth=1))]:
         with pytest.raises(ValueError, match="training configuration or snapshot"):
-            bundle.require_config(wrong, allow_evaluation_slice=True)
+            select_scheduled_model_versions(bundle, wrong)
     with pytest.raises(ValueError, match="No preserved scheduled fit"):
-        bundle.require_config(replace(settings, end_exclusive=date(2026, 5, 2)), allow_evaluation_slice=True)
+        select_scheduled_model_versions(bundle, replace(settings, end_exclusive=date(2026, 5, 2)))
 
 
 def test_training_only_requires_training_inputs() -> None:
@@ -139,7 +139,7 @@ def test_catalog_previews_show_published_fit_components_after_release(saved: Pat
     bundle_start = FitBundleDataset(saved).load().config.evaluation_start.isoformat()
     record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
     for name in ("train_model_versions.training_schedule", "train_model_versions.price_models", "train_model_versions.seasonal_references",
-                 "forecast_day_ahead_prices.scheduled_model_versions"):
+                 "scheduled_model_versions"):
         dataset = catalog[name]
         assert isinstance(dataset, FitComponentDataset)
         marker = object()

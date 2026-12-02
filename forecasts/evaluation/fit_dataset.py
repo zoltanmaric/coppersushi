@@ -141,27 +141,24 @@ class FitBundle:
             raise ValueError(f"Issued fit identity for delivery day {day} differs from published fit {fold}")
         return fit
 
-    def require_config(self, expected: RunConfig, *, allow_evaluation_slice: bool = False) -> None:
-        requested = (replace(self.config, evaluation_start=expected.evaluation_start, end_exclusive=expected.end_exclusive)
-                     if allow_evaluation_slice else self.config)
-        if requested != expected:
-            raise ValueError("Published fit training configuration or snapshot differs from the requested run")
-        schedule = plan_training_schedule(expected)
-        if missing := schedule.keys() - self.fits.keys():
-            raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
-        if expected.evaluation_start < self.config.evaluation_start or expected.end_exclusive > self.config.end_exclusive:
-            raise ValueError(f"Requested deliveries [{expected.evaluation_start}, {expected.end_exclusive}) exceed "
-                             f"the published model coverage [{self.config.evaluation_start}, {self.config.end_exclusive})")
-        for day, slot in schedule.items():
-            record = self.fits[day].record
-            if record.first_delivery_day != day or record.end_exclusive < slot.forecast_end_exclusive:
-                raise ValueError(f"Published model for {day} does not cover deliveries through "
-                                 f"{slot.forecast_end_exclusive - timedelta(days=1)}")
 
-    def scheduled_versions(self, config: RunConfig) -> list[LoadedFit]:
-        """Return the chronological model versions required for the requested evaluation dates."""
-        self.require_config(config, allow_evaluation_slice=True)
-        return [self.fits[day] for day in plan_training_schedule(config)]
+def select_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> FitBundle:
+    """Select the verified versions serving the requested dates and retain their training configuration."""
+    training_config = replace(bundle.config, evaluation_start=config.evaluation_start, end_exclusive=config.end_exclusive)
+    if training_config != config:
+        raise ValueError("Published fit training configuration or snapshot differs from the requested run")
+    schedule = plan_training_schedule(config)
+    if missing := schedule.keys() - bundle.fits.keys():
+        raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
+    if config.evaluation_start < bundle.config.evaluation_start or config.end_exclusive > bundle.config.end_exclusive:
+        raise ValueError(f"Requested deliveries [{config.evaluation_start}, {config.end_exclusive}) exceed "
+                         f"the published model coverage [{bundle.config.evaluation_start}, {bundle.config.end_exclusive})")
+    for day, slot in schedule.items():
+        record = bundle.fits[day].record
+        if record.first_delivery_day != day or record.end_exclusive < slot.forecast_end_exclusive:
+            raise ValueError(f"Published model for {day} does not cover deliveries through "
+                             f"{slot.forecast_end_exclusive - timedelta(days=1)}")
+    return FitBundle(bundle.config, {day: bundle.fits[day] for day in schedule})
 
 
 @contextmanager

@@ -355,7 +355,7 @@ if __name__ == '__main__':
 
 
 def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_path: Path) -> None:
-    from forecasts.evaluation.fit_dataset import FitBundleDataset
+    from forecasts.evaluation.fit_dataset import FitBundleDataset, select_scheduled_model_versions
     from forecasts.evaluation.forecast_pipeline import forecast_day_ahead_prices
     import pytest
 
@@ -367,13 +367,14 @@ def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_pat
     original = pl.read_parquet(tmp_path / "evaluation_predictions.parquet")
     for start, end in [(date(2026, 4, 30), date(2026, 5, 2)), (date(2026, 5, 2), date(2026, 5, 3))]:
         request = replace(settings, evaluation_start=start, end_exclusive=end)
+        selected = select_scheduled_model_versions(bundle, request)
         forecasts = execute(forecast_day_ahead_prices(), **{
-            "backtest.day_ahead_features": features, "pinned_model_versions": bundle, "forecast_run_config": request})
+            "backtest.day_ahead_features": features, "scheduled_model_versions": selected, "forecast_run_config": request})
         assert isinstance(forecasts, pl.DataFrame)
         expected = original.filter((pl.col("delivery_date") >= start) & (pl.col("delivery_date") < end))
         assert_frame_equal(forecasts, expected, check_exact=True)
-        scored = join_price_actuals(Predictions.validate(forecasts), prices.price_snapshot, request, bundle)
-        result = score_forecasts(scored, bundle, request)
+        scored = join_price_actuals(Predictions.validate(forecasts), prices.price_snapshot, request, selected)
+        result = score_forecasts(scored, selected, request)
         assert result["scored_rows"] == expected.height
         assert [f["first_delivery_day"] for f in result["folds"]] == sorted(set(expected["fold"].dt.to_string()))
         assert result["folds"][0]["evaluation_start"] == start.isoformat()
@@ -382,4 +383,4 @@ def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_pat
     for outside in [replace(settings, evaluation_start=date(2026, 4, 27)),
                     replace(settings, end_exclusive=date(2026, 5, 6))]:
         with pytest.raises(ValueError, match="published model coverage"):
-            bundle.scheduled_versions(outside)
+            select_scheduled_model_versions(bundle, outside)

@@ -207,7 +207,7 @@ train_model_versions.seasonal_references:
   <<: *fit_component
   component: seasonal_references
 
-forecast_day_ahead_prices.scheduled_model_versions:
+scheduled_model_versions:
   <<: *fit_component
   component: scheduled_model_versions
 

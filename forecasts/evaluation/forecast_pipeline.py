@@ -2,13 +2,13 @@
 from datetime import timedelta
 from typing import cast
 
-from kedro.pipeline import Node, Pipeline
+from kedro.pipeline import Pipeline
 from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import RunConfig
 from forecasts.evaluation.backtest import predict_delivery_day_prices
-from forecasts.evaluation.fit_dataset import FitBundle, LoadedFit
+from forecasts.evaluation.fit_dataset import FitBundle
 from forecasts.evaluation.contracts import Predictions
 from forecasts.model.coverage import require_static_features
 from forecasts.model.operations import table_node
@@ -23,16 +23,11 @@ def select_evaluation_features(features: DataFrame[Features], config: RunConfig)
     return rows
 
 
-def validate_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> list[LoadedFit]:
-    """Require the fitted configuration and all scheduled cutoffs before issuing forecasts."""
-    return bundle.scheduled_versions(config)
-
-
-def predict_prices_by_delivery_day(features: DataFrame[Features], fits: list[LoadedFit], config: RunConfig) -> DataFrame[Predictions]:
+def predict_prices_by_delivery_day(features: DataFrame[Features], fits: FitBundle, config: RunConfig) -> DataFrame[Predictions]:
     """Apply the serving fit to each complete day and retain its date on every forecast."""
     by_day = features.partition_by("delivery_date", as_dict=True, maintain_order=True)
     predictions: list[pl.DataFrame] = []
-    for fit in fits:
+    for fit in fits.fits.values():
         day = max(config.evaluation_start, fit.record.first_delivery_day)
         end = min(config.end_exclusive, fit.record.end_exclusive)
         while day < end:
@@ -46,9 +41,8 @@ def predict_prices_by_delivery_day(features: DataFrame[Features], fits: list[Loa
 def forecast_day_ahead_prices() -> Pipeline:
     return Pipeline([
         table_node(select_evaluation_features, ["backtest.day_ahead_features", "forecast_run_config"], "evaluation_features"),
-        Node(validate_scheduled_model_versions, ["pinned_model_versions", "forecast_run_config"], "scheduled_model_versions"),
         table_node(predict_prices_by_delivery_day, ["evaluation_features", "scheduled_model_versions", "forecast_run_config"],
              "backtest.day_ahead_forecasts"),
     ], namespace="forecast_day_ahead_prices",
-       inputs={"backtest.day_ahead_features", "pinned_model_versions", "forecast_run_config"},
+       inputs={"backtest.day_ahead_features", "scheduled_model_versions", "forecast_run_config"},
        outputs="backtest.day_ahead_forecasts")
