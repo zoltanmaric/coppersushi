@@ -7,7 +7,8 @@ from uuid import UUID
 import boto3
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures, record_timeout_only_execution
+from coppersushi.pipelines.market_data.data_sources.entsoe_auction_prices import gateway_connect_timeout
+from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures, read_response, record_timeout_only_execution
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, Publisher
 from coppersushi.pipelines.market_day import MarketDay
 from coppersushi.pipelines.market_data.data_sources.collect_market_editions import collect_day
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 
 
 class PublisherReadTimeoutOnly(RuntimeError):
-    """Every outstanding failure is a verified read timeout for a monitored publisher."""
+    """Verified upstream timeouts. EventBridge matches this exception name."""
 
     def __init__(self, details: str, failures: list[AttemptOutcome]) -> None:
         super().__init__(details)
@@ -81,7 +82,8 @@ def handler(event: dict, context: _Invocation) -> dict:
             os.environ["COPPERSUSHI_MARKET_ASYNC_ATTEMPTS"]
         )
         if executions != expected:
-            raise RuntimeError(f"{error}. Verified timeout-only executions: {executions}/{expected}") from None
+            raise RuntimeError(f"{error}. Verified timeout-only executions: {executions}/{expected}. "
+                               f"Check Lambda logs for request {invocation_id} for executions without a marker.") from None
         raise
 
 
@@ -91,24 +93,23 @@ def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
         attempts = collect_day(client, bucket, request.publisher, day, zones=zones, invocation_id=invocation_id)
     except PublisherCoolingDown as active:
         previous = read_invocation_failures(client, bucket, day, invocation_id, active.invocation_attempts)
-        return _deferred(request, day, active, previous)
+        return _deferred(client, bucket, request, day, active, previous)
     failures = [attempt for attempt in attempts if attempt.outcome == "failed"]
     actionable = [failure for failure in failures if failure.publisher_retry_at is None]
     recovered = {attempt.zone for attempt in attempts if attempt.outcome != "failed"}
     if actionable:
-        # A later socket timeout can otherwise hide an earlier parse failure for
-        # the same zone under Lambda's original invocation ID.
-        if all(_eligible_read_timeout(failure) for failure in actionable):
-            prior = read_invocation_failures(client, bucket, day, invocation_id)
+        earlier = []
+        if request.publisher in {"entsoe", "jao"}:
             seen = {failure.attempt_id for failure in actionable}
-            actionable.extend(failure for failure in prior if failure.zone not in recovered and failure.attempt_id not in seen)
-        _raise_failures(actionable)
+            earlier = [failure for failure in read_invocation_failures(client, bucket, day, invocation_id)
+                       if failure.attempt_id not in seen]
+        _raise_failures(client, bucket, actionable, earlier)
     if failures:
         throttle = failures[-1]
         assert throttle.publisher_retry_at is not None
         pause = PublisherCoolingDown(request.publisher, throttle.publisher_retry_at, throttle.attempt_id)
         previous = read_invocation_failures(client, bucket, day, invocation_id)
-        return _deferred(request, day, pause, [failure for failure in previous if failure.zone not in recovered])
+        return _deferred(client, bucket, request, day, pause, [failure for failure in previous if failure.zone not in recovered])
     result = {"publisher": request.publisher, "delivery_day": day.isoformat(),
               "attempt_ids": [str(attempt.attempt_id) for attempt in attempts]}
     if any(attempt.outcome == "pending" for attempt in attempts):
@@ -116,20 +117,36 @@ def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
     return result
 
 
-def _deferred(request: PollRequest, day: date, pause: PublisherCoolingDown, failures: list[AttemptOutcome]) -> dict:
-    _raise_failures(failures)
+def _deferred(client: "S3Client", bucket: str, request: PollRequest, day: date, pause: PublisherCoolingDown, failures: list[AttemptOutcome]) -> dict:
+    _raise_failures(client, bucket, failures)
     return {"publisher": request.publisher, "delivery_day": day.isoformat(),
             "status": "deferred", "retry_at": pause.until.isoformat(), "attempt_id": str(pause.attempt)}
 
 
-def _eligible_read_timeout(failure: AttemptOutcome) -> bool:
-    return failure.publisher in {"entsoe", "jao"} and failure.transport_failure == "upstream_read_timeout"
+def _eligible_timeout(client: "S3Client", bucket: str, failure: AttemptOutcome) -> bool:
+    if failure.transport_failure == "upstream_read_timeout":
+        return failure.publisher in {"entsoe", "jao"}
+    if failure.publisher != "entsoe" or not (failure.diagnostic or "").startswith("HTTP 599:"):
+        return False
+    # The diagnostic contains at most 512 bytes. Verify all errors in the original response.
+    response = read_response(client, bucket, failure.attempt_id)
+    return (response.receipt.publisher == failure.publisher and response.receipt.zone == failure.zone
+            and response.receipt.delivery_day == failure.delivery_day and response.receipt.http_status == 599
+            and gateway_connect_timeout(response.body))
 
 
-def _raise_failures(failures: list[AttemptOutcome]) -> None:
+def _failure_details(failures: list[AttemptOutcome]) -> str:
+    return "; ".join(f"{f.publisher} {f.delivery_day} {f.zone} attempt {f.attempt_id}: {f.diagnostic}"
+                     for f in failures)
+
+
+def _raise_failures(client: "S3Client", bucket: str, failures: list[AttemptOutcome],
+                    earlier: list[AttemptOutcome] | None = None) -> None:
     if failures:
-        details = "; ".join(f"{f.publisher} {f.delivery_day} {f.zone} attempt {f.attempt_id}: {f.diagnostic}" for f in failures)
-        message = f"Failed market polls: {details}"
-        if all(_eligible_read_timeout(f) for f in failures):
-            raise PublisherReadTimeoutOnly(message, failures)
+        message = f"Failed market polls: {_failure_details(failures)}"
+        if earlier:
+            message += f". Earlier attempts: {_failure_details(earlier)}"
+        evidence = failures + (earlier or [])
+        if all(_eligible_timeout(client, bucket, f) for f in evidence):
+            raise PublisherReadTimeoutOnly(message, evidence)
         raise RuntimeError(message)

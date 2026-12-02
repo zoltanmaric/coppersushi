@@ -810,3 +810,7 @@ Set the [map publication deadline](copper-sushi-app.md) to 20:50 local time on t
 ## [2026-12-02] ingest | Electricity Maps forecasting
 
 Traced [GridCast and its predecessors](price-forecasting/research/electricity-maps-forecasting.md) from component forecasts through auction and battery evaluation. The [v5 archive contract](electricity-maps-api.md#forecast-history) distinguishes issue-time replay from historical actuals.
+
+## [2026-12-02] query | ENTSO-E gateway timeouts
+
+Recorded the [A44 gateway error and the archive coverage check](price-forecasting/data-sources.md#prices).

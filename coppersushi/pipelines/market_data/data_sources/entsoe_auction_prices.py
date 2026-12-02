@@ -1,6 +1,7 @@
 """ENTSO-E A44 prices from the coupled day-ahead auction (EUR/MWh)."""
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+import json
 from urllib.parse import urlencode
 from urllib.request import Request
 from xml.etree import ElementTree as XML
@@ -62,6 +63,26 @@ def prices(body: bytes, zone: str, day: MarketDay) -> list[PriceRow]:
             if reported == resolution:
                 rows.extend(_period(period, zone, day, curve))
     return rows
+
+
+def gateway_connect_timeout(body: bytes) -> bool:
+    """Recognize the ENTSO-E gateway's single, explicit connect-timeout error."""
+    def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Ambiguous gateway error payload")
+        return obj
+
+    try:
+        payload = json.loads(body, object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(payload, dict) or payload.keys() != {"uuAppErrorMap"}:
+        return False
+    errors = payload.get("uuAppErrorMap")
+    code = "uu-gateway-router/connectTimeout"
+    return (isinstance(errors, dict) and errors.keys() == {code}
+            and isinstance(errors[code], dict) and errors[code].get("type") == "error")
 
 
 def no_matching_data(body: bytes) -> bool:
