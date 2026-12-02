@@ -25,7 +25,7 @@ from forecasts.inputs.schemas import SCHEMAS
 from forecasts.inputs.tests.test_snapshot import write_snapshot
 from forecasts.market import cutoff, quarters
 from forecasts.monthly_fit import fit_bundle
-from forecasts.evaluation.tests.test_evaluation import config as evaluation_config, history
+from forecasts.tests.test_evaluation import config as evaluation_config, history
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client

@@ -13,12 +13,15 @@ from pathlib import Path, PurePosixPath
 
 from catboost import CatBoostRegressor
 from pandera.typing.polars import DataFrame
-from forecasts.training.fit_records import Fingerprint
 from forecasts.config import RunConfig
+from forecasts.training.fit_records import Fingerprint
 from forecasts.inputs.input_types import Report
-from forecasts.inputs.prices import PriceVersions, read_prices
+from forecasts.inputs.prices import PriceVersions, price_revisions_sha256, read_prices
+from forecasts.model.feature_evidence import feature_metadata, read_feature_artifact, verify_saved_features
+from forecasts.model.tables import Features
 from forecasts.inputs.snapshot import read_local, read_manifest
 from forecasts.provenance import digest
+from forecasts.run_directory import bind_run_config
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.version import PRICE_MODEL, SEASONAL_MODEL, version_fingerprint, version_id
 from forecasts.market import quarters
@@ -138,6 +141,40 @@ class PriceTable(EagerPolarsDataset):
     def preview(self, nrows: int = 100) -> TablePreview:
         return preview_rows(self.load().head(nrows))
 
+
+
+class BacktestFeatureTable(PriceTable):
+    """Seal feature values and source revisions together when the feature pipeline writes its output."""
+
+    def __init__(self, *, filepath: str, snapshot_path: str, file_format: str, metadata: dict | None = None,
+                 config_path: str | None = None) -> None:
+        super().__init__(filepath=filepath, file_format=file_format, metadata=metadata)
+        self.file = Path(filepath)
+        self.snapshot = VerifiedPriceSnapshot(snapshot_path, str(self.file.parent / "config.json"))
+        self.write_config = RunConfigDataset(config_path) if config_path else self.snapshot.config
+        self.reader_prices: DataFrame[PriceVersions] | None = None
+        self.expect_pipeline_features = False
+
+    def prices(self) -> DataFrame[PriceVersions]:
+        return self.snapshot.load() if self.reader_prices is None else self.reader_prices
+
+    def save(self, data: pl.DataFrame) -> None:
+        from_producer = self.expect_pipeline_features
+        self.expect_pipeline_features = False
+        config = self.write_config.load()
+        bind_run_config(self.file.parent, config)
+        prices = self.prices()
+        rows = Features.validate(data)
+        if not from_producer:
+            verify_saved_features(rows, prices, config, self.file)
+        fields = feature_metadata(rows, price_revisions_sha256(prices), config)
+        with TemporaryDirectory(dir=self.file.parent) as temp:
+            staged = Path(temp) / self.file.name
+            rows.write_parquet(staged, metadata=fields)
+            staged.replace(self.file)
+
+    def load(self) -> DataFrame[Features]:
+        return read_feature_artifact(self.file.read_bytes(), self.prices(), self.snapshot.config.load(), self.file)
 
 
 class StandaloneFitSelection:

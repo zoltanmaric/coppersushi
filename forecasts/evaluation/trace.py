@@ -16,7 +16,7 @@ from forecasts.training.fit_records import FitBundle
 from forecasts.training.fit_records import TRAIN_MODEL_VERSIONS_NAMESPACE, TrainingPriceActualsByWindow, TrainingExamplesByWindow
 from forecasts.evaluation.forecast_pipeline import FORECAST_DAY_AHEAD_PRICES_NAMESPACE
 from forecasts.evaluation.score_pipeline import EVALUATE_FORECASTS_NAMESPACE
-from forecasts.inference.contracts import VersionedPredictions
+from forecasts.inference.contracts import Predictions
 from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.inputs.prices import PriceVersions, latest_versions
 from forecasts.model.features import select_observations
@@ -125,7 +125,7 @@ def _training_price_actual(examples: TrainingExamplesByWindow, labels: TrainingP
 
 
 def trace_delivery_interval(delivery_utc: datetime, bundle: FitBundle, prices: DataFrame[PriceVersions],
-                  forecasts: DataFrame[VersionedPredictions], forecasts_with_actuals: DataFrame[ForecastsWithActuals],
+                  forecasts: DataFrame[Predictions], forecasts_with_actuals: DataFrame[ForecastsWithActuals],
                   forecast_inputs: DataFrame[Features], shared_features: DataFrame[Features],
                   selected: DataFrame[CutoffPriceRevisions], lags: DataFrame[CutoffLagRevisions],
                   labels: TrainingPriceActualsByWindow, examples: TrainingExamplesByWindow) -> ForecastTrace:
@@ -134,7 +134,7 @@ def trace_delivery_interval(delivery_utc: datetime, bundle: FitBundle, prices: D
         raise ValueError("Specify a physical quarter with a UTC offset")
     delivery_utc = delivery_utc.astimezone(UTC)
     config = bundle.config
-    forecast = VersionedPredictions.validate(_quarter(forecasts, delivery_utc))
+    forecast = Predictions.validate(_quarter(forecasts, delivery_utc))
     scored = ForecastsWithActuals.validate(_quarter(forecasts_with_actuals, delivery_utc))
     if not scored.select(forecast.columns).equals(forecast):
         raise ValueError("Scored row differs from the saved forecast")

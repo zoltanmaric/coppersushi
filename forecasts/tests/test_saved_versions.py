@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 from kedro.io import DatasetError
 from polars.testing import assert_frame_equal
 
+from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig
 from forecasts.evaluation.workflow import evaluate_model_versions
 from forecasts.inputs.prices import read_prices
@@ -94,6 +95,18 @@ class SavedVersionEvaluationTests(unittest.TestCase):
             self.assertEqual(report["delivery_rows"], 380)
             self.assertEqual([fold["first_delivery_day"] for fold in report["folds"]], ["2026-03-01", "2026-04-01"])
             self.assertEqual(report["folds"][0]["evaluation_start"], "2026-03-29")
+            catalog = forecast_catalog({"backtest_output": output, "restore_models": str(source / "models")})
+            preview = json.loads(catalog["scheduled_model_versions"].preview())
+            self.assertEqual(list(preview), ["2026-03-01", "2026-04-01"])
+            for fold, start, end in (("2026-03-01", "2026-03-29", "2026-04-01"),
+                                     ("2026-04-01", "2026-04-01", "2026-04-02")):
+                version, = baseline.filter(pl.col("fold") == date.fromisoformat(fold))["model_version_id"].unique()
+                self.assertEqual((preview[fold]["model_version_id"], preview[fold]["forecast_start"],
+                                  preview[fold]["forecast_end_exclusive"]), (version, start, end))
+            (Path(output) / "scheduled_model_versions.json").unlink()
+            earlier_preview = json.loads(catalog["scheduled_model_versions"].preview())
+            self.assertEqual(earlier_preview, {day: {k: v for k, v in details.items() if k != "files_sha256"}
+                                               for day, details in preview.items()})
 
     def test_swapped_snapshot_and_features_fail_before_forecasting(self) -> None:
         source = Path(os.environ["FORECAST_SAVED_BACKTEST"])

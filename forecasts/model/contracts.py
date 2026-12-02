@@ -24,20 +24,10 @@ class Predictor(Protocol):
 
 
 @dataclass
-class FitResult:
-    """Models and reference frozen for one monthly prediction window."""
-    models: dict[str, Predictor]
-    reference: Reference
-    training_rows: int
-    failures: dict[str, str]
-
-
-@dataclass
 class DayForecast:
     """Predictions and execution diagnostics; no scoring truth."""
     raw: dict[str, FloatArray]
     ordered: dict[str, FloatArray]
     failures: dict[str, str]
-    crossings: dict[str, int]
     selected_model: str
     fallback_reason: str

@@ -49,6 +49,7 @@ class FitRecord(FoldReport):
     train_start: date
     snapshot_id: Fingerprint
     features_sha256: Fingerprint | None = None
+    price_revisions_sha256: Fingerprint | None = None
     config_sha256: Fingerprint
     files_sha256: dict[str, Fingerprint]
 

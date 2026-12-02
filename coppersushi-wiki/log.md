@@ -814,3 +814,35 @@ Traced [GridCast and its predecessors](price-forecasting/research/electricity-ma
 ## [2026-12-02] query | ENTSO-E gateway timeouts
 
 Recorded the [A44 gateway error and the archive coverage check](price-forecasting/data-sources.md#prices).
+
+## [2026-12-01] experiment | Execute the backtest shown in Viz
+
+The [forecast graph](price-forecasting.md#inspecting-price-features) now describes the runtime used by the local and tracked evaluation entry points on the brainstorm branch.
+
+## [2026-12-01] decision | Forecast attribution
+
+[Backtest quarters](price-forecasting.md#inspecting-price-features) retain the issuing fit identity across scoring and later inspection.
+
+## [2026-12-02] review | Standalone forecast input provenance
+
+Standalone training accepted a snapshot ID unrelated to its registered archive. The named jobs now read the backtest’s verified price snapshot. [Forecast infrastructure](price-forecasting/forecast-infrastructure.md)
+
+## [2026-12-02] update | Forecast workflow entry points
+
+[Price forecasting](price-forecasting.md#inspecting-price-features) identifies the three public forecast pipelines and the runbook for reproducing a quarter.
+
+## [2026-12-02] decision | Forecast model identifiers
+
+Recorded the [model identity vocabulary](price-forecasting.md#model-identity) and the preference for concise, descriptive identifiers.
+
+## [2026-12-02] decision | Forecast domain terms
+
+The forecast component owns its [terms and relationships](../forecasts/ONTOLOGY.md) alongside its README.
+
+## [2026-12-02] verification | Forecast model version replay
+
+The [forecast workflows](../forecasts/WORKFLOWS.md) share delivery interval and feature preparation. A pinned backtest reproduced all 26,204 recorded interval forecasts across 273 days. Restoring its nine model versions reproduced the saved rows, including their version IDs.
+
+## [2026-12-02] decision | Evaluate saved forecast model versions
+
+[Forecast execution](price-forecasting/forecast-infrastructure.md) distinguishes training a backtest from evaluating its saved features and model versions.

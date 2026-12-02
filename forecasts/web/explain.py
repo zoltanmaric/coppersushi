@@ -10,6 +10,7 @@ import subprocess
 import numpy as np
 import pyarrow.parquet as pq
 
+from forecasts.model.version import PRICE_MODEL
 from forecasts.config import MODEL_METHOD, QUANTILES
 from forecasts.evaluation.scoring import metrics
 from forecasts.execution.review import read_review
@@ -75,7 +76,7 @@ def build_payload(run: Path) -> Report:
                          date.fromisoformat(config['end_exclusive']), 'Export delivery grid')
         if any(row['target'] is None for row in rows):
             raise ValueError('Prices/calendar baseline export requires all realised prices')
-        if any(row['selected_model'] != model_method or row['fallback_reason'] for row in rows):
+        if any(row['selected_model'] not in (model_method, PRICE_MODEL) or row['fallback_reason'] for row in rows):
             raise ValueError('Prices/calendar baseline export requires the fitted model for every quarter')
     for row in rows:
         local = row['delivery_utc'].astimezone(BERLIN)

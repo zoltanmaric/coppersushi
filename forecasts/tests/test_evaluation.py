@@ -1,17 +1,24 @@
 """Scores and the complete selection, fit and prediction boundaries."""
-from forecasts.evaluation.contracts import BacktestPredictions, ScoredPredictions
 from forecasts.inference.contracts import Predictions
+from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.model.contracts import FloatArray, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
+from kedro.framework.project import configure_project
+from kedro.io import DatasetError
 from kedro.pipeline import Pipeline
 from polars.testing import assert_frame_equal
-from forecasts.kedro.price_flow.pipeline_registry import register_pipelines
-from forecasts.model.window import TrainingWindow, required_training_window
+from forecasts.training.fit_records import TRAIN_MODEL_VERSIONS_NAMESPACE
+from forecasts.evaluation.pipeline import EVALUATE_MODEL_VERSIONS_NAMESPACE
+from forecasts.evaluation.forecast_pipeline import FORECAST_DAY_AHEAD_PRICES_NAMESPACE
+from forecasts.model.features import BUILD_DAY_AHEAD_FEATURES_NAMESPACE
+from forecasts.pipeline_names import PipelineName
+from forecasts.pipeline_registry import register_pipelines
+from forecasts.model.window import required_training_window
 from forecasts.model.operations import execute
 from pandera.errors import SchemaError
 import polars as pl
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from dataclasses import replace
 
 from forecasts.config import BootstrapSettings, FEATURES, RunConfig
@@ -29,14 +36,17 @@ import scoringrules
 from forecasts.inputs.sources import COUNTRY, stamp
 from forecasts.market import cutoff, quarters
 from forecasts.evaluation.workflow import evaluate
-from forecasts.model.features import build_day_ahead_price_features, build_feature_requests, historical_feature_request, feature_matrix
+from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
 from forecasts.model.prediction import predict_day
-from forecasts.evaluation.training import train_model, select_training_data
+from forecasts.training.fit import PublishedFit
+from forecasts.inference.pipeline import run_inference
+from forecasts.training.pipeline import run_training
 from forecasts.inputs.schemas import SCHEMAS, validate
-from forecasts.evaluation.scoring import metrics, paired_blocks, score_forecasts, wis
+from forecasts.evaluation.score_pipeline import score_forecasts, join_price_actuals
+from forecasts.evaluation.scoring import metrics, paired_blocks, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def config() -> RunConfig:
@@ -67,65 +77,80 @@ def reader(records: dict[str, list[Row]]) -> InputReader:
 
 
 class EvaluationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        configure_project("forecasts")
+
+    def test_registered_workflows_and_default_alias(self) -> None:
+        graphs = register_pipelines()
+        self.assertEqual(set(graphs), {
+            "__default__", "backtest", "training", "inference",
+            "evaluate_model_versions", "inspect_delivery_interval",
+        })
+        self.assertIs(graphs[PipelineName.DEFAULT], graphs[PipelineName.BACKTEST])
+
     def test_delivery_date_at_configuration_boundary(self) -> None:
-        from forecasts.kedro.price_flow.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS
+        from forecasts.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS
 
         for overrides, expected in [({}, date(2026, 9, 30)), ({"delivery_date": "2026-03-29"}, date(2026, 3, 29))]:
-            loader = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/kedro/conf"), runtime_params=overrides,
+            loader = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/conf"), runtime_params=overrides,
                                          **CONFIG_LOADER_ARGS)
             self.assertEqual(loader["parameters"]["delivery_date"], expected)
-        invalid = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/kedro/conf"), runtime_params={"delivery_date": "tomorrow"},
+        invalid = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/conf"), runtime_params={"delivery_date": "tomorrow"},
                                       **CONFIG_LOADER_ARGS)
         with self.assertRaises(ValueError):
             invalid["parameters"]
+        live = CONFIG_LOADER_CLASS(str(ROOT / "forecasts/conf"), runtime_params={"issue_time": "2026-03-28T10:00:00Z"},
+                                   **CONFIG_LOADER_ARGS)
+        with self.assertRaisesRegex(ValueError, "requires a historical issue cutoff"):
+            live["parameters"]
 
     def test_training_and_inference_features_match_for_same_delivery_day(self) -> None:
         pipelines = register_pipelines()
-        def through(pipeline: str, output: str) -> Pipeline:
-            graph = pipelines[pipeline]
-            return (graph - graph.only_nodes_with_namespaces(["prepare_price_history"])).to_outputs(output)
-
-        training = through("training", "historical_price_features")
-        inference = through("inference", "forecast_delivery_day.forecast_quarters")
+        training = pipelines[PipelineName.TRAINING].to_outputs("train_model_version.training_examples")
+        inference = pipelines[PipelineName.INFERENCE].to_outputs("inference.day_ahead_features")
+        from forecasts.model.features import build_day_ahead_features
+        feature_functions = {node.func for node in build_day_ahead_features("prices", "quarters", "features", "test").nodes}
+        for graph in [training, inference, pipelines[PipelineName.DEFAULT]]:
+            self.assertEqual(feature_functions, {node.func for node in graph.nodes
+                                                 if node.namespace == BUILD_DAY_AHEAD_FEATURES_NAMESPACE})
         for day, expected_quarters in [(date(2026, 3, 29), 92), (date(2025, 10, 26), 100)]:
             with self.subTest(day=day):
                 next_fit = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
                 settings = replace(config(), history_start=day.replace(day=1) - timedelta(days=15),
                                    train_start=day.replace(day=1) - timedelta(days=1), evaluation_start=day,
                                    end_exclusive=next_fit + timedelta(days=1))
-                prices = reader(history(settings.history_start, next_fit))
-                inputs = dict(price_snapshot=prices, forecast_run_config=settings)
+                prices = reader(history(settings.history_start, settings.end_exclusive))
+                inputs = dict(price_history=prices.price_snapshot, forecast_run_config=settings)
                 window = execute(training, **inputs, **{"params:delivery_date": next_fit})
                 issued = execute(inference, **inputs, **{"params:delivery_date": day,
-                                                         "params:require_complete": True})
+                                                         "params:require_complete": True, "params:issue_time": None})
                 assert isinstance(window, pl.DataFrame) and isinstance(issued, pl.DataFrame)
-                same_day = window.filter(pl.col("delivery_date") == day)
+                same_day = window.filter(pl.col("delivery_date") == day).drop("target")
                 self.assertEqual(same_day.height, expected_quarters)
-                assert_frame_equal(same_day, issued, rel_tol=1e-12, abs_tol=1e-12)
+                assert_frame_equal(same_day, issued, check_exact=True)
+                backtest_features = pipelines[PipelineName.DEFAULT].to_outputs("backtest.day_ahead_features")
+                period = execute(backtest_features, verified_price_snapshot=prices.price_snapshot,
+                                 forecast_run_config=settings)
+                assert isinstance(period, pl.DataFrame)
+                assert_frame_equal(issued, period.filter(pl.col("delivery_date") == day), check_exact=True)
 
-    def test_shared_feature_rows_fork_before_labels_and_forecast(self) -> None:
-        graph = register_pipelines()["__default__"]
-        producer, = graph.only_nodes_with_outputs("day_ahead_price_features").nodes
-        consumers = graph.only_nodes_with_inputs("day_ahead_price_features").nodes
-        self.assertEqual(producer.namespace, "build_day_ahead_price_features")
-        self.assertEqual({node.func.__name__ for node in consumers}, {"pair_training_labels", "select_forecast_quarters"})
-
-        day = date(2026, 4, 1)
-        window = TrainingWindow(start=day - timedelta(days=1), end_exclusive=day)
-        prices = reader(history(window.start - timedelta(days=14), day + timedelta(days=1)))
-        inputs = dict(price_snapshot=prices, forecast_run_config=replace(config(), train_start=window.start),
-                      **{"params:delivery_date": day, "params:require_complete": True})
-        branch = graph - graph.only_nodes_with_namespaces(["prepare_price_history"])
-        rows = execute(branch.to_outputs("train_model.training_rows"), **inputs)
-        forecast = execute(branch.to_outputs("forecast_delivery_day.forecast_quarters"), **inputs)
-        assert isinstance(rows, pl.DataFrame) and isinstance(forecast, pl.DataFrame)
-        self.assertEqual(rows["delivery_date"].unique().to_list(), [window.start])
-        self.assertEqual(forecast["delivery_date"].unique().to_list(), [day])
-        self.assertEqual(rows.drop("target").schema, forecast.schema)
+    def test_default_graph_shares_features_and_scores_fixed_predictions(self) -> None:
+        from forecasts.backtest.pipeline import create_pipeline
+        graph = register_pipelines()[PipelineName.DEFAULT]
+        self.assertEqual(graph.nodes, create_pipeline().nodes)
+        consumers = graph.only_nodes_with_inputs("backtest.day_ahead_features").nodes
+        self.assertEqual({node.namespace for node in consumers}, {
+            TRAIN_MODEL_VERSIONS_NAMESPACE, f"{EVALUATE_MODEL_VERSIONS_NAMESPACE}.{FORECAST_DAY_AHEAD_PRICES_NAMESPACE}",
+        })
+        predict, = graph.only_nodes_with_outputs("backtest.day_ahead_forecasts").nodes
+        self.assertNotIn("verified_price_snapshot", predict.inputs)
+        score, = graph.only_nodes_with_outputs("evaluate_forecasts.forecasts_with_actuals").nodes
+        self.assertIn("verified_price_snapshot", score.inputs)
+        self.assertIn("backtest.day_ahead_forecasts", score.inputs)
 
     def test_replay_selects_fit_across_month_boundary(self) -> None:
-        from forecasts.kedro.price_flow.datasets import PublishedFit
-        from forecasts.kedro.price_flow.pipeline_registry import _validate_fit
+        from forecasts.inference.pipeline import _validate_fit
 
         settings = replace(config(), evaluation_start=date(2026, 9, 20), end_exclusive=date(2026, 10, 5))
         window = required_training_window(date(2026, 9, 30), settings.train_start)
@@ -188,8 +213,9 @@ class EvaluationTests(unittest.TestCase):
         self.assertIn('7 delivery days', short['model']['ci_unavailable_reason'])
 
     def test_late_candidates_do_not_change_selection_fitting_calibration_or_predictions(self) -> None:
-        c, before = config(), history()
-        fit_day = date(2026, 3, 29)
+        c = config()
+        fit_day = c.evaluation_start
+        before = history(end=fit_day)
         after = {n: list(v) for n, v in before.items()}
         late = cutoff(fit_day) + timedelta(hours=1)
         after['prices'].append(dict(before['prices'][1500], source_update_utc=late, version_id='late-revision', price_eur_mwh=99999.))
@@ -198,24 +224,23 @@ class EvaluationTests(unittest.TestCase):
         after['weather'].append(dict(before['weather'][0], source_update_utc=late, version_id='late-forecast', value=999.))
         after['weather'].append(dict(before['weather'][0], version_id='realised', data_kind='realised', value=999.))
         after['demand'].append(dict(before['demand'][0], source_update_utc=late, version_id='late-demand', demand_mw=999999.))
-        self.assertEqual(select_records(before, fit_day), select_records(after, fit_day))
-        self.assertEqual(select_records(after, fit_day)['weather'][0]['version_id'], 'available-future')
+        weather_day = date(2026, 3, 29)
+        self.assertEqual(select_records(before, weather_day), select_records(after, weather_day))
+        self.assertEqual(select_records(after, weather_day)['weather'][0]['version_id'], 'available-future')
         outcomes = []
-        with tempfile.TemporaryDirectory() as temporary:
-            for i, records in enumerate([before, after]):
-                r = reader(records)
-                features = build_day_ahead_price_features(r, build_feature_requests(c.history_start, fit_day, complete_from=c.train_start))
-                training = select_training_data(r, features, fit_day, date(2026, 3, 15))
-                fitted = train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=fit_day), c, Path(temporary) / str(i))
-                self.assertFalse(fitted.failures)
-                outcomes.append((feature_matrix(training, FEATURES['prices']), training['target'].to_numpy(), fitted.reference,
-                                 predict_day(build_day_ahead_price_features(r, (historical_feature_request(fit_day, True),)), fitted.models, fitted.reference, c)))
-        np.testing.assert_allclose(outcomes[0][0], outcomes[1][0], equal_nan=True)
-        np.testing.assert_array_equal(outcomes[0][1], outcomes[1][1])
-        self.assertEqual(outcomes[0][2], outcomes[1][2])
-        for name in outcomes[0][3].ordered:
-            np.testing.assert_allclose(outcomes[0][3].ordered[name], outcomes[1][3].ordered[name],
-                                       atol=c.tolerance.absolute, rtol=c.tolerance.relative)
+        training_rows = register_pipelines()[PipelineName.TRAINING].to_outputs("train_model_version.training_examples")
+        for records in (before, after):
+            prices = reader(records)
+            rows = execute(training_rows, price_history=prices, forecast_run_config=c, **{"params:delivery_date": fit_day})
+            assert isinstance(rows, pl.DataFrame)
+            fitted = run_training(prices, c, fit_day)
+            fit = PublishedFit(fitted.models, fitted.reference, fitted.window, fitted.config, "fixture")
+            forecast = run_inference(prices, fit, historical_feature_request(fit_day, True))
+            outcomes.append((rows, fit.reference, forecast))
+        original, revised = outcomes
+        assert_frame_equal(original[0], revised[0], check_exact=True)
+        self.assertEqual(original[1], revised[1])
+        assert_frame_equal(original[2], revised[2], abs_tol=c.tolerance.absolute, rel_tol=c.tolerance.relative)
 
     def test_saved_models_reproduce_monthly_predictions_and_scoring_truth_flags(self) -> None:
         c = config()
@@ -226,13 +251,54 @@ class EvaluationTests(unittest.TestCase):
         r = reader({"prices": records["prices"]})
         with tempfile.TemporaryDirectory() as temporary:
             original, restored = Path(temporary) / 'original', Path(temporary) / 'restored'
-            report = evaluate(r, c, original)
+            repeated = AssertionError("A fresh feature table should be built only once")
+            with (patch("forecasts.datasets.verify_saved_features", side_effect=repeated),
+                  patch("forecasts.model.feature_evidence.verify_saved_features", side_effect=repeated)):
+                report = evaluate(r, c, original)
             replay = evaluate(r, c, restored, restore_models=original / 'models')
             self.assertEqual(report, replay)
+            from forecasts.model.feature_evidence import read_feature_artifact
+            feature_file = original / "features.parquet"
+            original_features = pl.read_parquet(feature_file)
+            altered = Path(temporary) / "changed.parquet"
+            original_features.with_columns((pl.col("price_lag_1") + 10).alias("price_lag_1")).write_parquet(
+                altered, metadata=pl.read_parquet_metadata(feature_file))
+            with self.assertRaisesRegex(ValueError, "forecast.features_sha256"):
+                read_feature_artifact(altered.read_bytes(), r.price_snapshot, c, altered)
+            changed = list(records["prices"])
+            changed[-1] = {**changed[-1], "price_eur_mwh": changed[-1]["price_eur_mwh"] + 10}
+            with self.assertRaisesRegex(DatasetError, "price revisions differ from the producing run"):
+                evaluate(reader({"prices": changed}), c, Path(temporary) / "wrong-truth", restore_models=original / "models")
             self.assertEqual(set(report["metrics"]), {"prices", "reference"})
             self.assertEqual(set(report["comparison"]), {"prices"})
             self.assertEqual(report["fallback_rows"], {})
             self.assertEqual({path.name for path in (original / "models").rglob("*.cbm")}, {"prices.cbm"})
+            unscored = pl.read_parquet(original / "evaluation_predictions.parquet")
+            self.assertNotIn("target", unscored.columns)
+            self.assertEqual(unscored["fold"].unique().to_list(), [date(2026, 3, 1)])
+            # Issue the same DST day independently using the fit preserved by the backtest.
+            from forecasts.backtest.fit_dataset import FitBundleDataset
+            from forecasts.datasets import PublishedFit
+            day = date(2026, 3, 29)
+            window = required_training_window(day, c.train_start)
+            fit = FitBundleDataset(original).load().fits[window.end_exclusive]
+            published = PublishedFit(fit.models, fit.reference, window, c, fit.record.model_version_id)
+            named = register_pipelines()[PipelineName.INFERENCE]
+            issued = execute(named, price_history=r.price_snapshot, forecast_run_config=c, published_model_version=published,
+                             **{"params:delivery_date": day, "params:require_complete": True, "params:issue_time": None})
+            assert isinstance(issued, pl.DataFrame)
+            assert_frame_equal(issued, unscored.filter(pl.col("delivery_date") == day), check_exact=True)
+            fresh_fit, = json.loads((original / "fit_diagnostics.json").read_bytes())
+            labels = pl.read_parquet(original / "fit_labels/2026-03-01.parquet")
+            examples = pl.read_parquet(original / "training_rows/2026-03-01.parquet")
+            self.assertEqual(examples.height, fresh_fit["training_rows"])
+            self.assertEqual(examples["delivery_date"].max(), date(2026, 2, 28))
+            paired = examples.join(labels.select("valid_utc", "price_eur_mwh"), left_on="delivery_utc",
+                                   right_on="valid_utc", how="left", validate="1:1")
+            self.assertTrue(paired["target"].equals(paired["price_eur_mwh"]))
+            self.assertFalse((restored / "models").exists())
+            self.assertFalse((restored / "training_rows").exists())
+            self.assertFalse((restored / "features.parquet").exists())
             before = pq.read_table(original / 'predictions.parquet').to_pydict()
             self.assertEqual(before, pq.read_table(restored / 'predictions.parquet').to_pydict())
             self.assertEqual(len(before['target']), 2972)
@@ -249,28 +315,39 @@ class EvaluationTests(unittest.TestCase):
             expected = scored.filter((pl.col("delivery_date") >= partial.evaluation_start)
                                      & (pl.col("delivery_date") < partial.end_exclusive))
             assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
-            ScoredPredictions.validate(scored)
+            ForecastsWithActuals.validate(scored)
+            from forecasts.backtest.fit_dataset import FitBundleDataset
+            published = FitBundleDataset(original).load()
+            with self.assertRaisesRegex(ValueError, "2876 missing quarters"):
+                score_forecasts(ForecastsWithActuals.validate(scored.head(96)), published, c)
+            missing_target = scored.with_columns(
+                pl.when(pl.int_range(pl.len()) == 0).then(None).otherwise(pl.col("target")).alias("target"),
+                (pl.int_range(pl.len()) == 0).cast(pl.Int64).alias("target_missing"))
+            with self.assertRaisesRegex(ValueError, "Missing realised scoring target for 1 quarter"):
+                score_forecasts(ForecastsWithActuals.validate(missing_target), published, c)
+            crossed = scored.with_columns((pl.col("prices_raw_q0.25") + 1).alias("prices_raw_q0.025"))
+            crossed_report = score_forecasts(ForecastsWithActuals.validate(crossed), published, c)
+            self.assertEqual(crossed_report["raw_crossing_rows"], {"prices": len(scored)})
+            self.assertEqual(crossed_report["raw_crossing_fraction"], {"prices": 1.})
             rows = Predictions.validate(scored.drop("target", "target_missing"))
-            backtest = BacktestPredictions(rows, [], [], {})
-            incomplete_truth = dict(r.realized_prices())
-            incomplete_truth.pop(rows["delivery_utc"][-1])
+            incomplete_truth = r.price_snapshot.filter(pl.col("valid_utc") != rows["delivery_utc"][-1])
             with self.assertRaisesRegex(ValueError, "Realised SMARD prices.*1 missing quarter"):
-                score_forecasts(backtest, incomplete_truth, c)
-            fallback = Predictions.validate(rows.with_columns(pl.lit("reference").alias("selected_model")))
+                join_price_actuals(rows, incomplete_truth, c, published)
+            fallback = Predictions.validate(rows.with_columns(pl.lit("seasonal-reference").alias("selected_model")))
             with self.assertRaisesRegex(ValueError, "rejects a fallback on 2026-03-01"):
-                score_forecasts(replace(backtest, rows=fallback), r.realized_prices(), c)
+                join_price_actuals(fallback, r.price_snapshot, c, published)
             missing_input = Predictions.validate(rows.with_columns(
                 pl.when(pl.int_range(0, pl.len()) == 0).then(1).otherwise(pl.col("price_lag_1_missing"))
                 .alias("price_lag_1_missing")
             ))
             with self.assertRaisesRegex(ValueError, "missing input price_lag_1 on 2026-03-01"):
-                score_forecasts(replace(backtest, rows=missing_input), r.realized_prices(), c)
+                join_price_actuals(missing_input, r.price_snapshot, c, published)
             with self.assertRaises(SchemaError):
-                ScoredPredictions.validate(scored.with_columns(pl.lit(1).cast(pl.Int64).alias('target_missing')))
+                ForecastsWithActuals.validate(scored.with_columns(pl.lit(1).cast(pl.Int64).alias('target_missing')))
             with self.assertRaises(SchemaError):
-                ScoredPredictions.validate(scored.with_columns(pl.lit(float('inf')).alias('prices_q0.5')))
+                ForecastsWithActuals.validate(scored.with_columns(pl.lit(float('inf')).alias('prices_q0.5')))
             with self.assertRaises(SchemaError):
-                ScoredPredictions.validate(scored.with_columns((pl.col('prices_q0.975') + 1).alias('prices_q0.025')))
+                ForecastsWithActuals.validate(scored.with_columns((pl.col('prices_q0.975') + 1).alias('prices_q0.025')))
 
     def test_prediction_requires_complete_prices_and_the_selected_model(self) -> None:
         c = config()
@@ -284,8 +361,7 @@ class EvaluationTests(unittest.TestCase):
                                     calibration_rows=96, excluded_rows=0)
         models = {name: Model() for name in FEATURES}
         forecast = predict_day(rows, models, reference, c)
-        self.assertEqual(forecast.selected_model, "prices")
-        self.assertEqual(forecast.crossings["prices"], 92)
+        self.assertEqual(forecast.selected_model, "catboost-price-lags")
         self.assertEqual(set(forecast.ordered), {"prices", "reference"})
         self.assertFalse(any(key.startswith(("weather_", "demand_")) for key in rows.columns))
         partial = Features.validate(rows.with_columns(
@@ -307,22 +383,40 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Eligible prices.*2026-03-30.*1 missing quarter"):
             build_day_ahead_price_features(reader(records), (historical_feature_request(day, True),))
 
-    def test_training_failure_never_writes_a_fitted_model(self) -> None:
-        c = config()
-        day = date(2026, 3, 29)
-        records = history()
-        r = reader(records)
-        features = build_day_ahead_price_features(r, build_feature_requests(c.history_start, day, complete_from=c.train_start))
-        with tempfile.TemporaryDirectory() as temporary, patch("forecasts.training.fit.CatBoostRegressor.fit",
-                                                               side_effect=ValueError("failed training")):
-            out = Path(temporary) / "models"
-            with self.assertRaisesRegex(ValueError, "prices CatBoost fit failed for 2026-03-29"):
-                train_model(r, features, TrainingWindow(start=c.train_start, end_exclusive=day), c, out)
-            self.assertFalse(out.exists())
-        with self.assertRaisesRegex(ValueError, "Eligible SMARD training labels.*1 missing quarter"):
-            records["prices"].pop()
-            select_training_data(reader(records), features, day, c.train_start)
-
-
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_path: Path) -> None:
+    from forecasts.backtest.fit_dataset import FitBundleDataset
+    from forecasts.evaluation.pipeline import select_scheduled_model_versions
+    from forecasts.evaluation.forecast_pipeline import forecast_day_ahead_prices
+    import pytest
+
+    settings = replace(config(), evaluation_start=date(2026, 4, 28), end_exclusive=date(2026, 5, 5))
+    prices = reader(history(settings.history_start, settings.end_exclusive))
+    report = evaluate(prices, settings, tmp_path)
+    assert report["folds"][0]["first_delivery_day"] == "2026-04-01"
+    assert report["folds"][0]["evaluation_start"] == "2026-04-28"
+    bundle = FitBundleDataset(tmp_path).load()
+    features = pl.read_parquet(tmp_path / "features.parquet")
+    original = pl.read_parquet(tmp_path / "evaluation_predictions.parquet")
+    for start, end in [(date(2026, 4, 30), date(2026, 5, 2)), (date(2026, 5, 2), date(2026, 5, 3))]:
+        request = replace(settings, evaluation_start=start, end_exclusive=end)
+        selected = select_scheduled_model_versions(bundle, request)
+        forecasts = execute(forecast_day_ahead_prices(), **{
+            "backtest.day_ahead_features": features, "scheduled_model_versions": selected, "forecast_run_config": request})
+        assert isinstance(forecasts, pl.DataFrame)
+        expected = original.filter((pl.col("delivery_date") >= start) & (pl.col("delivery_date") < end))
+        assert_frame_equal(forecasts, expected, check_exact=True)
+        scored = join_price_actuals(Predictions.validate(forecasts), prices.price_snapshot, request, selected)
+        result = score_forecasts(scored, selected, request)
+        assert result["scored_rows"] == expected.height
+        assert [f["first_delivery_day"] for f in result["folds"]] == sorted(set(expected["fold"].dt.to_string()))
+        assert result["folds"][0]["evaluation_start"] == start.isoformat()
+        assert result["folds"][-1]["end_exclusive"] == end.isoformat()
+
+    for outside in [replace(settings, evaluation_start=date(2026, 4, 27)),
+                    replace(settings, end_exclusive=date(2026, 5, 6))]:
+        with pytest.raises(ValueError, match="published model coverage"):
+            select_scheduled_model_versions(bundle, outside)

@@ -5,7 +5,7 @@ import polars as pl
 
 from forecasts.config import RunConfig
 from forecasts.training.fit_records import FitBundle
-from forecasts.inference.contracts import VersionedPredictions
+from forecasts.inference.contracts import Predictions
 from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.evaluation.scoring import evaluation_summary, match_price_actuals
 from forecasts.inputs.input_types import Report
@@ -22,7 +22,7 @@ def _verify_forecast_fits(rows: pl.DataFrame, fits: FitBundle) -> None:
         fits.serving_fit(day, fold, model_version_id)
 
 
-def join_price_actuals(forecasts: DataFrame[VersionedPredictions], prices: DataFrame[PriceVersions],
+def join_price_actuals(forecasts: DataFrame[Predictions], prices: DataFrame[PriceVersions],
                          config: RunConfig, fits: FitBundle) -> DataFrame[ForecastsWithActuals]:
     """Attach the evaluation snapshot’s price actual to each forecast interval."""
     _verify_forecast_fits(forecasts, fits)
