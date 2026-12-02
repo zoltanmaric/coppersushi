@@ -846,3 +846,7 @@ The [forecast workflows](../forecasts/WORKFLOWS.md) share delivery interval and 
 ## [2026-12-02] decision | Evaluate saved forecast model versions
 
 [Forecast execution](price-forecasting/forecast-infrastructure.md) distinguishes training a backtest from evaluating its saved features and model versions.
+
+## [2026-12-02] verification | Accepted Kedro baseline
+
+The [baseline receipt](../forecasts/reports/evaluation.json) now identifies the tracked Kedro backtest. With the same snapshot and settings, all 26,204 delivery quarters matched for raw and final CatBoost quantiles, seasonal reference quantiles, and realised prices. The overall and monthly scores and the paired comparison also matched exactly.
