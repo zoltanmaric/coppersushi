@@ -11,6 +11,7 @@ from pandera.typing.polars import DataFrame
 
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig
+from forecasts.evaluation.fit_dataset import bind_run_config
 from forecasts.evaluation.fit_pipeline import training_pipeline
 from forecasts.evaluation.forecast_pipeline import forecast_pipeline
 from forecasts.evaluation.score_pipeline import scoring_pipeline
@@ -43,6 +44,7 @@ def backtest_pipeline() -> Pipeline:
 
 def evaluate(reader: InputReader, config: RunConfig, output: Path, restore_models: Path | None = None) -> Report:
     """Run the registered evaluation on a verified snapshot and persist its scored outputs."""
+    bind_run_config(output, config)
     catalog = forecast_catalog({"backtest_output": str(output.resolve()),
                                 "restore_models": str(restore_models.resolve()) if restore_models else None})
     catalog["verified_price_snapshot"] = MemoryDataset(data=reader.price_snapshot, copy_mode="assign")
@@ -62,7 +64,6 @@ def main() -> None:
     manifest, tables = read_local(args.snapshot)
     if manifest["snapshot_id"] != config.snapshot_id:
         raise ValueError("Evaluation requires its configured input snapshot")
-    args.output.mkdir(parents=True, exist_ok=False)
     evaluate(InputReader(tables), config, args.output)
 
 

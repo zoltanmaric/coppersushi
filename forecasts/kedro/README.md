@@ -2,7 +2,7 @@
 
 The default graph is the evaluation pipeline. It builds point-in-time features for the configured history, fits on the scheduled dates, predicts each evaluation day using its scheduled fit, and scores the fixed predictions against realised prices. The [backtest CLI](../evaluation/README.md) runs the same graph.
 
-Use the verified snapshot named in [run-config.json](../run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Choose a fresh output directory for each run. Keep these environment variables set when opening Viz in a separate process.
+Use the verified snapshot named in [run-config.json](../run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Use a fresh output directory for a new snapshot or settings. The first run records both in `config.json` before any backtest node executes. Full and partial retries check that binding before using or replacing saved tables. Earlier runs with matching saved settings can be resumed. Keep these environment variables set when opening Viz in a separate process.
 
 ```sh
 # From the repository root

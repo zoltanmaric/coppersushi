@@ -11,6 +11,7 @@ from kedro.io.core import VersionNotFoundError
 from kedro.pipeline import Pipeline
 from polars.exceptions import PolarsError
 
+from forecasts.evaluation.fit_dataset import bind_run_config
 from forecasts.kedro.price_flow.datasets import (DeliveryFeatureTable, FitPartitionedTable, PriceTable, PublishedFitDataset,
                                                StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
 
@@ -24,6 +25,14 @@ class RetainTrainingInputsHook:
             table = catalog[name]
             if isinstance(table, StandaloneTrainingTable):
                 table.retain_input()
+
+
+class PinnedBacktestHook:
+    @hook_impl
+    def before_pipeline_run(self, run_params: dict, catalog: DataCatalog) -> None:
+        """Check the selected output even when a partial run skips the config's consumers."""
+        if "__default__" in (run_params["pipeline_names"] or ["__default__"]):
+            bind_run_config(catalog.load("params:backtest_output"), catalog.load("forecast_run_config"))
 
 
 class ReplayStatsHook:

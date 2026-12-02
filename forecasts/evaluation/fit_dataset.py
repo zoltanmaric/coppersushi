@@ -158,6 +158,23 @@ def _locked(output: Path, mode: int) -> Iterator[None]:
         os.close(fd)
 
 
+def bind_run_config(output: Path, config: RunConfig) -> None:
+    """Claim an empty evaluation directory or verify its previously recorded settings."""
+    output.mkdir(parents=True, exist_ok=True)
+    with _locked(output, fcntl.LOCK_EX):
+        recorded = output / "config.json"
+        if recorded.exists():
+            if RunConfig.from_dict(json.loads(recorded.read_bytes())) != config:
+                raise ValueError(f"Different run settings or snapshot already bound to {output}")
+            return
+        if any(output.iterdir()):
+            raise ValueError(f"Cannot establish the producing settings of existing files in {output}; use a fresh directory")
+        with TemporaryDirectory(dir=output) as temp:
+            staged = Path(temp) / "config.json"
+            staged.write_bytes(canonical(config.to_dict()))
+            staged.replace(recorded)
+
+
 class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
     """Own the config, fit manifest, calibrated references and native CatBoost files."""
 
@@ -214,11 +231,10 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         return FitBundle(config, fits)
 
     def save(self, data: FitBatch) -> None:
-        self.output.mkdir(parents=True, exist_ok=True)
+        bind_run_config(self.output, data.config)
         with TemporaryDirectory(dir=self.output) as temp:
             staging = Path(temp)
             source_config = canonical(data.config.to_dict())
-            (staging / "config.json").write_bytes(source_config)
             expected = plan_training_windows(data.config)
             if data.schedule != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
                 raise ValueError("Published fits must cover the configured training schedule")
@@ -251,10 +267,10 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                 self._install(staging)
 
     def _install(self, staging: Path) -> None:
-        """Replace the three catalog-owned paths together, rolling back a failed replacement."""
+        """Replace the model files and their manifest together, rolling back a failed replacement."""
         backups, installed = {}, []
         try:
-            for name in ("models", "config.json", "fit_diagnostics.json"):
+            for name in ("models", "fit_diagnostics.json"):
                 dest = self.output / name
                 if dest.exists():
                     backup = staging / f"previous-{name}"
