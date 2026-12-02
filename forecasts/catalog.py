@@ -15,7 +15,7 @@ def forecast_path(relative: str) -> str:
 
 
 class ReplayConfigLoader(OmegaConfigLoader):
-    """Decode the delivery date after Kedro merges YAML and CLI parameters."""
+    """Bind the catalog and nodes to the effective parameters after YAML and CLI overrides."""
 
     def __getitem__(self, key: str) -> dict[str, Any]:
         values = super().__getitem__(key)
@@ -25,6 +25,13 @@ class ReplayConfigLoader(OmegaConfigLoader):
                 values["delivery_date"] = date.fromisoformat(raw)
             elif type(raw) is not date:
                 raise ValueError("delivery_date must be an ISO calendar date")
+            if type(values["require_complete"]) is not bool:
+                raise ValueError("require_complete must be a boolean")
+        if key == "catalog":
+            coverage = self["parameters"]["require_complete"]
+            for entry in values.values():
+                if entry.get("require_complete") == "params:require_complete":
+                    entry["require_complete"] = coverage
         return values
 
 

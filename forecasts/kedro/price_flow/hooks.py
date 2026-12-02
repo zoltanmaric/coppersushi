@@ -1,4 +1,4 @@
-"""Supply stock Kedro-Viz with statistics for the currently selected catalog."""
+"""Retain selective training inputs and expose selected catalog statistics to Kedro-Viz."""
 import json
 import logging
 from pathlib import Path
@@ -8,10 +8,22 @@ from kedro.framework.context import KedroContext
 from kedro.framework.hooks import hook_impl
 from kedro.io import DataCatalog, DatasetError
 from kedro.io.core import VersionNotFoundError
+from kedro.pipeline import Pipeline
 from polars.exceptions import PolarsError
 
-from forecasts.kedro.price_flow.datasets import (PriceTable, PublishedFitDataset,
-                                               SnapshotBoundTable, StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
+from forecasts.kedro.price_flow.datasets import (DeliveryFeatureTable, PriceTable, PublishedFitDataset,
+                                               StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
+
+
+class RetainTrainingInputsHook:
+    @hook_impl
+    def before_pipeline_run(self, pipeline: Pipeline, catalog: DataCatalog) -> None:
+        if "published_fit" not in pipeline.all_outputs():
+            return
+        for name in pipeline.inputs() & set(catalog.filter(by_type=StandaloneTrainingTable)):
+            table = catalog[name]
+            if isinstance(table, StandaloneTrainingTable):
+                table.retain_input()
 
 
 class ReplayStatsHook:
@@ -29,7 +41,7 @@ class ReplayStatsHook:
         self._refresh(catalog)
 
     def _refresh(self, catalog: DataCatalog) -> None:
-        table_types = (PriceTable, VerifiedPriceSnapshot, SnapshotBoundTable, StandaloneTrainingTable, StandaloneForecastTable)
+        table_types = (PriceTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
         stats: dict[str, dict[str, int]] = {}
         for name in sorted(catalog.filter(by_type=[*table_types, PublishedFitDataset])):
             dataset = catalog[name]

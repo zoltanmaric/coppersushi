@@ -205,6 +205,19 @@ class SnapshotBoundTable(PriceTable):
         return super().parquet_stats()
 
 
+class DeliveryFeatureTable(SnapshotBoundTable):
+    """Retained delivery inputs must satisfy the coverage policy requested for this run."""
+
+    def __init__(self, filepath: str, file_format: str, config_path: str, metadata: dict, require_complete: bool) -> None:
+        super().__init__(filepath, file_format, config_path, metadata)
+        if type(require_complete) is not bool:
+            raise ValueError("require_complete must be a boolean")
+        self.require_complete = require_complete
+
+    def _provenance(self) -> dict[str, str]:
+        return {**super()._provenance(), "forecast.require_complete": json.dumps(self.require_complete)}
+
+
 class StandaloneTrainingTable(SnapshotBoundTable):
     """Preview the Parquet partition saved under the selected training session's native Kedro version."""
 
@@ -226,6 +239,18 @@ class StandaloneTrainingTable(SnapshotBoundTable):
             if Path(self._get_versioned_path(own)).is_file():
                 return own
         return super().resolve_load_version()
+
+    def retain_input(self) -> None:
+        """Link the exact retained input of a selective trainer into its new fit version."""
+        if not self._version or not self._version.save:
+            raise DatasetError("Publishing a fit requires a training table save version")
+        source = Path(self._get_load_path())
+        target = Path(self._get_versioned_path(self._version.save))
+        if source == target:
+            return
+        self._check_footer(pq.read_metadata(source), source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.link(source, target)
 
     def _inspection_path(self) -> Path:
         return Path(self._get_versioned_path(self.selection.bundle().parent.name))

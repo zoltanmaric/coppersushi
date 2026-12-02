@@ -72,7 +72,8 @@ train_archive_fit.seasonal_reference:
   component: seasonal_reference
 
 build_day_ahead_price_features.delivery_quarters: &delivery_table
-  type: forecasts.kedro.price_flow.datasets.SnapshotBoundTable
+  type: forecasts.kedro.price_flow.datasets.DeliveryFeatureTable
+  require_complete: params:require_complete
   config_path: ${runtime_params:config_path,${globals:config_path}}
   file_format: parquet
   filepath: data/issues/${runtime_params:delivery_date,${globals:delivery_date}}/delivery_quarters.parquet

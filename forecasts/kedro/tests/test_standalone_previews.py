@@ -155,3 +155,62 @@ def test_selective_restarts_reject_rows_from_another_valid_snapshot(tmp_path: Pa
         inputs = {name: selected[name] if name == retained else MemoryDataset(data=object()) for name in graph.inputs()}
         with pytest.raises(DatasetError, match=r"does not match forecast\.snapshot_id"):
             SequentialRunner().run(graph, DataCatalog(inputs))
+
+
+def test_delivery_feature_restart_requires_the_requested_coverage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forecasts.catalog import forecast_catalog
+
+    monkeypatch.chdir(tmp_path)
+    relaxed = forecast_catalog({"require_complete": False})
+    strict = forecast_catalog({})
+    name = "requested_price_features"
+    relaxed.save(name, pl.DataFrame({"n": [42]}))
+    from forecasts.kedro.price_flow.hooks import ReplayStatsHook
+    hook = ReplayStatsHook()
+    hook.stats_path = tmp_path / "stats.json"
+    hook.after_catalog_created(relaxed)
+    assert json.loads(hook.stats_path.read_bytes())[name]["rows"] == 1
+    hook.after_catalog_created(strict)
+    assert name not in json.loads(hook.stats_path.read_bytes())
+    assert relaxed.load(name)["n"].item() == 42
+    with pytest.raises(DatasetError, match=r"does not match forecast\.require_complete=true"):
+        strict.load(name)
+
+
+def test_selective_training_retains_its_pinned_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from kedro.io import DataCatalog
+    from forecasts.catalog import forecast_catalog
+    from forecasts.kedro.price_flow.hooks import RetainTrainingInputsHook
+    from forecasts.kedro.price_flow.pipeline_registry import register_pipelines
+
+    monkeypatch.chdir(tmp_path)
+    graph = register_pipelines()["training"]
+    restarted = graph.only_nodes(*[node.name for node in graph.nodes if node.func.__name__ in
+                                   {"resolve_training_window", "fit_models", "fit_reference", "assemble_fit"}])
+    names = ("train_archive_fit.training_rows", "train_archive_fit.fit_labels")
+    catalog = forecast_catalog({})
+    definitions = catalog.to_config()[0]
+    config = {name: definitions[name] for name in names}
+    for version, value in [("A", 42), ("B", 88)]:
+        previous = DataCatalog.from_config(config, save_version=version)
+        for name in names:
+            previous.save(name, pl.DataFrame({"n": [value]}))
+
+    current = DataCatalog.from_config(config, load_versions={name: "A" for name in names}, save_version="C")
+    RetainTrainingInputsHook().before_pipeline_run(restarted, current)
+    inspect = DataCatalog.from_config(config, load_versions={name: "C" for name in names})
+    for name in names:
+        assert inspect.load(name)["n"].item() == 42
+
+
+def test_coverage_binding_uses_merged_kedro_parameters(tmp_path: Path) -> None:
+    from forecasts.catalog import CONFIG_LOADER_ARGS, ReplayConfigLoader
+
+    conf = tmp_path / "conf"
+    shutil.copytree(PROJECT / "conf", conf)
+    (conf / "local").mkdir(exist_ok=True)
+    (conf / "local/parameters.yml").write_text("require_complete: false\n")
+    for overrides, expected in [({}, False), ({"require_complete": True}, True)]:
+        loader = ReplayConfigLoader(str(conf), env="local", runtime_params=overrides, **CONFIG_LOADER_ARGS)
+        assert loader["parameters"]["require_complete"] is expected
+        assert loader["catalog"]["requested_price_features"]["require_complete"] is expected
