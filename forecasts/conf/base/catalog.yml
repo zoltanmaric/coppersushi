@@ -17,7 +17,7 @@ published_model_version:
     kedro-viz:
       layer: Models and forecasts
 
-backtest.day_ahead_features:
+backtest.day_ahead_features: &backtest_features
   type: forecasts.datasets.BacktestFeatureTable
   config_path: ${globals:catalog_bindings.config_path}
   snapshot_path: ${globals:catalog_bindings.snapshot_path}
@@ -284,6 +284,10 @@ backtest_settings:
 prepare_backtest_snapshot.collected_snapshot:
   <<: *recorded_prices
   type: forecasts.datasets.SnapshotJSONHandoff
+
+source_backtest.day_ahead_features:
+  <<: *backtest_features
+  config_path: ${globals:catalog_bindings.backtest_output}/config.json
 
 snapshot_run_config:
   type: forecasts.backtest.from_sources.BoundRunConfigDataset

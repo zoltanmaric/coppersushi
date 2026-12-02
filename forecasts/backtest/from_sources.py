@@ -40,5 +40,8 @@ def prepare_backtest_snapshot() -> Pipeline:
 
 def create_pipeline() -> Pipeline:
     """Feed the collected snapshot and bound settings to the standard backtest."""
-    return prepare_backtest_snapshot() + Pipeline(backtest_pipeline(), inputs={
-        "verified_price_snapshot": "verified_snapshot_prices", "forecast_run_config": "snapshot_run_config"})
+    return prepare_backtest_snapshot() + Pipeline(
+        backtest_pipeline(),
+        inputs={"verified_price_snapshot": "verified_snapshot_prices", "forecast_run_config": "snapshot_run_config"},
+        outputs={"backtest.day_ahead_features": "source_backtest.day_ahead_features"},
+    )

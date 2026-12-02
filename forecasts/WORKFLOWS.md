@@ -58,7 +58,7 @@ For another source, supply a JSON file with `--params="snapshot_path=$FORECAST_S
 | `receipted_prices` | `archive_root` containing `inputs/prices.zip` with its retrieval receipt, plus `start` and `end_exclusive` |
 | `download_prices` | `start` and `end_exclusive`. Kedro retrieves prices from SMARD and retains the original download under the snapshot’s `raw/` directory. |
 
-Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. A weekly download error identifies the Berlin week and SMARD URL. Once the settings bind successfully, the run saves them to `$FORECAST_BACKTEST_OUTPUT/config.json` before building features or fitting. If a later node fails, inspect the failing operation, keep the published snapshot, and retry with the pinned pipeline. For a retry after correcting an execution problem:
+Dates are ISO Berlin delivery dates. Include the price history needed by the configured lags. A failed collection leaves the snapshot destination unpublished. A weekly download error identifies the Berlin week and SMARD URL. The **source_backtest.day_ahead_features** table records the snapshot selected by collection. Once the settings bind successfully, the run saves them to `$FORECAST_BACKTEST_OUTPUT/config.json` before building features or fitting. If a later node fails, inspect the failing operation, keep the published snapshot, and retry with the pinned pipeline. For a retry after correcting an execution problem:
 
 ```sh
 export FORECAST_RUN_CONFIG="$FORECAST_BACKTEST_OUTPUT/config.json"
