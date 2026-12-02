@@ -1,0 +1,277 @@
+forecast_run_config:
+  type: forecasts.datasets.RunConfigDataset
+  filepath: ${globals:catalog_bindings.config_path}
+
+published_fit:
+  type: forecasts.datasets.PublishedFitDataset
+  filepath: &fit_store data/fits/monthly_fit
+  versioned: true
+  selection: &standalone_fit
+    filepath: *fit_store
+    delivery_date: ${globals:catalog_bindings.delivery_date}
+    config_path: ${globals:catalog_bindings.config_path}
+    snapshot_path: ${globals:catalog_bindings.snapshot_path}
+    filename: &final_forecast_path data/issues/${globals:catalog_bindings.delivery_date}/final_forecast.parquet
+    fit_version: ${oc.env:FORECAST_PUBLISHED_FIT,null}
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+day_ahead_price_features: &table
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_training_features.delivery_quarters: &training_table
+  type: forecasts.datasets.StandaloneTrainingTable
+  versioned: true
+  file_format: parquet
+  selection: *standalone_fit
+  filepath: data/training/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_training_features.selected_price_revisions:
+  <<: *training_table
+  filepath: data/training/selected_price_revisions.parquet
+
+prepare_training_features.lag_revisions:
+  <<: *training_table
+  filepath: data/training/lag_revisions.parquet
+
+prepare_training_features.as_of_price_features:
+  <<: *training_table
+  filepath: data/training/as_of_price_features.parquet
+
+prepare_training_features.calendar_features:
+  <<: *training_table
+  filepath: data/training/calendar_features.parquet
+
+historical_price_features:
+  <<: *training_table
+  filepath: data/training/features.parquet
+
+train_archive_fit.fit_labels:
+  <<: *training_table
+  filepath: data/training/fit_labels.parquet
+  metadata:
+    kedro-viz:
+      layer: Standardized prices
+
+train_archive_fit.training_rows:
+  <<: *training_table
+  filepath: data/training/training_rows.parquet
+
+training_window: &standalone_component
+  type: forecasts.datasets.StandaloneFitComponent
+  selection: *standalone_fit
+  component: training_window
+
+train_archive_fit.fitted_models:
+  <<: *standalone_component
+  component: fitted_models
+
+train_archive_fit.seasonal_reference:
+  <<: *standalone_component
+  component: seasonal_reference
+
+build_day_ahead_price_features.delivery_quarters: &delivery_table
+  type: forecasts.datasets.DeliveryFeatureTable
+  require_complete: ${globals:catalog_bindings.require_complete}
+  config_path: ${globals:catalog_bindings.config_path}
+  file_format: parquet
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.selected_price_revisions:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.lag_revisions:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.as_of_price_features:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+build_day_ahead_price_features.calendar_features:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/calendar_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+requested_price_features:
+  <<: *delivery_table
+  filepath: data/issues/${globals:catalog_bindings.delivery_date}/model_inputs.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+final_forecast:
+  <<: *table
+  type: forecasts.datasets.StandaloneForecastTable
+  selection: *standalone_fit
+  filepath: *final_forecast_path
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+verified_price_snapshot: &verified_prices
+  type: forecasts.datasets.VerifiedPriceSnapshot
+  filepath: ${globals:catalog_bindings.snapshot_path}
+  config_path: ${globals:catalog_bindings.config_path}
+
+price_history:
+  <<: *verified_prices
+
+recorded_price_snapshot: &recorded_prices
+  <<: *verified_prices
+  config_path: ${globals:catalog_bindings.backtest_output}/config.json
+
+day_ahead_forecasts:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/evaluation_predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+evaluate_forecasts.scored_predictions:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Evaluation
+
+restore_fit_source:
+  type: forecasts.evaluation.fit_dataset.RestoreFitDataset
+  filepath: ${globals:catalog_bindings.restore_models}
+
+published_fits:
+  type: forecasts.evaluation.fit_dataset.FitBundleDataset
+  filepath: ${globals:catalog_bindings.backtest_output}
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+evaluation_report:
+  type: json.JSONDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/report.json
+
+quarter_trace:
+  type: forecasts.evaluation.trace.QuarterTraceDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/quarter_trace.json
+
+'{intermediate}':
+  type: MemoryDataset
+  copy_mode: assign
+
+train_model.training_windows: &fit_component
+  type: forecasts.evaluation.fit_dataset.FitComponentDataset
+  filepath: ${globals:catalog_bindings.backtest_output}
+  component: training_windows
+
+train_model.price_models:
+  <<: *fit_component
+  component: price_models
+
+train_model.seasonal_references:
+  <<: *fit_component
+  component: seasonal_references
+
+forecast_delivery_days.scheduled_fits:
+  <<: *fit_component
+  component: scheduled_fits
+
+train_model.fit_labels: &fit_partitions
+  type: forecasts.datasets.FitPartitionedTable
+  path: ${globals:catalog_bindings.backtest_output}/fit_labels
+  dataset:
+    type: polars.EagerPolarsDataset
+    file_format: parquet
+    save_args:
+      compression: zstd
+  filename_suffix: .parquet
+  overwrite: true
+
+train_model.training_rows:
+  <<: *fit_partitions
+  path: ${globals:catalog_bindings.backtest_output}/training_rows
+
+forecast_delivery_days.forecast_quarters:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/forecast_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.delivery_quarters:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.as_of_price_features:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/as_of_price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.calendar_features:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/calendar_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.selected_price_revisions:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.lag_revisions:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+snapshot_declaration:
+  type: forecasts.pipelines.backtest_from_sources.pipeline.SnapshotDeclarationDataset
+  filepath: ${globals:catalog_bindings.snapshot_declaration}
+
+backtest_settings:
+  type: json.JSONDataset
+  filepath: ${globals:catalog_bindings.config_path}
+
+declare_snapshot.collected_snapshot:
+  <<: *recorded_prices
+  type: forecasts.datasets.SnapshotJSONHandoff
+
+declared_run_config:
+  type: forecasts.pipelines.backtest_from_sources.pipeline.BoundRunConfigDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/config.json
+
+declared_prices:
+  <<: *recorded_prices
+  type: forecasts.datasets.SnapshotPriceHandoff

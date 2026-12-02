@@ -2,13 +2,25 @@
 
 Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin delivery day. Each issue contains five price quantiles from the fitted model and five from the seasonal reference. Inputs close at 11:00 Berlin on the preceding day. The live edition must be retrievable by 11:15 Berlin. [Scientific contract](../coppersushi-wiki/price-forecasting/germany-luxembourg.md) · [Recorded result](../coppersushi-wiki/price-forecasting/evaluation.md#result)
 
+## Run a pipeline
+
+From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../pyproject.toml kedro registry list`. Each workflow has a public graph in its own package.
+
+| Workflow | Read the graph | Result |
+|---|---|---|
+| Training | [training/pipeline.py](pipelines/training/pipeline.py) | A fitted price model and seasonal reference |
+| Inference | [inference/pipeline.py](pipelines/inference/pipeline.py) | Quarter-hour forecasts with their issuing fit |
+| Backtest | [backtest/pipeline.py](pipelines/backtest/pipeline.py) | Scheduled fits, forecasts and scores over the evaluation period |
+
+[Run training, load a fit for inference, replay a backtest or inspect a quarter in Kedro-Viz](pipelines/README.md).
+
 ## Follow one forecast
 
 | What you want to inspect | Where to start |
 |---|---|
 | What did AWS issue for each delivery day, and when was it verified? | [Issued forecasts in the Observatory](web/README.md#daily-aws-editions) |
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
-| How do archived prices become shared features, a fitted model and a forecast? | [Local Kedro-Viz replay](kedro/README.md) |
+| How do I follow a scored backtest quarter to its features and fitted model? | [Executable backtest in Kedro-Viz](pipelines/README.md) |
 | Which features enter the monthly fit and the daily prediction? | [Model](model/README.md) |
 | Where do realised prices enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
 | Which inputs, code and models produced this run? How can I reproduce it? | [Execution](execution/README.md) |
@@ -26,10 +38,10 @@ EventBridge Scheduler starts three Berlin-time executions. Metaflow defines the 
 
 ```mermaid
 flowchart TB
-    inputs["Pinned snapshot + market archive"] --> fit["Monthly fit"]
+    inputs["Pinned snapshot + market archive"] --> fit["Monthly fit · training pipeline"]
     fit -->|Bundle and month pointer| models[("Fits · S3")]
     subgraph daily["Daily issue workflow"]
-        issue["Issue for delivery date"] -->|On success| witness["Witness · separate reader role"]
+        issue["Issue for delivery date · inference pipeline"] -->|On success| witness["Witness · separate reader role"]
     end
     models -->|Delivery month’s bundle| issue
     archive["Eligible archive prices"] --> issue

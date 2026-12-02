@@ -1,0 +1,134 @@
+"""Fit provenance must survive restoration and reject partial or mismatched bundles."""
+from dataclasses import replace
+from datetime import date
+import json
+from pathlib import Path
+
+from catboost import CatBoostRegressor
+from kedro.io import DatasetError
+import pytest
+
+from forecasts.catalog import forecast_catalog
+from forecasts.config import RunConfig, SnapshotId
+from forecasts.evaluation.fit_dataset import (FitBatch, FitBundleDataset, FitComponentDataset, ModelFit,
+                                           RestoreFitDataset, plan_training_windows)
+from forecasts.evaluation.fit_pipeline import calibrate_references
+from forecasts.inputs.prices import PriceVersions
+from forecasts.model.contracts import Reference
+from forecasts.provenance import digest
+
+
+def settings_for_april() -> RunConfig:
+    path = Path(__file__).resolve().parents[2] / "run-config.json"
+    baseline = RunConfig.from_dict(json.loads(path.read_bytes()))
+    return replace(baseline, evaluation_start=date(2026, 4, 1), end_exclusive=date(2026, 5, 1))
+
+
+@pytest.fixture
+def saved(tmp_path: Path) -> Path:
+    settings = settings_for_april()
+    plans = plan_training_windows(settings)
+    day, = plans
+    price_model = CatBoostRegressor(iterations=1, depth=1, verbose=False, allow_writing_files=False, thread_count=1)
+    price_model.fit([[1], [2], [3]], [1, 2, 3])
+    reference = Reference(medians={0: 1.0}, offsets=[0.0] * 5, calibration_rows=3, excluded_rows=0)
+    FitBundleDataset(tmp_path).save(FitBatch(settings, plans, {day: ModelFit({"prices": price_model}, 3)},
+                                             {day: reference}))
+    return tmp_path
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("files_sha256", {}, "incomplete artifact manifest"),
+    ("snapshot_id", "0" * 64, "different training configuration or snapshot"),
+    ("train_start", "2026-03-16", "training window or cutoff"),
+    ("fit_cutoff", "2026-04-04T11:00:00Z", "training window or cutoff"),
+    ("end_exclusive", "2026-05-04", "training window or cutoff"),
+])
+def test_fit_rejects_tampered_manifest(saved: Path, field: str, value: object, message: str) -> None:
+    path = saved / "fit_diagnostics.json"
+    records = json.loads(path.read_bytes())
+    records[0][field] = value
+    path.write_text(json.dumps(records))
+    with pytest.raises(DatasetError, match=message):
+        FitBundleDataset(saved).load()
+
+
+def test_restore_requires_matching_training_settings_and_effective_fit(saved: Path) -> None:
+    bundle = RestoreFitDataset(saved / "models").load()
+    assert bundle is not None
+    settings = settings_for_april()
+    bundle.require_config(replace(settings, evaluation_start=date(2026, 4, 10)), allow_evaluation_slice=True)
+    for wrong in [replace(settings, snapshot_id=SnapshotId("0" * 64)),
+                  replace(settings, catboost=replace(settings.catboost, depth=1))]:
+        with pytest.raises(ValueError, match="training configuration or snapshot"):
+            bundle.require_config(wrong, allow_evaluation_slice=True)
+    with pytest.raises(ValueError, match="No preserved scheduled fit"):
+        bundle.require_config(replace(settings, end_exclusive=date(2026, 5, 2)), allow_evaluation_slice=True)
+
+
+def test_restored_fit_uses_the_published_reference_without_recalibration(saved: Path) -> None:
+    bundle = FitBundleDataset(saved).load()
+    prices = PriceVersions.empty()
+    references = calibrate_references(prices, {}, {}, bundle.config, bundle)
+    assert references == {day: fit.reference for day, fit in bundle.fits.items()}
+
+
+def test_legacy_restore_requires_independent_tracked_file_hashes(saved: Path) -> None:
+    dataset = FitBundleDataset(saved)
+    assert dataset.exists()
+    fresh = dataset.load()
+    (saved / "fit_diagnostics.json").unlink()
+    records = [fit.record.scoring_record() for fit in fresh.fits.values()]
+    (saved / "report.json").write_text(json.dumps({"folds": records}))
+    assert not dataset.exists()
+    with pytest.raises(DatasetError, match="no tracked manifest"):
+        dataset.load()
+    reference = saved / "models/2026-04-01/reference.json"
+    reference.write_text(json.dumps(json.loads(reference.read_text()), indent=2))
+    (reference.parent / "failures.json").write_text("{}\n")
+    artifacts = {str(f.relative_to(saved)): digest(f) for f in saved.rglob("*") if f.is_file()}
+    manifest = {"config": settings_for_april().to_dict(), "artifacts": artifacts}
+    (saved / "manifest.json").write_text(json.dumps(manifest))
+    assert dataset.exists()
+    restored = dataset.load()
+    assert restored.fits.keys() == fresh.fits.keys()
+    for day, fit in restored.fits.items():
+        assert fit.reference == fresh.fits[day].reference
+    republished = FitBundleDataset(saved / "republished")
+    republished.save(FitBatch(restored.config, plan_training_windows(restored.config),
+                              dict(restored.fits), {day: fit.reference for day, fit in restored.fits.items()}))
+    for day, fit in republished.load().fits.items():
+        assert fit.files == restored.fits[day].files
+        assert fit.record.fit_id == restored.fits[day].record.fit_id
+    (saved / "models/2026-04-01/prices.cbm").write_bytes(b"wrong fold")
+    with pytest.raises(DatasetError, match="checksum mismatch"):
+        dataset.load()
+
+
+def test_catalog_previews_show_published_fit_components_after_release(saved: Path) -> None:
+    catalog = forecast_catalog({"backtest_output": str(saved), "restore_models": str(saved / "models")})
+    day = "2026-04-01"
+    record, = json.loads((saved / "fit_diagnostics.json").read_bytes())
+    for name in ("train_model.training_windows", "train_model.price_models", "train_model.seasonal_references",
+                 "forecast_delivery_days.scheduled_fits"):
+        dataset = catalog[name]
+        assert isinstance(dataset, FitComponentDataset)
+        marker = object()
+        dataset.save(marker)
+        assert dataset.load() is marker
+        dataset.release()
+        preview = json.loads(dataset.preview())[day]
+        if name.endswith(".training_windows"):
+            assert preview["train_start"] == record["train_start"]
+            assert preview["train_end_exclusive"] == day
+        elif name.endswith(".price_models"):
+            assert preview["models_sha256"]["prices.cbm"] == record["files_sha256"]["prices.cbm"]
+        elif name.endswith(".seasonal_references"):
+            assert preview == record["reference"]
+        else:
+            assert preview["forecast_end_exclusive"] == record["end_exclusive"]
+    source = catalog["restore_fit_source"]
+    assert isinstance(source, RestoreFitDataset)
+    fit_id = FitBundleDataset(saved).load().fits[date.fromisoformat(day)].record.fit_id
+    assert json.loads(source.preview())["fits"] == [{"fit_id": fit_id, **record}]
+    assert json.loads(RestoreFitDataset(None).preview()) == {"mode": "train from scratch"}

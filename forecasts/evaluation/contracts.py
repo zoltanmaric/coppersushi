@@ -1,12 +1,9 @@
 """Unscored backtest outputs and the corresponding scoring results."""
-from dataclasses import dataclass
 
 import pandera.polars as pa
-from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import MODEL_METHOD, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES
-from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import UTC
 
 FORECAST_METHODS = (MODEL_METHOD, "reference")
@@ -19,6 +16,7 @@ class Predictions(pa.DataFrameModel):
     selected_model: str = pa.Field(isin=[*FORECAST_METHODS])
     fallback_reason: str
     fold: pl.Date
+    fit_id: str = pa.Field(str_length={"min_value": 1})
 
     class Config:
         strict = True
@@ -54,22 +52,6 @@ class ScoredPredictions(Predictions):
         return data.lazyframe.select(
             (pl.col("target_missing") == pl.col("target").is_null().cast(pl.Int64))
             & (pl.col("target").is_null() | pl.col("target").is_finite()))
-
-
-@dataclass
-class BacktestPredictions:
-    """Fixed predictions and fit diagnostics, before joining realised prices."""
-    rows: DataFrame[Predictions]
-    folds: list[Report]
-    failures: list[Report]
-    crossing_rows: dict[str, int]
-
-
-@dataclass
-class EvaluationResult:
-    """Predictions joined with scoring truth, plus aggregate comparisons."""
-    rows: DataFrame[ScoredPredictions]
-    report: Report
 
 
 def _finite(data: pa.PolarsData) -> pl.LazyFrame:

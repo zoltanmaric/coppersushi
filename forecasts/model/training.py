@@ -1,7 +1,6 @@
 """Fit the prices and calendar model and benchmark for a single month."""
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass
-from datetime import date
 from functools import cache
 import json
 from pathlib import Path
@@ -17,12 +16,12 @@ from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
 from forecasts.inputs.prices import PriceHistory, PriceVersions
 from forecasts.market import require_quarters
-from forecasts.model.contracts import FitResult, Predictor, Reference
+from forecasts.model.contracts import Reference
 from forecasts.model.coverage import require_static_features
-from forecasts.model.features import FeatureRequest, historical_feature_requests, feature_matrix
+from forecasts.model.features import feature_matrix
 from forecasts.model.window import TrainingWindow
 from forecasts.model.labels import select_labels
-from forecasts.model.operations import execute, table_node
+from forecasts.model.operations import table_node
 from forecasts.model.reference import fit_reference
 from forecasts.model.tables import Features, TrainingRows
 
@@ -44,8 +43,10 @@ class TrainedFit(ModelFit):
     training_rows: int
 
 
-def training_feature_requests(window: TrainingWindow) -> tuple[FeatureRequest, ...]:
-    return historical_feature_requests(window.start, window.end_exclusive, complete_from=window.start)
+@dataclass
+class PublishedFit(ModelFit):
+    """A monthly fit reloaded from an immutable bundle."""
+    fit_id: str
 
 
 def training_window_labels(prices: PriceSource, window: TrainingWindow) -> DataFrame[PriceVersions] | DataFrame[PriceHistory]:
@@ -68,38 +69,6 @@ def model_training() -> Pipeline:
     ])
 
 
-def train_model(reader: PriceSource, features: DataFrame[Features], window: TrainingWindow,
-              config: RunConfig, directory: Path,
-              restore_models: Path | None = None) -> FitResult:
-    """Fit and save models using labels eligible at the window's cutoff.
-
-    Require complete eligible price labels and inputs before fitting. Reproduction
-    loads the fixed models and recalibrates the reference from eligible history.
-    """
-    if restore_models is None:
-        fitted = cast(TrainedFit, execute(model_training(), prices=reader, day_ahead_price_features=features,
-                                            training_window=window, forecast_run_config=config))
-        save_models(directory, fitted.models)
-        models: dict[str, Predictor] = dict(fitted.models)
-        reference, training_count = fitted.reference, fitted.training_rows
-    else:
-        labels = training_window_labels(reader, window)
-        training = pair_training_labels(labels, features, window)
-        reference = fit_reference(reader, training, labels, config)
-        training_count = len(training)
-        models = load_models(restore_models, config)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "failures.json").write_text("{}")
-    (directory / "reference.json").write_text(json.dumps(reference, sort_keys=True))
-    return FitResult(models, reference, training_count, {})
-
-
-def select_training_data(reader: PriceSource, features: DataFrame[Features],
-                         fit_day: date, start: date) -> DataFrame[TrainingRows]:
-    window = TrainingWindow(start=start, end_exclusive=fit_day)
-    return pair_training_labels(training_window_labels(reader, window), features, window)
-
-
 def pair_training_labels(fit_labels: DataFrame[PriceVersions] | DataFrame[PriceHistory], features: DataFrame[Features],
                          window: TrainingWindow) -> DataFrame[TrainingRows]:
     """Pair earlier features with label versions eligible at this fit's cutoff.
@@ -119,10 +88,15 @@ def pair_training_labels(fit_labels: DataFrame[PriceVersions] | DataFrame[PriceH
     return TrainingRows.validate(training_rows.with_columns(target))
 
 
-def load_models(source: Path, config: RunConfig, *,
-                verify_model: Callable[[Path], None] | None = None) -> dict[str, Predictor]:
-    """Load all saved models and reject earlier fits that recorded failures."""
-    return dict(read_model_files(source, config.features.keys(), verify_model=verify_model))
+def save_fit_files(directory: Path, fit: ModelFit) -> None:
+    """Write the native models and reference consumed by operational inference."""
+    save_models(directory, fit.models)
+    (directory / "reference.json").write_text(json.dumps(fit.reference, sort_keys=True))
+
+
+def model_artifact_names(config: RunConfig) -> tuple[str, ...]:
+    """Name the native models, reference and fit status of a published fit."""
+    return ("failures.json", "reference.json", *(f"{name}.cbm" for name in config.features))
 
 
 def save_models(directory: Path, models: Mapping[str, CatBoostRegressor]) -> None:

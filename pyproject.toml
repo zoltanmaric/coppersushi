@@ -24,11 +24,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-forecast = ["kedro==1.8.0", "catboost==1.2.10", "metaflow==2.19.39", "mlflow==3.17.0"]
+forecast = ["kedro==1.8.0", "kedro-datasets==10.0.0", "catboost==1.2.10", "metaflow==2.19.39", "mlflow==3.17.0"]
 build = ["pypsa==1.2.4"]
 dev = [
     "kedro-viz==12.6.0",
-    "kedro-datasets==10.0.0",
     "scoringrules==0.11.0",
     "import-linter==2.17",
     "pytest==9.1.1",
@@ -47,6 +46,11 @@ dev = [
 namespaces = false
 include = ["coppersushi*", "forecasts*"]
 exclude = ["forecasts.tests*", "forecasts.*.tests*", "forecasts.evidence*"]
+
+[tool.setuptools.package-data]
+forecasts = ["conf/base/*.yml", "pyproject.toml", "run-config.json", "snapshot-declaration.json"]
+"forecasts.inputs" = ["baseline-inputs.json"]
+"forecasts.source_audit" = ["verified-snapshot.json"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
@@ -87,7 +91,7 @@ check-data = "python -m coppersushi.pipelines.preparation.data_sources.runtime_d
 dev = { cmd = "python -m coppersushi.frontend.packaging.preview", depends-on = ["frontend-build"] }
 build-zone-shapes = "python -m coppersushi.pipelines.grid.data_sources.zone_shapes"
 test-app = "python -m pytest -q -n 4 --dist loadfile --durations=20"
-test-forecast = "python -m unittest discover -s forecasts -t . -v"
+test-forecast = "python -m pytest -q forecasts"
 typecheck = "python -m mypy --config-file mypy.ini"
 test-python = { depends-on = ["test-app", "test-forecast"] }
 component-imports = "lint-imports --no-cache"
@@ -117,6 +121,8 @@ root_packages = ["forecasts", "coppersushi"]
 name = "Forecast components have acyclic sibling imports"
 type = "acyclic_siblings"
 ancestors = ["forecasts"]
+# The evaluation entry point binds storage to the public graph at runtime.
+ignore_imports = ["forecasts.evaluation.workflow -> forecasts.pipelines.backtest.pipeline"]
 
 [[tool.importlinter.contracts]]
 name = "Copper Sushi components have acyclic sibling imports"

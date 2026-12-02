@@ -806,3 +806,19 @@ Set the [map publication deadline](copper-sushi-app.md) to 20:50 local time on t
 ## [2026-12-02] ingest | Electricity Maps forecasting
 
 Traced [GridCast and its predecessors](price-forecasting/research/electricity-maps-forecasting.md) from component forecasts through auction and battery evaluation. The [v5 archive contract](electricity-maps-api.md#forecast-history) distinguishes issue-time replay from historical actuals.
+
+## [2026-12-01] experiment | Execute the backtest shown in Viz
+
+The [forecast graph](price-forecasting.md#inspecting-price-features) now describes the runtime used by the local and tracked evaluation entry points on the brainstorm branch.
+
+## [2026-12-01] decision | Forecast attribution
+
+[Backtest quarters](price-forecasting.md#inspecting-price-features) retain the issuing fit identity across scoring and later inspection.
+
+## [2026-12-02] review | Standalone forecast input provenance
+
+Standalone training accepted a snapshot ID unrelated to its registered archive. The named jobs now read the backtest’s verified price snapshot. [Forecast infrastructure](price-forecasting/forecast-infrastructure.md)
+
+## [2026-12-02] update | Forecast workflow entry points
+
+[Price forecasting](price-forecasting.md#inspecting-price-features) identifies the three public forecast pipelines and the runbook for reproducing a quarter.
