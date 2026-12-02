@@ -1,5 +1,6 @@
 """Declared sources and pinned replay share the persisted snapshot identity."""
 from datetime import date
+from email.message import Message
 import json
 from pathlib import Path
 from urllib.error import HTTPError
@@ -152,10 +153,10 @@ def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatc
     from forecasts.kedro.price_flow.snapshot_pipeline import DownloadPrices
 
     start, end = date(2026, 9, 7), date(2026, 9, 19)
-    first, second = [int(next(iter(quarters(day, end))).timestamp() * 1000)
+    first, second = [int(next(quarters(day, end)).timestamp() * 1000)
                      for day in (start, date(2026, 9, 14))]
     failed_url = fresh_sources.SMARD + f"4169_DE_quarterhour_{second}.json"
-    failure = HTTPError(failed_url, 503, "Service Unavailable", {}, None)
+    failure = HTTPError(failed_url, 503, "Service Unavailable", Message(), None)
 
     def fetch(request: Request) -> tuple[bytes, dict[str, str]]:
         if request.full_url == failed_url:
