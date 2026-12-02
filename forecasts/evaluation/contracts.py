@@ -1,15 +1,11 @@
-"""Unscored backtest outputs and the corresponding scoring results."""
-from dataclasses import dataclass
-
+"""Forecast records joined to observed price actuals."""
 import pandera.polars as pa
-from pandera.typing.polars import DataFrame
 import polars as pl
 
-from forecasts.inference.contracts import Predictions, VersionedPredictions
-from forecasts.inputs.input_types import Report
+from forecasts.inference.contracts import Predictions
 
 
-class ScoredPredictions(Predictions):
+class ForecastsWithActuals(Predictions):
     """Forecasts joined to nullable realised outcomes, including missing truth."""
     target: float = pa.Field(nullable=True)
     target_missing: int = pa.Field(isin=[0, 1])
@@ -21,23 +17,3 @@ class ScoredPredictions(Predictions):
         return data.lazyframe.select(
             (pl.col("target_missing") == pl.col("target").is_null().cast(pl.Int64))
             & (pl.col("target").is_null() | pl.col("target").is_finite()))
-
-
-@dataclass
-class BacktestPredictions:
-    """Fixed predictions and fit diagnostics, before joining realised prices."""
-    rows: DataFrame[Predictions]
-    folds: list[Report]
-    failures: list[Report]
-    crossing_rows: dict[str, int]
-
-
-@dataclass
-class EvaluationResult:
-    """Predictions joined with scoring truth, plus aggregate comparisons."""
-    rows: DataFrame[ScoredPredictions]
-    report: Report
-
-
-class ForecastsWithActuals(VersionedPredictions, ScoredPredictions):
-    """Version-attributed forecasts joined to realised outcomes."""

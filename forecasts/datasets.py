@@ -13,8 +13,8 @@ from pathlib import Path, PurePosixPath
 
 from catboost import CatBoostRegressor
 from pandera.typing.polars import DataFrame
-from forecasts.training.fit_records import Fingerprint
 from forecasts.config import RunConfig
+from forecasts.training.fit_records import Fingerprint
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceVersions, read_prices
 from forecasts.inputs.snapshot import read_local, read_manifest

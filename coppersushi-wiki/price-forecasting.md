@@ -23,8 +23,8 @@ The [research index](price-forecasting/research/index.md) owns proposals, relati
 
 ## Model identity
 
-See [forecast terms and relationships](../forecasts/ONTOLOGY.md#forecast-model-version) for the training run, the selected prediction method and the saved model version. The [training and inference workflows](../forecasts/WORKFLOWS.md) publish and consume that version.
+See [Forecast terms and relationships](../forecasts/ONTOLOGY.md#forecast-model-version) for model identifiers, training runs and replay vocabulary.
 
 ## Inspecting price features
 
-The [executable Kedro replay](../forecasts/kedro/README.md) runs archive preparation, feature construction, training and prediction. Training and inference consume the same point-in-time feature table. Expand the feature operation to follow a quarter’s information cutoff and SMARD revision into its lag value, then match the forecast’s fit ID to the published bundle. The September 30, 2026 run produced 30,912 feature rows, 30,816 labeled training rows and 96 forecast quarters. A fresh inference process using the saved fit reproduced all 96 rows. Historical publication timing is assumed.
+The forecast project exposes training, inference, backtest and evaluation of saved model versions as named Kedro pipelines. Its [default backtest graph](../forecasts/WORKFLOWS.md) runs the full evaluation from the verified snapshot through scoring. The evaluation CLI and the tracked Metaflow runner execute that graph. Each issued row records its model version. Scoring and interval inspection check that identity against the published bundle. The inspector follows the forecast through the saved features, price revisions, training examples and evaluation price actual. Historical SMARD publication timing is assumed.

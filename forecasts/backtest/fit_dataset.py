@@ -1,11 +1,15 @@
-"""Verify the model versions saved by one backtest."""
-from datetime import date
+"""Publish and verify the native fitted models consumed by one backtest."""
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from enum import StrEnum
 from hashlib import sha256
 import fcntl
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from kedro.io import AbstractDataset, DatasetError
+from catboost import CatBoostRegressor
+from kedro.io import AbstractDataset, DatasetError, MemoryDataset
 from kedro_datasets._typing import JSONPreview
 from pydantic import TypeAdapter
 
@@ -13,13 +17,29 @@ from forecasts.backtest.windows import BacktestWindow, build_backtest_windows
 from forecasts.config import RunConfig
 from forecasts.inputs.snapshot import canonical
 from forecasts.model.contracts import Reference
+from forecasts.model.window import TrainingWindow
 from forecasts.provenance import digest
-from forecasts.run_directory import lock_run_directory
+from forecasts.run_directory import bind_run_config, lock_run_directory
 from forecasts.training.fit import model_artifact_names
 from forecasts.training.fit_records import FitBundle, FitRecord, LoadedFit
 
 
-class FitBundleDataset(AbstractDataset[FitBundle, FitBundle]):
+@dataclass(frozen=True)
+class ModelFit:
+    """Newly fitted CatBoost models and the number of examples used."""
+    models: dict[str, CatBoostRegressor]
+    training_rows: int
+
+
+@dataclass(frozen=True)
+class FitBatch:
+    config: RunConfig
+    windows: dict[TrainingWindow, BacktestWindow]
+    models: dict[TrainingWindow, ModelFit]
+    references: dict[TrainingWindow, Reference]
+
+
+class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
     """Own the config, fit manifest, calibrated references and native CatBoost files."""
 
     def __init__(self, filepath: str | Path, metadata: dict | None = None) -> None:
@@ -77,8 +97,59 @@ class FitBundleDataset(AbstractDataset[FitBundle, FitBundle]):
             fits[record.first_delivery_day] = LoadedFit(record, files, record.published_forecast_period(config))
         return FitBundle(config, fits)
 
-    def save(self, data: FitBundle) -> None:
-        raise DatasetError("Saved model versions are read-only")
+    def save(self, data: FitBatch) -> None:
+        self.publish(data)
+
+    def publish(self, data: FitBatch) -> FitBundle:
+        """Publish the batch and read back its verified bytes before releasing the writer lock."""
+        bind_run_config(self.output, data.config)
+        with TemporaryDirectory(dir=self.output) as temp:
+            staging = Path(temp)
+            source_config = canonical(data.config.to_dict())
+            expected = build_backtest_windows(data.config)
+            if data.windows != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
+                raise ValueError("Published fits must cover the configured backtest windows")
+            records = []
+            for window, plan in data.windows.items():
+                day = window.end_exclusive
+                model = data.models[window]
+                directory = staging / "models" / day.isoformat()
+                directory.mkdir(parents=True)
+                if model.models.keys() != data.config.features.keys():
+                    raise ValueError(f"Missing or unexpected trained model for {day}")
+                for name, trained in model.models.items():
+                    trained.save_model(str(directory / f"{name}.cbm"))
+                (directory / "reference.json").write_bytes(canonical(data.references[window]))
+                (directory / "failures.json").write_bytes(b"{}")
+                training_rows = model.training_rows
+                records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.training_window.start, first_delivery_day=day,
+                    end_exclusive=plan.forecast_period.end_exclusive, fit_cutoff=plan.training_window.label_cutoff_utc,
+                    snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
+                    training_rows=training_rows, reference=data.references[window], fit_failures={},
+                    files_sha256={name: digest(directory / name) for name in model_artifact_names(data.config)}))
+            (staging / "fit_diagnostics.json").write_bytes(TypeAdapter(list[FitRecord]).dump_json(records, indent=2))
+            with lock_run_directory(self.output, fcntl.LOCK_EX):
+                return self._install(staging)
+
+    def _install(self, staging: Path) -> FitBundle:
+        """Replace the model files and their manifest together, rolling back a failed replacement."""
+        backups, installed = {}, []
+        try:
+            for name in ("models", "fit_diagnostics.json"):
+                dest = self.output / name
+                if dest.exists():
+                    backup = staging / f"previous-{name}"
+                    dest.rename(backup)
+                    backups[dest] = backup
+                (staging / name).rename(dest)
+                installed.append(dest)
+            return self._load_verified()
+        except BaseException:
+            for dest in reversed(installed):
+                dest.rename(staging / dest.name)
+            for dest, backup in backups.items():
+                backup.rename(dest)
+            raise
 
 
 def _verified_legacy_records(output: Path, records: list[dict] | None, config: RunConfig) -> list[dict]:
@@ -105,6 +176,51 @@ def _verified_legacy_records(output: Path, records: list[dict] | None, config: R
         upgraded.append({**row, "train_start": config.train_start.isoformat(), "snapshot_id": config.snapshot_id,
                          "config_sha256": sha256(canonical(config.to_dict())).hexdigest(), "files_sha256": files})
     return upgraded
+
+
+class FitComponent(StrEnum):
+    PUBLISHED_MODEL_VERSIONS = "published_model_versions"
+    BACKTEST_WINDOWS = "backtest_windows"
+    PRICE_MODELS = "price_models"
+    SEASONAL_REFERENCES = "seasonal_references"
+    SCHEDULED_FITS = "scheduled_model_versions"
+
+
+class FitComponentDataset(MemoryDataset):
+    """Pass the original runtime value and preview its evidence from the last published fit bundle."""
+
+    def __init__(self, filepath: str | Path, component: str, metadata: dict | None = None) -> None:
+        super().__init__(copy_mode="assign", metadata=metadata)
+        self.bundle = FitBundleDataset(filepath)
+        self.component = FitComponent(component)
+
+    def preview(self) -> JSONPreview:
+        if self.component == FitComponent.PUBLISHED_MODEL_VERSIONS:
+            if self.exists():
+                pinned: FitBundle = self.load()
+                return JSONPreview(json.dumps([fit.record.preview_fields() for fit in pinned.fits.values()]))
+            return self.bundle.preview()
+        records, config = self.bundle.read_manifest()
+        rows = {}
+        for fit in records:
+            day = fit.first_delivery_day
+            record = fit.model_dump(mode="json")
+            match self.component:
+                case FitComponent.BACKTEST_WINDOWS:
+                    value = {"train_start": record["train_start"], "train_end_exclusive": day.isoformat(),
+                             "actuals_cutoff_utc": record["fit_cutoff"],
+                             "forecast_start": fit.published_forecast_period(config).start.isoformat(),
+                             "forecast_end_exclusive": record["end_exclusive"]}
+                case FitComponent.PRICE_MODELS:
+                    value = {"training_rows": record["training_rows"], "models_sha256": {
+                        f"{name}.cbm": fit.files_sha256[f"{name}.cbm"] for name in config.features}}
+                case FitComponent.SEASONAL_REFERENCES:
+                    value = record["reference"]
+                case FitComponent.SCHEDULED_FITS:
+                    value = {"model_version_id": fit.model_version_id, "forecast_start": fit.published_forecast_period(config).start.isoformat(),
+                             "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
+            rows[day.isoformat()] = value
+        return JSONPreview(json.dumps(rows))
 
 
 def _verify_record(record: FitRecord, plan: BacktestWindow, config: RunConfig) -> None:

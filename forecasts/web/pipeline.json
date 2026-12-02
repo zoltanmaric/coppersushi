@@ -35,13 +35,14 @@
     "input": "Eligible past examples with price and calendar inputs and realised auction prices.",
     "operation": "Fit the same model settings each month, expanding training with the newly eligible history. Each past day’s inputs keep its original information deadline.",
     "output": "One fitted CatBoost model reused for every forecast day in the month.",
-    "technical": "CatBoost combines decision trees and learns five percentiles by penalising over- and under-prediction differently for each percentile. Local Metaflow execution preserves the archived code, locked runtime and exact input snapshot."
+    "technical": "CatBoost learns five percentiles by penalising over- and under-prediction differently for each percentile. For tracked runs, Metaflow executes the Kedro backtest and MLflow records its comparisons and artifacts."
   },
   "predict": {
     "title": "Estimate prices and uncertainty for each quarter-hour",
     "input": "The delivery day’s prepared inputs, the fitted model and the calibrated reference.",
     "operation": "Predict five price percentiles with CatBoost and sort them if they cross. Calculate the reference from earlier same-clock auction prices and its training-only error adjustments. Stop if a required input or prediction is missing.",
-    "output": "Five percentiles: 2.5%, 25%, 50%, 75% and 97.5%. The middle estimate is the median; the outer pairs form the 50% and 95% uncertainty bands. These describe each quarter-hour separately, not how prices move together across the day."
+    "output": "Five percentiles: 2.5%, 25%, 50%, 75% and 97.5%. The middle estimate is the median; the outer pairs form the 50% and 95% uncertainty bands. These describe each quarter-hour separately, not how prices move together across the day.",
+    "technical": "The same evaluation pipeline runs at the end of a new backtest or on stored model versions and day-ahead features from an earlier run."
   },
   "truth": {
     "title": "Join realised prices after prediction",
@@ -64,7 +65,7 @@
   "models": {
     "title": "Reuse the model and reference calibration throughout the month",
     "input": "The fitted CatBoost model and the reference error adjustments.",
-    "operation": "Update the daily inputs and apply the same monthly model and reference adjustments. The evaluated month’s outcomes enter scoring after prediction.",
+    "operation": "Publish the monthly model and its calibrated reference together. Historical evaluation pins the saved versions and uses the feature rows for each delivery day.",
     "output": "Methods ready to forecast each day from the information available by its deadline."
   },
   "output": {

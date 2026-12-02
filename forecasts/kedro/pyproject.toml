@@ -1,5 +1,0 @@
-[tool.kedro]
-package_name = "price_flow"
-project_name = "DE–LU historical price features"
-kedro_init_version = "1.8.0"
-source_dir = "."

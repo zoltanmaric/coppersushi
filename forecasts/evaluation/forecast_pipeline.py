@@ -8,7 +8,7 @@ import polars as pl
 from forecasts.config import RunConfig
 from forecasts.inference.prediction import predict_delivery_day_prices
 from forecasts.training.fit_records import FitBundle
-from forecasts.inference.contracts import VersionedPredictions
+from forecasts.inference.contracts import Predictions
 from forecasts.model.coverage import require_static_features
 from forecasts.model.operations import table_node
 from forecasts.model.tables import Features
@@ -25,7 +25,7 @@ def select_evaluation_features(features: DataFrame[Features], config: RunConfig)
     return rows
 
 
-def predict_prices_by_delivery_day(features: DataFrame[Features], fits: FitBundle, config: RunConfig) -> DataFrame[VersionedPredictions]:
+def predict_prices_by_delivery_day(features: DataFrame[Features], fits: FitBundle, config: RunConfig) -> DataFrame[Predictions]:
     """Apply the serving fit to each complete day and retain its date on every forecast."""
     by_day = features.partition_by("delivery_date", as_dict=True, maintain_order=True)
     predictions: list[pl.DataFrame] = []
@@ -34,7 +34,7 @@ def predict_prices_by_delivery_day(features: DataFrame[Features], fits: FitBundl
             rows = cast(DataFrame[Features], by_day[(day,)])
             predictions.append(predict_delivery_day_prices(rows, fit.models, fit.reference, fit.record.first_delivery_day,
                                                        fit.record.model_version_id, config))
-    return VersionedPredictions.validate(pl.concat(predictions))
+    return Predictions.validate(pl.concat(predictions))
 
 
 def forecast_day_ahead_prices() -> Pipeline:

@@ -17,6 +17,14 @@ published_model_version:
     kedro-viz:
       layer: Models and forecasts
 
+backtest.day_ahead_features: &table
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
 training.delivery_intervals: &training_table
   type: forecasts.datasets.StandaloneTrainingTable
   versioned: true
@@ -117,7 +125,7 @@ inference.day_ahead_features:
       layer: Model inputs
 
 inference.day_ahead_forecasts:
-  file_format: parquet
+  <<: *table
   type: forecasts.datasets.StandaloneForecastTable
   selection: *standalone_fit
   filepath: *final_forecast_path
@@ -125,34 +133,27 @@ inference.day_ahead_forecasts:
     kedro-viz:
       layer: Models and forecasts
 
-price_history:
+verified_price_snapshot: &verified_prices
   type: forecasts.datasets.VerifiedPriceSnapshot
   filepath: ${globals:catalog_bindings.snapshot_path}
   config_path: ${globals:catalog_bindings.config_path}
 
-'{intermediate}':
-  type: MemoryDataset
-  copy_mode: assign
+price_history:
+  <<: *verified_prices
 
-backtest.day_ahead_features: &table
-  type: forecasts.datasets.PriceTable
-  file_format: parquet
-  filepath: ${globals:catalog_bindings.backtest_output}/features.parquet
-  metadata:
-    kedro-viz:
-      layer: Model inputs
+recorded_price_snapshot: &recorded_prices
+  <<: *verified_prices
+  config_path: ${globals:catalog_bindings.backtest_output}/config.json
 
 backtest.day_ahead_forecasts:
-  type: forecasts.datasets.PriceTable
-  file_format: parquet
+  <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/evaluation_predictions.parquet
   metadata:
     kedro-viz:
       layer: Models and forecasts
 
 evaluate_forecasts.forecasts_with_actuals:
-  type: forecasts.datasets.PriceTable
-  file_format: parquet
+  <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/predictions.parquet
   metadata:
     kedro-viz:
@@ -168,17 +169,20 @@ stored_model_versions:
   type: forecasts.backtest.fit_dataset.FitBundleDataset
   filepath: ${globals:catalog_bindings.stored_run}
 
+published_model_versions:
+  type: forecasts.backtest.fit_dataset.FitComponentDataset
+  filepath: ${globals:catalog_bindings.backtest_output}
+  component: published_model_versions
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
 recorded_model_versions:
   type: forecasts.backtest.fit_dataset.FitBundleDataset
   filepath: ${globals:catalog_bindings.backtest_output}
   metadata:
     kedro-viz:
       layer: Models and forecasts
-
-recorded_price_snapshot:
-  type: forecasts.datasets.VerifiedPriceSnapshot
-  filepath: ${globals:catalog_bindings.snapshot_path}
-  config_path: ${globals:catalog_bindings.backtest_output}/config.json
 
 evaluation_report:
   type: json.JSONDataset
@@ -187,6 +191,27 @@ evaluation_report:
 forecast_trace:
   type: forecasts.evaluation.trace.ForecastTraceDataset
   filepath: ${globals:catalog_bindings.backtest_output}/quarter_trace.json
+
+'{intermediate}':
+  type: MemoryDataset
+  copy_mode: assign
+
+train_model_versions.backtest_windows: &fit_component
+  type: forecasts.backtest.fit_dataset.FitComponentDataset
+  filepath: ${globals:catalog_bindings.backtest_output}
+  component: backtest_windows
+
+train_model_versions.price_models:
+  <<: *fit_component
+  component: price_models
+
+train_model_versions.seasonal_references:
+  <<: *fit_component
+  component: seasonal_references
+
+scheduled_model_versions:
+  <<: *fit_component
+  component: scheduled_model_versions
 
 train_model_versions.training_price_actuals_by_window: &fit_partitions
   type: forecasts.datasets.FitPartitionedTable
@@ -204,30 +229,43 @@ train_model_versions.training_examples_by_window:
   path: ${globals:catalog_bindings.backtest_output}/training_rows
 
 forecast_day_ahead_prices.evaluation_features:
-  type: forecasts.datasets.PriceTable
-  file_format: parquet
+  <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/forecast_quarters.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
+backtest.delivery_intervals:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+backtest.historical_price_features:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/as_of_price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+backtest.calendar_features:
+  <<: *table
+  filepath: ${globals:catalog_bindings.backtest_output}/calendar_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
 backtest.selected_prices:
-  type: forecasts.datasets.PriceTable
-  file_format: parquet
+  <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/selected_price_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
 
 backtest.price_lag_matches:
-  type: forecasts.datasets.PriceTable
-  file_format: parquet
+  <<: *table
   filepath: ${globals:catalog_bindings.backtest_output}/lag_revisions.parquet
   metadata:
     kedro-viz:
       layer: Model inputs
-
-verified_price_snapshot:
-  type: forecasts.datasets.VerifiedPriceSnapshot
-  filepath: ${globals:catalog_bindings.snapshot_path}
-  config_path: ${globals:catalog_bindings.config_path}

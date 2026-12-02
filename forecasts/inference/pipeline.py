@@ -8,7 +8,7 @@ from pandera.typing.polars import DataFrame
 
 from forecasts.config import RunConfig
 from forecasts.inference.prediction import predict_delivery_day_prices
-from forecasts.inference.contracts import VersionedPredictions
+from forecasts.inference.contracts import Predictions
 from forecasts.inputs.selection import PriceSource
 from forecasts.market import issue_deadline, require_quarters
 from forecasts.model.features import (
@@ -38,7 +38,7 @@ def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) 
 
 
 def forecast_delivery_day_prices(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig,
-                      delivery_date: date, issue_time: datetime | None) -> DataFrame[VersionedPredictions]:
+                      delivery_date: date, issue_time: datetime | None) -> DataFrame[Predictions]:
     """Forecast the complete delivery grid using the fit valid at that cutoff."""
     require_quarters(rows["delivery_utc"], delivery_date, delivery_date + timedelta(days=1), "Requested delivery features")
     expected_cutoff = issue_deadline(delivery_date, issue_time is not None, issue_time)
@@ -58,9 +58,9 @@ def create_pipeline() -> Pipeline:
     ])
 
 
-def run_inference(prices: PriceSource, fit: PublishedFit, request: DeliveryDayFeatureRequest) -> DataFrame[VersionedPredictions]:
+def run_inference(prices: PriceSource, fit: PublishedFit, request: DeliveryDayFeatureRequest) -> DataFrame[Predictions]:
     """Run the registered inference graph on a verified input selection and fit."""
-    return cast(DataFrame[VersionedPredictions], execute(
+    return cast(DataFrame[Predictions], execute(
         create_pipeline(), price_history=prices, published_model_version=fit, forecast_run_config=fit.config, **{
             "params:delivery_date": request.delivery_day,
             "params:issue_time": request.information_cutoff_utc if request.live else None,

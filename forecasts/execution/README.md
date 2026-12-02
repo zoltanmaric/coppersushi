@@ -2,9 +2,9 @@
 
 [Forecast overview](../README.md) · [Reproducibility contract](../../coppersushi-wiki/price-forecasting/forecast-infrastructure.md#promise)
 
-[Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) checkpoints the [shared evaluation stages](../evaluation/workflow.py) after feature construction and monthly forecasting. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
+[Runner](run.py) freezes the repository, run configuration, proposal and Pixi definitions. [Metaflow](flow.py) runs the [registered Kedro backtest](../backtest/pipeline.py) in its backtest step and checkpoints the resulting report. [Tracking](tracking.py) records the execution, method comparisons and final manifest in local MLflow.
 
-A direct Metaflow resume at scoring reuses saved predictions and the original MLflow run ID, even if the scoring code has changed. MLflow retains the original attempt’s status. Use direct resume for debugging in a disposable store. For a result you intend to retain, start a fresh tracked run through the forecast launcher.
+Resuming the backtest step runs feature construction, training and evaluation again. Use direct Metaflow resume only for debugging in a disposable tracking store. Resuming at tracking reuses the saved report and the original MLflow parent run. It creates new comparison runs, so a retry after partial logging can duplicate comparisons. A parent already marked failed keeps that status even if the retry succeeds. For a result you intend to retain, start a fresh tracked run through the forecast launcher.
 
 ## Run and reproduce
 
@@ -15,7 +15,7 @@ pixi run --locked python -m forecasts.run run --snapshot "$BASELINE_SNAPSHOT" --
 pixi run --locked python -m forecasts.run reproduce RUN_ID --snapshot "$BASELINE_SNAPSHOT"
 ```
 
-The runner installs the locked Pixi `runtime` from the archived code. Package downloads require network access when the cache is incomplete. Reproduction verifies saved-model predictions and scores on the recorded platform. Supply `--profile` and `--bucket` together in place of `--snapshot` to load the archived snapshot from S3.
+The runner installs the locked Pixi `runtime` from the archived code. Package downloads require network access when the cache is incomplete. Reproduction executes the archived revision’s replay command in a fresh attempt directory. At this revision, replay supplies the source run’s saved features and verified monthly model versions to the standalone evaluator, then compares predictions and scores with the originals on the recorded platform. The reproduction command writes its verification locally. MLflow records the original tracked execution. Supply `--profile` and `--bucket` together in place of `--snapshot` to load the archived snapshot from S3.
 
 The data root defaults to `data/forecasts/`. Keep `runs/` to preserve code, environment, configuration and model artifacts. Each reproduction attempt has its own directory under `reproductions/RUN_ID/`, with its status in `attempt.json` and successful verification in `result/verification.json`. Set `FORECAST_DATA_ROOT` consistently for execution, reproduction and review to use a separate store. For smoke tests, use a temporary store and `run --exploratory` to execute the current checkout.
 

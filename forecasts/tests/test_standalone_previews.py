@@ -244,13 +244,17 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
         settings["snapshot_id"] = snapshot_manifest["snapshot_id"]
         config = tmp_path / f"{name}.json"
         config.write_text(json.dumps(settings))
-        binding = dict(delivery_date=delivery_day, snapshot_path=str(snapshot), config_path=str(config))
+        output = tmp_path / f"{name}-output"
+        binding = dict(delivery_date=delivery_day, snapshot_path=str(snapshot), config_path=str(config),
+                       backtest_output=str(output))
         if name == "yaml":
             (local / "parameters.yml").write_text(json.dumps(binding))
         with KedroSession.create(project_path=project, env="local", runtime_params=binding if name == "cli" else {}) as session:
             context = session.load_context()
             assert price in context.catalog.load("price_history")["price_eur_mwh"]
+            context.catalog.save("backtest.day_ahead_features", pl.DataFrame({"value": [price]}))
             session.run(pipeline_names=["inference"], to_outputs=["inference.delivery_intervals"])
+        assert pl.read_parquet(output / "features.parquet")["value"].item() == price
         rows = pl.read_parquet(project / f"data/issues/{delivery_day}/delivery_quarters.parquet")
         assert rows["delivery_date"].dt.to_string().unique().to_list() == [delivery_day]
         assert rows.height == (92 if name == "yaml" else 100)
