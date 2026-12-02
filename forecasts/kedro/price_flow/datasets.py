@@ -16,7 +16,7 @@ from forecasts.config import RunConfig
 from forecasts.model.window import TrainingWindow
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter
-from forecasts.model.training import ModelFit, read_model_files, save_models
+from forecasts.training.fit import ModelFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, Version
 from forecasts.inputs.sources import BASELINE_INPUTS, SmardArchive
 from kedro_datasets._typing import JSONPreview, TablePreview

@@ -1,0 +1,3 @@
+delivery_date: '2026-09-30'
+config_path: ${oc.env:FORECAST_RUN_CONFIG,${forecast_path:run-config.json}}
+snapshot_path: ${oc.env:FORECAST_SNAPSHOT,${forecast_path:../data/forecasts/loaded-snapshot}}

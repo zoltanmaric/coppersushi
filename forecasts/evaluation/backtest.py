@@ -18,7 +18,7 @@ from forecasts.model.window import required_training_window
 from forecasts.model.coverage import require_static_features
 from forecasts.model.prediction import predict_day
 from forecasts.model.tables import Features
-from forecasts.model.training import train_model
+from forecasts.evaluation.training import train_model
 
 
 def forecast_delivery_days(reader: InputReader, features: DataFrame[Features], config: RunConfig,

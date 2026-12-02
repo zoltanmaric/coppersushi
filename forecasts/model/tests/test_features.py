@@ -9,13 +9,16 @@ from polars.testing import assert_frame_equal
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.selection import InputReader, select_records
 from forecasts.inputs.tests.test_snapshot import history
-from forecasts.model.features import build_day_ahead_price_features, historical_feature_request
+from forecasts.model.features import (build_day_ahead_price_features, historical_feature_request, build_delivery_intervals,
+                                     select_prices_at_cutoffs)
 from pandera.typing.polars import DataFrame
 
 from forecasts.inputs.prices import PriceHistory, read_prices
 from forecasts.inputs.sources import stamp
+from forecasts.model.tables import CalendarFeatures
 from forecasts.model.calendar import assemble_price_calendar, build_calendar_features, holidays
-from forecasts.model.price_features import assemble_lag_features, build_price_features, match_lags
+from forecasts.model.price_features import (assemble_lag_features, build_price_features, match_price_lags, match_lags,
+                                           compute_price_lags_and_summaries)
 
 
 def price_history(values: Mapping[datetime, float | None]) -> DataFrame[PriceHistory]:
@@ -71,7 +74,7 @@ class CalendarTests(unittest.TestCase):
         rows = assemble_price_calendar(prices, calendar)
         self.assertEqual(rows.select("clock_fold", "quarter_of_day").rows(), [(0, 8), (1, 8)])
         with self.assertRaisesRegex(ValueError, "same delivery quarters"):
-            assemble_price_calendar(prices, calendar.head(1))
+            assemble_price_calendar(prices, CalendarFeatures.validate(calendar.head(1)))
 
     def test_nationwide_holidays(self) -> None:
         days = holidays(2026)
@@ -82,6 +85,26 @@ class CalendarTests(unittest.TestCase):
 
 
 class FeatureSelectionTests(unittest.TestCase):
+    def test_same_observation_changes_revision_between_two_feature_cutoffs(self) -> None:
+        valid = stamp("2026-09-01T22:00:00Z")
+        source = [{"valid_utc": valid, "price_eur_mwh": price, "version_id": version, "raw_key": version,
+                   "timing_evidence": "witnessed", "retrieved_at_utc": stamp(update), "source_update_utc": stamp(update)}
+                  for price, version, update in [(14., "first", "2026-09-01T10:00:00Z"),
+                                                 (21., "updated", "2026-09-04T10:00:00Z")]]
+        snapshot = read_prices(pa.Table.from_pylist(source, schema=SCHEMAS["prices"]))
+        days = [date(2026, 9, 3), date(2026, 9, 9)]
+        grid = build_delivery_intervals([historical_feature_request(day, False) for day in days])
+        selections = select_prices_at_cutoffs(snapshot, grid)
+        self.assertEqual(selections.select("delivery_date", "version_id").rows(),
+                         [(days[0], "first"), (days[1], "updated")])
+        matches = match_price_lags(selections, grid)
+        self.assertEqual(matches.select("delivery_date", "lag_days", "version_id").rows(),
+                         [(days[0], 1, "first"), (days[1], 7, "updated")])
+        prices = compute_price_lags_and_summaries(selections, grid, matches)
+        midnight = prices.filter(pl.col("delivery_utc").is_in(matches["delivery_utc"].implode()))
+        self.assertEqual(midnight.select("price_lag_1", "price_day_1_mean", "price_lag_7", "price_day_7_mean").rows(),
+                         [(14., 14., None, None), (None, None, 21., 21.)])
+
     def test_post_cutoff_history_does_not_change_selected_versions_or_features(self) -> None:
         records = history()
         original = {n: records[n] for n in SCHEMAS}

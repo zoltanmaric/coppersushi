@@ -15,15 +15,15 @@ import polars as pl
 from coppersushi.pipelines.market_data.resolution import FORECAST_POLICY
 from forecasts.config import RunConfig, SnapshotId, scheduled_fit_date
 from forecasts.provenance import ROOT, checkout_identity, digest, source_hashes
-from forecasts.market import cutoff
+from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
-from forecasts.model.window import TrainingWindow
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.training_editions import TrainingEditions
 from forecasts.inputs.snapshot import canonical, identity, read_local
-from forecasts.model.features import build_day_ahead_price_features
-from forecasts.model.training import train_model, training_feature_requests
+from forecasts.model.version import version_fingerprint, version_id
+from forecasts.training.fit import save_fit_files
+from forecasts.training.pipeline import run_training
 
 
 def main() -> None:
@@ -84,7 +84,9 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         market_day = "coppersushi/pipelines/market_day.py"
         code_hashes[market_day] = digest(ROOT / market_day)
     revision, exploratory = checkout_identity()
-    window = TrainingWindow(start=config.train_start, end_exclusive=fit_day)
+    print(f"Building training features and fitting models and reference for {fit_day}", flush=True)
+    fitted = run_training(reader, config, fit_day)
+    window = fitted.window
     manifest = {
         "kind": "monthly_fit",
         "training_window": window.model_dump(mode="json"),
@@ -102,14 +104,11 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         },
         "config": config.to_dict(),
     }
-    print(f"Building training features for {fit_day}", flush=True)
-    features = build_day_ahead_price_features(reader, training_feature_requests(window))
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".forecast-fit-", dir=output.parent) as temporary:
         staging = Path(temporary) / "bundle"
         model_dir = staging / "models" / fit_day.isoformat()
-        print(f"Fitting models and reference for {fit_day}", flush=True)
-        fitted = train_model(reader, features, window, config, model_dir)
+        save_fit_files(model_dir, fitted)
         (staging / "config.json").write_bytes(canonical(config.to_dict()))
         (staging / "snapshot-manifest.json").write_bytes(canonical(snapshot_manifest))
         if coverage_output is not None:
@@ -117,8 +116,13 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
                 shutil.copyfile(coverage_output / name, staging / name)
         artifacts = {str(path.relative_to(staging)): digest(path) for path in staging.rglob("*") if path.is_file()}
         manifest.update(input_policy=STATIC_INPUT_POLICY, training_rows=fitted.training_rows,
-                        expected_training_rows=features.height,
+                        expected_training_rows=sum(1 for _ in quarters(window.start, window.end_exclusive)),
                         created_at=datetime.now(timezone.utc).isoformat(), artifacts=artifacts)
+        model_hashes = {file.name: artifacts[str(file.relative_to(staging))] for file in model_dir.iterdir()}
+        fingerprint = version_fingerprint(model_hashes, config.snapshot_id, window.start, fit_day,
+                                          window.label_cutoff_utc, fitted.training_rows)
+        manifest.update(model_fingerprint=fingerprint, model_version_id=version_id(fit_day, fingerprint),
+                        published_at=datetime.now(timezone.utc).isoformat())
         run_id = identity(manifest)[:24]
         (staging / "manifest.json").write_bytes(canonical(dict(manifest, run_id=run_id)))
         _publish(staging, output)

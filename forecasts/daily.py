@@ -11,6 +11,7 @@ import sys
 from tempfile import NamedTemporaryFile
 from typing import Annotated, Literal
 
+import polars as pl
 from pydantic import (
     AwareDatetime, BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, field_validator, model_validator,
 )
@@ -26,13 +27,14 @@ from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.provenance import checkout_identity, digest, source_hashes
 from forecasts import market
 from forecasts.market import BERLIN, quarters, require_quarters
-from forecasts.model.prediction import predict_day
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
+from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.inputs.snapshot import read_local
-from forecasts.model.features import build_day_ahead_price_features, live_feature_request, historical_feature_request
-from forecasts.model.training import load_models
+from forecasts.model.features import live_feature_request, historical_feature_request
+from forecasts.training.fit import PublishedFit, read_model_files
+from forecasts.inference.pipeline import run_inference
 
 
 def main() -> None:
@@ -130,16 +132,24 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         raise ValueError(f"Fit {manifest.run_id} does not declare the configured method {config.model_method}")
     if not monthly_bundle and not config.evaluation_start <= day < config.end_exclusive:
         raise ValueError("Delivery day is outside the saved monthly fit window")
+    window = required_training_window(day, config.train_start)
+    training_rows = sum(1 for _ in quarters(window.start, fold))
     if monthly_bundle:
-        window = required_training_window(day, config.train_start)
         if manifest.training_window is not None and manifest.training_window != window:
             raise ValueError(f"Training window in fit {manifest.run_id} does not match the requested month and config")
-        expected = sum(1 for _ in quarters(window.start, window.end_exclusive))
-        if (manifest.fit_cutoff_utc != window.label_cutoff_utc or not expected
-                or manifest.training_rows != expected or manifest.expected_training_rows != expected):
-            raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {expected} quarters")
+        if (manifest.fit_cutoff_utc != window.label_cutoff_utc or not training_rows
+                or manifest.training_rows != training_rows or manifest.expected_training_rows != training_rows):
+            raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {training_rows} quarters")
     reference = _SavedReference.model_validate_json(reference_file.read_bytes()).to_reference(config)
-    models = load_models(model_dir, config, verify_model=verify)
+    models = read_model_files(model_dir, config.features.keys(), verify_model=verify)
+    model_hashes = {path.name: manifest.artifacts[path.relative_to(run).as_posix()]
+                    for path in [reference_file, failures_file, *(model_dir / f"{name}.cbm" for name in models)]}
+    fingerprint = version_fingerprint(model_hashes, config.snapshot_id, window.start, fold,
+                                      window.label_cutoff_utc, training_rows)
+    model_version = version_id(fold, fingerprint)
+    if manifest.model_version_id is not None or manifest.model_fingerprint is not None:
+        if manifest.model_version_id != model_version or manifest.model_fingerprint != fingerprint:
+            raise ValueError(f"Model identity differs from verified artifacts for {fold}")
     fit_manifest_digest = digest(run / "manifest.json")
     reader: PriceHistoryReader
     input_evidence: Report
@@ -150,7 +160,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         return {
             "delivery_date": day.isoformat(), "status": "missed", "mode": mode,
             "recorded_at": datetime.now(timezone.utc).isoformat(), "deadline": deadline.isoformat(),
-            "input_cutoff": input_cutoff.isoformat(), "run_id": manifest.run_id, "fit_month": fold.isoformat(),
+            "input_cutoff": input_cutoff.isoformat(), "run_id": manifest.run_id, "fit_month": fold.isoformat(), "model_version_id": model_version,
             "run_manifest_sha256": fit_manifest_digest, "reason": reason, **evidence,
         }
 
@@ -195,8 +205,8 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         input_evidence = {"snapshot_id": snapshot_manifest["snapshot_id"]}
         reader = InputReader(tables)
     request = historical_feature_request(day, require_complete=True) if replay else live_feature_request(day, input_cutoff, require_complete=True)
-    rows = build_day_ahead_price_features(reader, (request,))
-    forecast = predict_day(rows, models, reference, config)
+    fit = PublishedFit(models, reference, window, config, model_version)
+    forecast = run_inference(reader, fit, request)
     created = datetime.now(timezone.utc)
     if not replay and created > deadline:
         return record_miss("deadline_passed_during_prediction", input_evidence)
@@ -207,15 +217,18 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         "created_at": created.isoformat(), "deadline": deadline.isoformat(),
         "input_cutoff": input_cutoff.isoformat(),
         **input_evidence, "training_snapshot_id": config.snapshot_id,
-        "run_id": manifest.run_id, "fit_month": fold.isoformat(),
+        "run_id": manifest.run_id, "fit_month": fold.isoformat(), "model_version_id": model_version,
         "run_manifest_sha256": fit_manifest_digest,
         "prediction_revision": checkout_identity()[0],
         "source_sha256": source_hashes(source),
         "pixi_lock_sha256": digest(source.parent / "pixi.lock"),
-        "quantiles": config.quantiles, "method": forecast.selected_model,
-        "quarters": [{"delivery_utc": ts.isoformat(), "prices": prices.tolist(), "reference": ref.tolist()}
-                     for ts, prices, ref in zip(rows["delivery_utc"], forecast.ordered[forecast.selected_model],
-                                                forecast.ordered["reference"], strict=True)],
+        "quantiles": config.quantiles, "method": config.model_method, "selected_model": PRICE_MODEL,
+        "quarters": [{"delivery_utc": ts.isoformat(), "prices": prices, "reference": reference_prices}
+                     for ts, prices, reference_prices in forecast.select(
+                         "delivery_utc",
+                         pl.concat_list([f"{config.model_method}_q{q}" for q in config.quantiles]),
+                         pl.concat_list([f"reference_q{q}" for q in config.quantiles]),
+                     ).iter_rows()],
     }
     payload["issued_at"] = None if replay else datetime.now(timezone.utc).isoformat()
     if replay:
@@ -389,6 +402,8 @@ class _Edition(BaseModel):
     input_cutoff: AwareDatetime
     training_snapshot_id: _Digest
     run_id: _Nonempty
+    model_version_id: _Nonempty | None = None
+    selected_model: Literal["catboost-price-lags"] | None = None
     fit_month: date
     run_manifest_sha256: _Digest
     prediction_revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
@@ -480,6 +495,9 @@ class RunManifest(BaseModel):
     model_config = ConfigDict(strict=True)
     run_id: _Nonempty
     artifacts: dict[str, _Digest]
+    model_version_id: _Nonempty | None = None
+    model_fingerprint: _Digest | None = None
+    published_at: AwareDatetime | None = None
     kind: str | None = None
     fit_day: date | None = None
     training_window: TrainingWindow | None = None

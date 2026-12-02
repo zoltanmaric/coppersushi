@@ -20,10 +20,11 @@ from forecasts.inputs.prices import PriceHistory, PriceVersions, read_prices
 from forecasts.inputs.schemas import SCHEMAS, validate
 from forecasts.inputs.snapshot import archive_key, archived_revision_evidence, price_revision_rows
 from forecasts.inputs.sources import SmardArchive, decode_smard_prices
-from forecasts.model.features import (build_day_ahead_price_features, day_feature_operation, delivery_quarters,
-                                      historical_feature_request, select_delivery_features, select_observations)
+from .operations import day_feature_operation, model_training, select_delivery_features
+from forecasts.model.features import (build_day_ahead_price_features, delivery_quarters,
+                                      historical_feature_request, select_observations)
 from forecasts.model.prediction import predict_day
-from forecasts.model.training import model_training, training_feature_requests
+from forecasts.training.pipeline import training_feature_requests
 from forecasts.model.window import TrainingWindow, required_training_window
 from forecasts.model.operations import table_node
 

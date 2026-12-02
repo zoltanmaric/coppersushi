@@ -1,0 +1,5 @@
+delivery_date: ${globals:delivery_date}
+require_complete: true
+snapshot_path: ${globals:snapshot_path}
+issue_time: null
+config_path: ${globals:config_path}

@@ -17,6 +17,7 @@ from forecasts import daily
 from forecasts.config import MODEL_METHOD, RunConfig, scheduled_fit_date
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
+from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.monthly_fit import fit_bundle
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256, StoredObject, sha256, under
@@ -41,6 +42,7 @@ class FitAuthority(BaseModel):
     fit_day: date
     fit_cutoff: AwareDatetime
     run_id: RunId
+    model_version_id: Nonempty | None = None
     revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
     image_digest: ImageDigest
     snapshot_id: Sha256
@@ -113,7 +115,8 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                                  revision=manifest.code_revision, image_digest=settings.image_digest,
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
-        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json")))
+        # The immutable pointer is also consumed by earlier release images.
+        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json", exclude={"model_version_id"})))
         winner, accepted, _ = _resolve_fit(store, settings, fit_day)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
         return report
@@ -151,7 +154,9 @@ def issue(settings: Settings, delivery_day: date, trace: Trace) -> Report:
         if not issued:
             report["scientific_miss"] = json.loads(raw)
             raise ValueError(f"Issue missed for {delivery_day}: {report['scientific_miss']['reason']}")
-        _validate_edition(raw, settings, delivery_day, authority)
+        edition = _validate_edition(raw, settings, delivery_day, authority)
+        # Existing witness and rollback readers require the original wire schema.
+        raw = edition.model_dump_json(exclude={"model_version_id", "selected_model"}, exclude_unset=True).encode()
         if live and _now() >= deadline:
             raise ValueError(f"Publication deadline elapsed before S3 PUT for {delivery_day}")
         version = store.create(_issue_path(delivery_day), raw)
@@ -258,7 +263,9 @@ def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[S
     expected = {name: pin.sha256 for name, pin in authority.files.items() if name != "manifest.json"}
     if data.artifacts != expected or data.code_revision != authority.revision:
         raise ValueError(f"Fit pointer and manifest disagree for {fit_day}")
-    return pointer, authority, manifest
+    if authority.model_version_id is not None and authority.model_version_id != data.model_version_id:
+        raise ValueError(f"Fit pointer and model version disagree for {fit_day}")
+    return pointer, authority.model_copy(update={"model_version_id": data.model_version_id}), manifest
 
 
 def _manifest(raw: bytes, fit_day: date, run_id: str, settings: Settings,
@@ -286,11 +293,20 @@ def _manifest(raw: bytes, fit_day: date, run_id: str, settings: Settings,
     if (set(manifest.artifacts) != required
             or manifest.artifacts["config.json"] != sha256(canonical(config.to_dict()))):
         raise ValueError(f"Incomplete monthly bundle artifacts for {fit_day}")
-    return manifest
+    hashes = {Path(name).name: checksum for name, checksum in manifest.artifacts.items()
+              if name.startswith(f"{model_dir}/")}
+    fingerprint = version_fingerprint(hashes, config.snapshot_id, config.train_start, fit_day, cutoff(fit_day),
+                                      expected_rows)
+    expected_version = version_id(fit_day, fingerprint)
+    if manifest.model_version_id is not None or manifest.model_fingerprint is not None:
+        if manifest.model_version_id != expected_version or manifest.model_fingerprint != fingerprint:
+            raise ValueError(f"Model identity differs from pinned artifacts for {fit_day}")
+    return manifest.model_copy(update={"model_version_id": expected_version, "model_fingerprint": fingerprint})
 
 
 def _fit_report(pointer: StoredObject, authority: FitAuthority) -> Report:
     return {"fit": pointer.pin.model_dump(mode="json"), "run_id": authority.run_id,
+            "model_version_id": authority.model_version_id,
             "run_manifest_sha256": authority.files["manifest.json"].sha256,
             "fit_image_digest": authority.image_digest,
             "model_hashes": {name: pin.sha256 for name, pin in authority.files.items() if name.endswith(".cbm")}}
@@ -306,7 +322,8 @@ def _validate_edition(raw: bytes, settings: Settings, day: date, fit: FitAuthori
         if edition.snapshot_id != expected_snapshot:
             raise ValueError(f"Unexpected replay snapshot for {day}")
     if (edition.run_id != fit.run_id or edition.run_manifest_sha256 != fit.files["manifest.json"].sha256
-            or edition.training_snapshot_id != fit.snapshot_id):
+            or edition.training_snapshot_id != fit.snapshot_id
+            or (edition.model_version_id is not None and edition.model_version_id != fit.model_version_id)):
         raise ValueError(f"Issue for {day} disagrees with its immutable fit")
     return edition
 
@@ -346,7 +363,7 @@ def _receipt(store: Artifacts, settings: Settings, day: date, issue_object: Stor
 
 def _reader_payload(issue_object: StoredObject, fit_report: Report, receipt: Report | None) -> Report:
     data = json.loads(issue_object.data)
-    data["fit_receipt"] = fit_report
+    data.update(model_version_id=fit_report["model_version_id"], selected_model=PRICE_MODEL, fit_receipt=fit_report)
     if receipt is not None:
         data["availability"] = receipt
     return data

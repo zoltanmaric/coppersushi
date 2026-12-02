@@ -82,6 +82,26 @@ class TestOperations(TestCase):
         clock.start()
         self.addCleanup(clock.stop)
 
+    def test_witness_rejects_forecast_naming_another_model_version(self) -> None:
+        key = f"issues/{self.day}.json"
+        _, fit, _ = jobs._resolve_fit(self.store, self.settings, self.day.replace(day=1))
+        edition = self._edition() | {"model_version_id": fit.model_version_id}
+        self.s3.stage(self.bucket, key, canonical(edition))
+        jobs.witness(self.settings, self.day, self.trace)
+        edition["model_version_id"] = "2026-12-01-de-lu-day-ahead-0000000000000000"
+        self.s3.stage(self.bucket, key, canonical(edition))
+        with self.assertRaisesRegex(ValueError, "disagrees with its immutable fit"):
+            jobs.witness(self.settings, self.day, self.trace)
+
+    def test_fit_pointer_with_explicit_version_must_match_pinned_manifest(self) -> None:
+        key = jobs.fit_record_path(self.day)
+        wire = json.loads(self.store.get(key).data)
+        self.assertNotIn("model_version_id", wire)
+        wire["model_version_id"] = "2026-12-01-de-lu-day-ahead-0000000000000000"
+        self.s3.stage(self.bucket, key, canonical(wire))
+        with self.assertRaisesRegex(ValueError, "Fit pointer and model version disagree"):
+            jobs.fit(self.settings, self.day, self.trace)
+
     def test_conditional_witness_and_read_require_matching_version(self) -> None:
         self._publish_issue()
         with self.assertRaisesRegex(MissingArtifact, r"receipts/2026-12-01.json"):
@@ -94,6 +114,8 @@ class TestOperations(TestCase):
         self.s3.now = self.deadline + timedelta(hours=2)
         accepted = jobs.read(self.settings, self.day)
         self.assertEqual(accepted["run_id"], self.authority.run_id)
+        self.assertEqual(accepted["model_version_id"], accepted["fit_receipt"]["model_version_id"])
+        self.assertEqual(accepted["selected_model"], "catboost-price-lags")
         self.assertEqual(accepted["availability"]["edition_version_id"], "1")
         changed = self._edition()
         changed["quarters"][-1]["reference"][-1] += 1
@@ -167,6 +189,8 @@ class TestOperations(TestCase):
         self.assertEqual(first["fit"], second["fit"])
         self.assertEqual(first["model_hashes"], second["model_hashes"])
         key = self.bucket, f"fits/{day:%Y-%m}.json"
+        self.assertNotIn("model_version_id", json.loads(self.s3.objects[key][0][1]))
+        self.assertRegex(first["model_version_id"], rf"^{day}-de-lu-day-ahead-[0-9a-f]{{16}}$")
         authority = jobs.FitAuthority.model_validate_json(self.s3.objects[key][0][1])
         self.assertEqual(authority.snapshot_files["prices.parquet"].version_id, prices.version_id)
         self.assertEqual(authority.run_id, first["run_id"])
@@ -187,7 +211,8 @@ class TestOperations(TestCase):
         for day, expected in [(first, self.authority), (second, second_fit)]:
             pointer, authority, _ = jobs._resolve_fit(self.store, self.settings, day)
             self.assertEqual(pointer.pin.key, jobs.fit_record_path(day))
-            self.assertEqual(authority, expected)
+            self.assertEqual(authority.model_dump(exclude={"model_version_id"}), expected.model_dump(exclude={"model_version_id"}))
+            self.assertRegex(authority.model_version_id or "", rf"^{day}-de-lu-day-ahead-[0-9a-f]{{16}}$")
 
     def test_fit_artifacts_resolve_pinned_versions_during_issue(self) -> None:
         name = f"models/{self.day}/prices.cbm"
@@ -199,7 +224,9 @@ class TestOperations(TestCase):
             self.assertEqual(day, self.day)
             self.assertIsNone(snapshot)
             self.assertEqual(kwargs["publication_deadline"], self.deadline)
-            output.write_bytes(canonical(self._edition()))
+            _, fit, _ = jobs._resolve_fit(self.store, self.settings, day)
+            output.write_bytes(canonical(self._edition() | {"model_version_id": fit.model_version_id,
+                                                            "selected_model": "catboost-price-lags"}))
             return True
 
         self.s3.now = self.cutoff + timedelta(seconds=1)
@@ -208,6 +235,10 @@ class TestOperations(TestCase):
             first, second = pool.map(lambda _: jobs.issue(self.settings, self.day, self.trace), range(2))
         self.assertNotEqual(first["won"], second["won"])
         self.assertEqual(first["issue"], second["issue"])
+        wire = json.loads(self.store.get(f"issues/{self.day}.json").data)
+        self.assertNotIn("model_version_id", wire)
+        self.assertNotIn("selected_model", wire)
+        self.assertEqual(first["model_version_id"], second["model_version_id"])
 
         self.s3.objects.pop((self.bucket, original_pin.key))
         with self.assertRaisesRegex(MissingArtifact, r"prices.cbm version 1"):
@@ -280,7 +311,7 @@ class TestOperations(TestCase):
                                      snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                      config=settings.config, archive_bucket=settings.archive_bucket, files=pins, trace=self.trace)
         key = jobs.fit_record_path(day) if fit_day else f"fits/{day:%Y-%m}.json"
-        store.create(key, canonical(authority.model_dump(mode="json")))
+        store.create(key, canonical(authority.model_dump(mode="json", exclude={"model_version_id"})))
         return authority
 
     def _publish_issue(self) -> None:

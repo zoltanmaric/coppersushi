@@ -1,0 +1,5 @@
+[tool.kedro]
+package_name = "forecasts"
+project_name = "DE–LU day-ahead price forecast"
+kedro_init_version = "1.8.0"
+source_dir = "."
