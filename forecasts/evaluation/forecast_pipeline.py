@@ -1,5 +1,4 @@
 """Issue fixed, unscored predictions with the fits published by this backtest."""
-from datetime import timedelta
 from typing import cast
 
 from kedro.pipeline import Pipeline
@@ -28,13 +27,10 @@ def predict_prices_by_delivery_day(features: DataFrame[Features], fits: FitBundl
     by_day = features.partition_by("delivery_date", as_dict=True, maintain_order=True)
     predictions: list[pl.DataFrame] = []
     for fit in fits.fits.values():
-        day = max(config.evaluation_start, fit.record.first_delivery_day)
-        end = min(config.end_exclusive, fit.record.end_exclusive)
-        while day < end:
+        for day in fit.forecast_period.days():
             rows = cast(DataFrame[Features], by_day[(day,)])
             predictions.append(predict_delivery_day_prices(rows, fit.models, fit.reference, fit.record.first_delivery_day,
                                                        fit.record.model_version_id, config))
-            day += timedelta(days=1)
     return Predictions.validate(pl.concat(predictions))
 
 

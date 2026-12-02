@@ -1,23 +1,13 @@
 """Delivery dates and information boundary of an expanding monthly fit."""
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, model_validator
-from typing import Self
-
 from forecasts.config import scheduled_fit_date
+from forecasts.date_range import DateRange
 from forecasts.market import cutoff
 
 
-class TrainingWindow(BaseModel):
-    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
-    start: date
-    end_exclusive: date
-
-    @model_validator(mode="after")
-    def ordered(self) -> Self:
-        if self.start >= self.end_exclusive:
-            raise ValueError("Training must begin before the first forecast delivery day")
-        return self
+class TrainingWindow(DateRange):
+    """Training dates and the cutoff for the price actuals available to the model."""
 
     @property
     def label_cutoff_utc(self) -> datetime:

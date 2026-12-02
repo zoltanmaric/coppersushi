@@ -361,7 +361,9 @@ def test_pinned_forecast_and_scores_use_only_the_requested_delivery_days(tmp_pat
 
     settings = replace(config(), evaluation_start=date(2026, 4, 28), end_exclusive=date(2026, 5, 5))
     prices = reader(history(settings.history_start, settings.end_exclusive))
-    evaluate(prices, settings, tmp_path)
+    report = evaluate(prices, settings, tmp_path)
+    assert report["folds"][0]["first_delivery_day"] == "2026-04-01"
+    assert report["folds"][0]["evaluation_start"] == "2026-04-28"
     bundle = FitBundleDataset(tmp_path).load()
     features = pl.read_parquet(tmp_path / "features.parquet")
     original = pl.read_parquet(tmp_path / "evaluation_predictions.parquet")

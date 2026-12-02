@@ -19,6 +19,7 @@ from kedro_datasets._typing import JSONPreview
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from forecasts.config import RunConfig
+from forecasts.date_range import DateRange
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.snapshot import canonical
 from forecasts.model.contracts import Reference
@@ -32,24 +33,28 @@ Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class BacktestWindow(BaseModel):
-    """The training interval and exclusive end of the deliveries served by its fit."""
+    """The training history and forecast dates assigned to one model version."""
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
-    window: TrainingWindow
-    forecast_end_exclusive: date
+    training_window: TrainingWindow
+    forecast_period: DateRange
 
     @model_validator(mode="after")
     def serves_deliveries(self) -> Self:
-        if self.forecast_end_exclusive <= self.window.end_exclusive:
-            raise ValueError("A backtest window must cover at least one delivery day")
+        if self.forecast_period.start < self.training_window.end_exclusive:
+            raise ValueError("The forecast period overlaps the training window")
         return self
 
 
 def build_backtest_windows(config: RunConfig) -> dict[TrainingWindow, BacktestWindow]:
     """Assign each evaluation day to its model version’s expanding training window."""
-    days = (config.evaluation_start + timedelta(days=i)
-            for i in range((config.end_exclusive - config.evaluation_start).days))
-    return {window: BacktestWindow(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
-            for window, group in groupby(days, key=lambda day: required_training_window(day, config.train_start))}
+    evaluation = DateRange(start=config.evaluation_start, end_exclusive=config.end_exclusive)
+    windows = {}
+    for training, days in groupby(evaluation.days(), key=lambda day: required_training_window(day, config.train_start)):
+        start = next(days)
+        period = DateRange(start=start, end_exclusive=max(days, default=start) + timedelta(days=1))
+        windows[training] = BacktestWindow(training_window=training, forecast_period=period)
+    return windows
+
 
 
 class FoldReport(BaseModel):
@@ -84,12 +89,15 @@ class FitRecord(FoldReport):
     def model_version_id(self) -> str:
         return version_id(self.first_delivery_day, self.model_fingerprint)
 
+    def published_forecast_period(self, config: RunConfig) -> DateRange:
+        return DateRange(start=max(config.evaluation_start, self.first_delivery_day), end_exclusive=self.end_exclusive)
+
     def preview_fields(self) -> Report:
         return {"model_version_id": self.model_version_id, **self.model_dump(mode="json")}
 
     def verify(self, plan: BacktestWindow, config: RunConfig) -> None:
-        if (self.train_start != plan.window.start or self.first_delivery_day != plan.window.end_exclusive
-                or self.end_exclusive != plan.forecast_end_exclusive or self.fit_cutoff != plan.window.label_cutoff_utc):
+        if (self.train_start != plan.training_window.start or self.first_delivery_day != plan.training_window.end_exclusive
+                or self.end_exclusive != plan.forecast_period.end_exclusive or self.fit_cutoff != plan.training_window.label_cutoff_utc):
             raise ValueError(f"Fit {self.first_delivery_day} disagrees with the scheduled training window or cutoff")
         if self.config_sha256 != sha256(canonical(config.to_dict())).hexdigest() or self.snapshot_id != config.snapshot_id:
             raise ValueError(f"Fit {self.first_delivery_day} has a different training configuration or snapshot")
@@ -108,6 +116,7 @@ class ModelFit:
 class LoadedFit:
     record: FitRecord
     files: dict[str, bytes]
+    forecast_period: DateRange
 
     @cached_property
     def models(self) -> dict[str, CatBoostRegressor]:
@@ -135,7 +144,7 @@ class FitBundle:
 
     def serving_fit(self, day: date, fold: date, model_version_id: str) -> LoadedFit:
         fit = self.fits.get(fold)
-        if fit is None or not max(self.config.evaluation_start, fold) <= day < fit.record.end_exclusive:
+        if fit is None or not fit.forecast_period.start <= day < fit.forecast_period.end_exclusive:
             raise ValueError(f"Fit {fold} did not serve delivery day {day}")
         if model_version_id not in (fit.record.model_version_id, fit.record.model_fingerprint):
             raise ValueError(f"Issued fit identity for delivery day {day} differs from published fit {fold}")
@@ -153,12 +162,16 @@ def select_scheduled_model_versions(bundle: FitBundle, config: RunConfig) -> Fit
     if config.evaluation_start < bundle.config.evaluation_start or config.end_exclusive > bundle.config.end_exclusive:
         raise ValueError(f"Requested deliveries [{config.evaluation_start}, {config.end_exclusive}) exceed "
                          f"the published model coverage [{bundle.config.evaluation_start}, {bundle.config.end_exclusive})")
+    selected = {}
     for day, slot in windows.items():
-        record = bundle.fits[day].record
-        if record.first_delivery_day != day or record.end_exclusive < slot.forecast_end_exclusive:
-            raise ValueError(f"Published model for {day} does not cover deliveries through "
-                             f"{slot.forecast_end_exclusive - timedelta(days=1)}")
-    return FitBundle(bundle.config, {day: bundle.fits[day] for day in windows})
+        fit = bundle.fits[day]
+        requested = slot.forecast_period
+        available = fit.forecast_period
+        if fit.record.first_delivery_day != day or not available.start <= requested.start < requested.end_exclusive <= available.end_exclusive:
+            raise ValueError(f"Published model for {day} does not cover [{requested.start}, {requested.end_exclusive})")
+        selected[day] = replace(fit, forecast_period=requested)
+    return FitBundle(bundle.config, selected)
+
 
 
 @contextmanager
@@ -243,7 +256,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
             reference = TypeAdapter(Reference).validate_json(files["reference.json"], strict=True)
             if reference != record.reference or json.loads(files["failures.json"]) != {}:
                 raise ValueError(f"Fit {record.first_delivery_day} reference or failures disagree with its manifest")
-            fits[record.first_delivery_day] = LoadedFit(record, files)
+            fits[record.first_delivery_day] = LoadedFit(record, files, record.published_forecast_period(config))
         return FitBundle(config, fits)
 
     def save(self, data: FitBatch) -> None:
@@ -271,8 +284,8 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
                 (directory / "reference.json").write_bytes(canonical(data.references[window]))
                 (directory / "failures.json").write_bytes(b"{}")
                 training_rows = model.training_rows
-                records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.window.start, first_delivery_day=day,
-                    end_exclusive=plan.forecast_end_exclusive, fit_cutoff=plan.window.label_cutoff_utc,
+                records.append(FitRecord(published_at=datetime.now(UTC), train_start=plan.training_window.start, first_delivery_day=day,
+                    end_exclusive=plan.forecast_period.end_exclusive, fit_cutoff=plan.training_window.label_cutoff_utc,
                     snapshot_id=data.config.snapshot_id, config_sha256=sha256(source_config).hexdigest(),
                     training_rows=training_rows, reference=data.references[window], fit_failures={},
                     files_sha256={name: digest(directory / name) for name in model_artifact_names(data.config)}))
@@ -358,7 +371,7 @@ class FitComponentDataset(MemoryDataset):
                 case FitComponent.BACKTEST_WINDOWS:
                     value = {"train_start": record["train_start"], "train_end_exclusive": day.isoformat(),
                              "actuals_cutoff_utc": record["fit_cutoff"],
-                             "forecast_start": max(config.evaluation_start, day).isoformat(),
+                             "forecast_start": fit.published_forecast_period(config).start.isoformat(),
                              "forecast_end_exclusive": record["end_exclusive"]}
                 case FitComponent.PRICE_MODELS:
                     value = {"training_rows": record["training_rows"], "models_sha256": {
@@ -366,7 +379,7 @@ class FitComponentDataset(MemoryDataset):
                 case FitComponent.SEASONAL_REFERENCES:
                     value = record["reference"]
                 case FitComponent.SCHEDULED_FITS:
-                    value = {"model_version_id": fit.model_version_id, "forecast_start": max(config.evaluation_start, day).isoformat(),
+                    value = {"model_version_id": fit.model_version_id, "forecast_start": fit.published_forecast_period(config).start.isoformat(),
                              "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
             rows[day.isoformat()] = value
         return JSONPreview(json.dumps(rows))

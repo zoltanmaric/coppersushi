@@ -32,9 +32,9 @@ def score_forecasts(forecasts_with_actuals: DataFrame[ForecastsWithActuals], fit
     for version in fits.fits.values():
         record = version.record
         fold = record.scoring_record()
-        if config.evaluation_start > max(fits.config.evaluation_start, record.first_delivery_day):
-            fold["evaluation_start"] = config.evaluation_start.isoformat()
-        fold["end_exclusive"] = min(record.end_exclusive, config.end_exclusive).isoformat()
+        if version.forecast_period.start != record.first_delivery_day:
+            fold["evaluation_start"] = version.forecast_period.start.isoformat()
+        fold["end_exclusive"] = version.forecast_period.end_exclusive.isoformat()
         folds.append(fold)
     return evaluation_summary(forecasts_with_actuals, folds, config)
 

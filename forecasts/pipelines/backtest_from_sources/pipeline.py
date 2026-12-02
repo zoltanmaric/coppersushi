@@ -1,17 +1,17 @@
 """Declare a new local snapshot and bind its verified identity to a backtest."""
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal
 
 from kedro.io import AbstractDataset, DatasetError
 from kedro.pipeline import Node, Pipeline
 from kedro_datasets._typing import JSONPreview
 from kedro_datasets.json import JSONDataset
 from pandera.typing.polars import DataFrame
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from forecasts.date_range import DateRange
 from forecasts.config import RunConfig, SnapshotId
 from forecasts.evaluation.fit_dataset import bind_run_config
 from forecasts.inputs.fresh_sources import fetch_sources
@@ -30,25 +30,13 @@ class RegisteredArchives(BaseModel):
     archive_root: Path
 
 
-class PricePeriod(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-    start: date
-    end_exclusive: date
-
-    @model_validator(mode="after")
-    def ordered(self) -> Self:
-        if self.start >= self.end_exclusive:
-            raise ValueError("The collection period must include at least one delivery day")
-        return self
-
-
-class ReceiptedPrices(PricePeriod):
+class ReceiptedPrices(DateRange):
     """Reuse a previously downloaded SMARD archive with its retrieval receipt."""
     source: Literal["receipted_prices"]
     archive_root: Path
 
 
-class DownloadPrices(PricePeriod):
+class DownloadPrices(DateRange):
     """Retrieve the declared Berlin delivery period from SMARD."""
     source: Literal["download_prices"]
 

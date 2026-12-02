@@ -18,7 +18,7 @@ The observed auction price for one delivery interval. A source may revise it. Tr
 
 ## Backtest window
 
-A training window paired with the delivery days its model version forecasts. Each month uses an expanding training history and covers the delivery days in that month within the evaluation period. The dataset name is `backtest_windows`. [Training windows](model/window.py)
+A training window paired with a forecast period. Each includes its start date and excludes its end date. The forecast period can start after training ends, for example when evaluation begins mid-month. Each month uses an expanding training history and covers the delivery days in that month within the evaluation period. The dataset name is `backtest_windows`. [Training windows](model/window.py)
 
 ## Training run
 

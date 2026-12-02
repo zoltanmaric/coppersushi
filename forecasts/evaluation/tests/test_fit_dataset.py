@@ -12,10 +12,12 @@ import pytest
 
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig, SnapshotId
-from forecasts.evaluation.fit_dataset import (FitBatch, FitBundle, FitBundleDataset, FitComponentDataset, ModelFit,
+from forecasts.date_range import DateRange
+from forecasts.evaluation.fit_dataset import (BacktestWindow, FitBatch, FitBundle, FitBundleDataset, FitComponentDataset, ModelFit,
                                            build_backtest_windows, select_scheduled_model_versions)
 from forecasts.evaluation.fit_pipeline import train_model_versions
 from forecasts.model.contracts import Reference
+from forecasts.model.window import TrainingWindow
 from forecasts.provenance import digest
 
 
@@ -23,6 +25,16 @@ def settings_for_april() -> RunConfig:
     path = Path(__file__).resolve().parents[2] / "run-config.json"
     baseline = RunConfig.from_dict(json.loads(path.read_bytes()))
     return replace(baseline, evaluation_start=date(2026, 4, 1), end_exclusive=date(2026, 5, 1))
+
+
+def test_backtest_period_allows_a_gap_but_rejects_training_overlap() -> None:
+    training = TrainingWindow(start=date(2026, 1, 1), end_exclusive=date(2026, 4, 1))
+    period = DateRange(start=date(2026, 4, 15), end_exclusive=date(2026, 4, 16))
+    assert list(BacktestWindow(training_window=training, forecast_period=period).forecast_period.days()) == [period.start]
+    with pytest.raises(ValueError, match="overlaps"):
+        BacktestWindow(training_window=training, forecast_period=DateRange(start=date(2026, 3, 31), end_exclusive=period.end_exclusive))
+    with pytest.raises(ValueError, match="at least one day"):
+        DateRange(start=period.start, end_exclusive=period.start)
 
 
 @pytest.fixture
