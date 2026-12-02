@@ -138,7 +138,7 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
             deadline = smard_auction_prices.publication_deadline(day)
             if received.astimezone(day.zone).date() == deadline.date() and received < deadline:
                 return AttemptOutcome(**scope, completed_at=received, outcome="pending", rows=0,
-                                      diagnostic=f"HTTP 404: weekly file unpublished; due {deadline.isoformat()}")
+                                      diagnostic=f"HTTP 404: weekly file unavailable; due {deadline.isoformat()}")
         if status == HTTPStatus.NOT_FOUND and poll.publisher == "electricity_maps" and b"No data for zone" in body:
             rows: Sequence[PriceRow | SpreadRow] = []
         elif status == HTTPStatus.BAD_REQUEST and poll.publisher == "entsoe" and entsoe_auction_prices.no_matching_data(body):

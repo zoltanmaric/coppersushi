@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from io import BytesIO
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -12,6 +13,8 @@ import pytest
 
 from coppersushi.pipelines.market_data.data_sources import collect_market_editions, market_collection_handler
 from coppersushi.pipelines.market_data.data_sources.editions import read_editions
+from coppersushi.pipelines.market_data.data_sources.prices import resolve_day
+from coppersushi.pipelines.market_data.resolution import FORECAST_POLICY, PublishedPrice
 from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics, read_invocation_failures
 from coppersushi.pipelines.market_data.test_editions import DAY
 from coppersushi.pipelines.market_data.test_market_collection import CollectorS3
@@ -98,6 +101,42 @@ def test_cooldown_retry_reports_unfinished_archive_attempt(monkeypatch: pytest.M
     assert len(requests) == 1
 
 
+def _smard_poll(monkeypatch, delivery, received, status, body):
+    store = CollectorS3()
+    store.now = received
+    invocation = SimpleNamespace(aws_request_id=str(uuid4()))
+    monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
+    monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
+    monkeypatch.setattr(market_collection_handler, "collect_day",
+                        partial(collect_market_editions.collect_day, clock=lambda: received))
+    monkeypatch.setattr(collect_market_editions, "urlopen",
+                        lambda req, timeout: addinfourl(BytesIO(body), {}, req.full_url, status))
+    event = {"publisher": "smard", "delivery_day": delivery}
+    return store, event, invocation
+
+
+@pytest.mark.parametrize(("observed", "count"), [
+    ("2026-10-24T11:59:59Z", 1),    # A partial response before the deadline.
+    ("2026-10-24T12:00:00Z", 100),  # All quarters of the 25-hour delivery day.
+])
+def test_smard_published_prices_reach_consumer(monkeypatch, observed, count):
+    received = datetime.fromisoformat(observed)
+    first = datetime(2026, 10, 24, 22, tzinfo=UTC)
+    series = [[int((first + timedelta(minutes=15 * i)).timestamp()) * 1000, i] for i in range(count)]
+    store, event, invocation = _smard_poll(monkeypatch, "2026-10-25", received, 200,
+                                           json.dumps({"series": series}).encode())
+    result = market_collection_handler.handler(event, invocation)
+    attempt, = result["attempt_ids"]
+    day = date.fromisoformat(event["delivery_day"])
+    cutoff = received + timedelta(seconds=1)
+    assert read_day_diagnostics(store, "test", day, cutoff) == []
+    prices = resolve_day(store, "test", day, ("DE-LU",), cutoff, FORECAST_POLICY)
+    assert len(prices) == 100
+    published = [price for price in prices if isinstance(price, PublishedPrice)]
+    assert [price.price for price in published] == list(range(count))
+    assert {str(price.evidence[0].attempt_id) for price in published} == {attempt}
+
+
 @pytest.mark.parametrize(("delivery", "observed", "status", "body", "expected"), [
     ("2026-11-30", "2026-11-29T12:59:59Z", 404, b"", "pending"),
     ("2026-11-30", "2026-11-29T13:00:00Z", 404, b"", "HTTP 404"),
@@ -109,19 +148,10 @@ def test_cooldown_retry_reports_unfinished_archive_attempt(monkeypatch: pytest.M
     ("2026-11-30", "2026-11-29T13:00:00Z", 200, None, "missing 95 intervals"),
 ])
 def test_smard_publication_window(monkeypatch, delivery, observed, status, body, expected):
-    store = CollectorS3()
     if body is None:
         body = (Path(__file__).parent / "fixtures" / "smard_partial_week.json").read_bytes()
     received = datetime.fromisoformat(observed)
-    store.now = received
-    invocation = SimpleNamespace(aws_request_id=str(uuid4()))
-    monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
-    monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store)
-    monkeypatch.setattr(market_collection_handler, "collect_day",
-                        partial(collect_market_editions.collect_day, clock=lambda: received))
-    monkeypatch.setattr(collect_market_editions, "urlopen",
-                        lambda req, timeout: addinfourl(BytesIO(body), {}, req.full_url, status))
-    event = {"publisher": "smard", "delivery_day": delivery}
+    store, event, invocation = _smard_poll(monkeypatch, delivery, received, status, body)
     if expected == "pending":
         assert market_collection_handler.handler(event, invocation)["status"] == "pending"
     else:
