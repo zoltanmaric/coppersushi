@@ -7,7 +7,7 @@ from uuid import UUID
 import boto3
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-from coppersushi.pipelines.market_data.data_sources.entsoe_auction_prices import gateway_connect_timeout
+from coppersushi.pipelines.market_data.data_sources.entsoe_auction_prices import reports_only_gateway_connect_timeout
 from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures, read_response, record_timeout_only_execution
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, Publisher
 from coppersushi.pipelines.market_day import MarketDay
@@ -132,7 +132,7 @@ def _eligible_timeout(client: "S3Client", bucket: str, failure: AttemptOutcome) 
     response = read_response(client, bucket, failure.attempt_id)
     return (response.receipt.publisher == failure.publisher and response.receipt.zone == failure.zone
             and response.receipt.delivery_day == failure.delivery_day and response.receipt.http_status == 599
-            and gateway_connect_timeout(response.body))
+            and reports_only_gateway_connect_timeout(response.body))
 
 
 def _failure_details(failures: list[AttemptOutcome]) -> str:
