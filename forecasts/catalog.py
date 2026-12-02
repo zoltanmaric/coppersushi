@@ -1,5 +1,5 @@
 """One Kedro configuration and catalog for the forecast command-line entry points."""
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +8,7 @@ from kedro.io import DataCatalog
 from omegaconf.resolvers import oc
 
 PROJECT = Path(__file__).resolve().parent
-_CATALOG_PATHS = ("config_path", "snapshot_path")
+_CATALOG_PATHS = ("config_path", "snapshot_path", "backtest_output", "restore_models")
 _CATALOG_PARAMETERS = {*_CATALOG_PATHS, "delivery_date", "require_complete"}
 
 
@@ -29,6 +29,10 @@ class ReplayConfigLoader(OmegaConfigLoader):
                 for name, value in parameters.items()
                 if name in _CATALOG_PARAMETERS
             }
+            model_directory = parameters["restore_models"]
+            if model_directory is not None and model_directory.name != "models":
+                raise ValueError("restore_models must point to a saved run's models directory")
+            catalog_bindings["stored_run"] = str(model_directory.parent if model_directory else parameters["backtest_output"])
             self["globals"] = {**self["globals"], "catalog_bindings": catalog_bindings}
         values = super().__getitem__(key)
         if key == "parameters":
@@ -37,8 +41,14 @@ class ReplayConfigLoader(OmegaConfigLoader):
                 values["delivery_date"] = date.fromisoformat(raw)
             elif type(raw) is not date:
                 raise ValueError("delivery_date must be an ISO calendar date")
+            quarter = values["delivery_utc"]
+            instant = datetime.fromisoformat(quarter) if isinstance(quarter, str) else quarter
+            if not isinstance(instant, datetime) or instant.utcoffset() is None:
+                raise ValueError("delivery_utc requires a timestamp with a UTC offset")
+            values["delivery_utc"] = instant.astimezone(UTC)
             for name in _CATALOG_PATHS:
-                values[name] = Path(values[name]).resolve()
+                if values[name] is not None or name != "restore_models":
+                    values[name] = Path(values[name]).resolve()
             if values["issue_time"] is not None:
                 raise ValueError("The snapshot CLI requires a historical issue cutoff")
             if type(values["require_complete"]) is not bool:

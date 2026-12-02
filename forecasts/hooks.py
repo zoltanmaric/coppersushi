@@ -11,8 +11,10 @@ from kedro.io.core import VersionNotFoundError
 from kedro.pipeline import Pipeline
 from polars.exceptions import PolarsError
 
-from forecasts.datasets import (DeliveryFeatureTable, PriceTable, PublishedFitDataset,
+from forecasts.datasets import (DeliveryFeatureTable, FitPartitionedTable, PriceTable, PublishedFitDataset,
                                                StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
+from forecasts.pipeline_names import PipelineName
+from forecasts.run_directory import bind_saved_model_evaluation
 
 
 class RetainTrainingInputsHook:
@@ -24,6 +26,16 @@ class RetainTrainingInputsHook:
             table = catalog[name]
             if isinstance(table, StandaloneTrainingTable):
                 table.retain_input()
+
+
+class SavedEvaluationHook:
+    @hook_impl
+    def before_pipeline_run(self, run_params: dict, catalog: DataCatalog) -> None:
+        """Check the selected output even when a partial run skips the config's consumers."""
+        selected = run_params["pipeline_names"] or [PipelineName.DEFAULT]
+        if PipelineName.EVALUATE_MODEL_VERSIONS in selected:
+            bind_saved_model_evaluation(catalog.load("params:backtest_output"), catalog.load("params:restore_models"),
+                                        catalog.load("forecast_run_config"))
 
 
 class ReplayStatsHook:
@@ -41,7 +53,7 @@ class ReplayStatsHook:
         self._refresh(catalog)
 
     def _refresh(self, catalog: DataCatalog) -> None:
-        table_types = (PriceTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
+        table_types = (PriceTable, FitPartitionedTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
         stats: dict[str, dict[str, int]] = {}
         for name in sorted(catalog.filter(by_type=[*table_types, PublishedFitDataset])):
             dataset = catalog[name]

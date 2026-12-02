@@ -27,3 +27,15 @@ The saved price models and calibrated seasonal reference for one training window
 ## Selected model
 
 The prediction method that supplied the forecast in a particular row. The `selected_model` field identifies the method. The model version identifies the saved artifacts used for that forecast. [Forecast row](inference/prediction.py)
+
+## Model evaluation
+
+Measuring the forecast quality of specified model versions over specified delivery dates. The [evaluator](evaluation/pipeline.py) issues forecasts from their saved day-ahead features and compares them with price actuals from the verified snapshot.
+
+## Replay
+
+Reproducing a recorded run and comparing its predictions and scores with the saved result. Evaluating a saved model over a new period answers a different question. [Tracked reproduction](execution/README.md)
+
+## Forecast trace
+
+The saved evidence for one interval’s forecast, including the input price revisions, feature values, model version and training window, forecast quantiles, and price actual used for scoring. The operation is `inspect_delivery_interval` and its result is a `forecast_trace`. [Inspection implementation](evaluation/trace.py)

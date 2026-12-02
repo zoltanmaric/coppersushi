@@ -3,3 +3,6 @@ require_complete: true
 snapshot_path: ${globals:snapshot_path}
 issue_time: null
 config_path: ${globals:config_path}
+restore_models: ${globals:restore_models}
+backtest_output: ${globals:backtest_output}
+delivery_utc: '2026-09-29T22:00:00Z'

@@ -5,7 +5,7 @@ import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 import polars as pl
 
-from forecasts.inference.contracts import Predictions
+from forecasts.inference.contracts import Predictions, VersionedPredictions
 from forecasts.inputs.input_types import Report
 
 
@@ -37,3 +37,7 @@ class EvaluationResult:
     """Predictions joined with scoring truth, plus aggregate comparisons."""
     rows: DataFrame[ScoredPredictions]
     report: Report
+
+
+class ForecastsWithActuals(VersionedPredictions, ScoredPredictions):
+    """Version-attributed forecasts joined to realised outcomes."""

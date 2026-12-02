@@ -7,6 +7,7 @@ Forecast the DE–LU auction price for each quarter of tomorrow’s Berlin deliv
 | What you want to inspect | Where to start |
 |---|---|
 | What did AWS issue for each delivery day, and when was it verified? | [Issued forecasts in the Observatory](web/README.md#daily-aws-editions) |
+| How do saved model versions score on a historical period? | [Evaluate saved versions](WORKFLOWS.md#evaluate-saved-model-versions) |
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
 | How do archived prices become shared features, a fitted model and a forecast? | [Local Kedro-Viz replay](kedro/README.md) |
 | How do I train a model version, issue one delivery day, or inspect either graph? | [Training and inference](WORKFLOWS.md) · [Forecast terms](ONTOLOGY.md) |

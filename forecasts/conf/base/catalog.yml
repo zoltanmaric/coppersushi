@@ -133,3 +133,101 @@ price_history:
 '{intermediate}':
   type: MemoryDataset
   copy_mode: assign
+
+backtest.day_ahead_features: &table
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+backtest.day_ahead_forecasts:
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/evaluation_predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+evaluate_forecasts.forecasts_with_actuals:
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Evaluation
+
+stored_day_ahead_features:
+  type: forecasts.evaluation.stored_features.StoredFeatureTable
+  snapshot_path: ${globals:catalog_bindings.snapshot_path}
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.stored_run}/features.parquet
+
+stored_model_versions:
+  type: forecasts.backtest.fit_dataset.FitBundleDataset
+  filepath: ${globals:catalog_bindings.stored_run}
+
+recorded_model_versions:
+  type: forecasts.backtest.fit_dataset.FitBundleDataset
+  filepath: ${globals:catalog_bindings.backtest_output}
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+recorded_price_snapshot:
+  type: forecasts.datasets.VerifiedPriceSnapshot
+  filepath: ${globals:catalog_bindings.snapshot_path}
+  config_path: ${globals:catalog_bindings.backtest_output}/config.json
+
+evaluation_report:
+  type: json.JSONDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/report.json
+
+forecast_trace:
+  type: forecasts.evaluation.trace.ForecastTraceDataset
+  filepath: ${globals:catalog_bindings.backtest_output}/quarter_trace.json
+
+train_model_versions.training_price_actuals_by_window: &fit_partitions
+  type: forecasts.datasets.FitPartitionedTable
+  path: ${globals:catalog_bindings.backtest_output}/fit_labels
+  dataset:
+    type: polars.EagerPolarsDataset
+    file_format: parquet
+    save_args:
+      compression: zstd
+  filename_suffix: .parquet
+  overwrite: true
+
+train_model_versions.training_examples_by_window:
+  <<: *fit_partitions
+  path: ${globals:catalog_bindings.backtest_output}/training_rows
+
+forecast_day_ahead_prices.evaluation_features:
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/forecast_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+backtest.selected_prices:
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+backtest.price_lag_matches:
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  filepath: ${globals:catalog_bindings.backtest_output}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+verified_price_snapshot:
+  type: forecasts.datasets.VerifiedPriceSnapshot
+  filepath: ${globals:catalog_bindings.snapshot_path}
+  config_path: ${globals:catalog_bindings.config_path}

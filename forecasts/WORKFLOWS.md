@@ -1,6 +1,6 @@
 # Forecast pipelines
 
-The [registry](pipeline_registry.py) exposes [training](training/pipeline.py) and [inference](inference/pipeline.py). The default command trains and issues the requested delivery day. Both workflows share the delivery interval and day-ahead feature graphs. See [forecast terms](ONTOLOGY.md).
+The [registry](pipeline_registry.py) exposes [training](training/pipeline.py) and [inference](inference/pipeline.py), [saved-model evaluation](#evaluate-saved-model-versions), and [delivery-interval inspection](#follow-one-delivery-interval). The default command trains and issues the requested delivery day. Both workflows share the delivery interval and day-ahead feature graphs. See [forecast terms](ONTOLOGY.md).
 
 ## Standalone training and inference
 
@@ -44,3 +44,26 @@ cp -Rn "forecasts/kedro/data/fits/monthly_fit/$fit_id" forecasts/data/fits/month
 Keep the directory names under each version intact. For existing issued editions and training previews, copy the old `data/issues/` and `data/training/` trees to their matching locations under `forecasts/data/`. Use the same verified snapshot and run settings when reopening saved artifacts.
 
 Viz opens the model version identified in the selected day’s **inference.day_ahead_forecasts**. Set `FORECAST_PUBLISHED_FIT` to inspect a fit before issuance or to select a different fit. For a different delivery date, launch Viz with the same `--params delivery_date=YYYY-MM-DD` used for inference. Restart Viz after changing the pin or publishing a new fit. A full training run saves each intermediate under the fit version. A selective retrain retains the exact training tables it reads, including explicitly pinned inputs. Viz shows the tables the new run produced or consumed. Upstream operations skipped by that run have no table for its version. If the saved forecast was issued with another fit, its preview shows both IDs. Clear the pin to return to the issuing fit. Fits created before the training tables were versioned can show their saved models and reference only.
+
+## Evaluate saved model versions
+
+From `forecasts/`, select a source backtest and a fresh output directory. You can rerun an evaluation there with the same settings and source model manifest. For an older evaluation without `evaluation_source.json`, use a fresh directory for new results. Set `FORECAST_SNAPSHOT` to the verified snapshot named in the source config.
+
+```sh
+export FORECAST_RESTORE_MODELS="/absolute/path/to/saved-backtest/models"
+export FORECAST_RUN_CONFIG="/absolute/path/to/saved-backtest/config.json"
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/saved-model-evaluation"
+pixi run --manifest-path ../pyproject.toml kedro run --pipeline evaluate_model_versions
+```
+
+The evaluator reads **stored_model_versions** and **stored_day_ahead_features** from the source run, including its `features.parquet`. It validates the versions against the requested settings, selects the evaluation intervals, issues forecasts and joins verified price actuals for scoring. For a shorter evaluation, point `FORECAST_RUN_CONFIG` at a copy of the source settings with the desired evaluation dates. The saved features and scheduled model versions must cover those dates. Inspect forecasts, actuals and the report in the output directory. The source backtest owns the training examples and model files. Evaluation verifies the saved feature checksum against its model records or tracked run manifest. For an older run without a feature checksum, evaluation reconstructs the features from its verified price snapshot and compares every row before forecasting.
+
+## Follow one delivery interval
+
+The inspector requires a complete versioned backtest, such as a retained run from [the forecast workflow rebuild](https://github.com/zoltanmaric/coppersushi/pull/400). Standalone training and saved-model evaluation write only their own results. Set `FORECAST_BACKTEST_OUTPUT` to the **source backtest** that owns the training evidence, lag revisions, features and original forecasts. Use its verified snapshot and configuration. The inspector reads the saved run configuration from that output and verifies the snapshot against it. Supply the UTC-offset timestamp at the start of a delivery interval. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
+
+```sh
+pixi run --manifest-path ../pyproject.toml kedro run --pipeline inspect_delivery_interval --params delivery_utc=2026-09-29T22:00:00Z
+```
+
+In Viz select **inspect_delivery_interval** and open **forecast_trace**. The trace reads the saved feature row, forecast, price actual and model version for that interval. It reads the retained lag matches and eligible revisions, verifies them against the snapshot, and follows a later training price actual to its saved training example when one exists. Historical SMARD publication times can be assumed. The trace reports the available evidence.
