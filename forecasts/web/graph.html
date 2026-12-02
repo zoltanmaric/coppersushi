@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pipeline · Forecast Observatory</title>
+  <link rel="stylesheet" href="theme/article.css">
+  <link rel="stylesheet" href="graph.css">
+  <script defer src="graph-data.js"></script>
+  <script defer src="graph-page.js"></script>
+</head>
+<body>
+  <header><a class="brand" href="index.html#trace">COPPER SUSHI <span>/ FORECAST OBSERVATORY</span></a></header>
+  <main>
+    <a href="index.html#trace">← How it works</a>
+    <h1 id="heading">Pipeline</h1>
+    <nav aria-label="Pipelines">
+      <a href="?pipeline=backtest">Backtest</a>
+      <a href="?pipeline=training">Training</a>
+      <a href="?pipeline=inference">Inference</a>
+    </nav>
+    <p id="identity"></p>
+    <p id="graph-status" role="status">Loading the saved graph…</p>
+    <div id="graph"></div>
+  </main>
+</body>
+</html>
