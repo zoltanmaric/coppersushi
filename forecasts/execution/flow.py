@@ -6,7 +6,7 @@ from typing import cast
 from metaflow import FlowSpec, IncludeFile, Parameter, current, step
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.workflow import evaluate
+from forecasts.evaluation.workflow import run_backtest
 from forecasts.execution.tracking import finish, record_comparisons
 from forecasts.inputs.selection import InputReader
 from forecasts.inputs.snapshot import canonical, read_local
@@ -35,7 +35,7 @@ class ForecastEvaluation(FlowSpec):
     @step
     def backtest(self) -> None:
         """Run the same Kedro graph used for local evaluation and reproduction."""
-        self.report = evaluate(InputReader(self.tables), self.settings, Path(self.output))
+        self.report = run_backtest(InputReader(self.tables), self.settings, Path(self.output))
         self.next(self.track)
 
     @step
