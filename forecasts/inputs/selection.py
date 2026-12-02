@@ -44,7 +44,12 @@ class InputReader:
 
     def realized_prices(self) -> PriceSeries:
         """Read the latest retained prices for retrospective scoring or diagnostics."""
-        return dict(latest_versions(self.price_snapshot).select("valid_utc", "price_eur_mwh").iter_rows())
+        return realized_prices(self.price_snapshot)
+
+
+def realized_prices(prices: DataFrame[PriceVersions]) -> PriceSeries:
+    """Latest retained outcome per delivery quarter, for retrospective scoring."""
+    return dict(latest_versions(prices).select("valid_utc", "price_eur_mwh").iter_rows())
 
 
 PriceSource = DataFrame[PriceVersions] | PriceHistoryReader

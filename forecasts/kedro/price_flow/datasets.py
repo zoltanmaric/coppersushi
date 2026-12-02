@@ -11,6 +11,7 @@ import pyarrow.parquet as pq
 import polars as pl
 from pathlib import Path, PurePosixPath
 
+from catboost import CatBoostRegressor
 from pandera.typing.polars import DataFrame
 from forecasts.config import RunConfig
 from forecasts.inputs.input_types import Report
@@ -23,6 +24,7 @@ from pydantic import TypeAdapter
 from forecasts.model.training import ModelFit, read_model_files, save_models
 from kedro.io import AbstractDataset, AbstractVersionedDataset, DatasetError, MemoryDataset, Version
 from kedro_datasets._typing import JSONPreview, TablePreview
+from kedro_datasets.partitions import PartitionedDataset
 from kedro_datasets.polars import EagerPolarsDataset
 
 
@@ -90,6 +92,28 @@ def _parquet_stats(path: Path) -> dict[str, int]:
         footer = pq.read_metadata(source)
         return {"rows": footer.num_rows, "columns": len(footer.schema.to_arrow_schema()),
                 "file_size": os.fstat(source.fileno()).st_size}
+
+
+class FitPartitionedTable(PartitionedDataset):
+    """Local Parquet tables keyed by the fit's effective delivery date."""
+
+    def _parquet_files(self) -> list[Path]:
+        files = sorted(Path(self._path).glob("*.parquet"))
+        if not files:
+            raise DatasetError(f"No fit partitions found in {self._path}")
+        return files
+
+    def preview(self, nrows: int = 100) -> TablePreview:
+        """Sample the latest fit, identifying its partition beside the stored row values."""
+        latest = self._parquet_files()[-1]
+        sample = pl.read_parquet(latest, n_rows=nrows)
+        return preview_rows(sample.select(pl.lit(date.fromisoformat(latest.stem)).alias("fit_partition"), pl.all()))
+
+    def parquet_stats(self) -> dict[str, int]:
+        partitions = [_parquet_stats(path) for path in self._parquet_files()]
+        columns, = {part["columns"] for part in partitions}
+        return {"rows": sum(part["rows"] for part in partitions), "columns": columns,
+                "file_size": sum(part["file_size"] for part in partitions)}
 
 
 class PriceTable(EagerPolarsDataset):

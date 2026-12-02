@@ -18,7 +18,7 @@ For a single S3 object, a successful PUT makes the complete object available to 
 
 ## Automation-scope
 
-Research evaluation and reproduction run locally. [Standalone training and inference](../../forecasts/kedro/README.md) verify the configured price snapshot. The fit records the price table checksum, and each issued quarter records the fit version. Monthly fitting and daily issuance also run in AWS using the same scientific commands. The [forecast runbook](../../forecasts/README.md) documents both entry points. The [evaluation receipt](../../forecasts/reports/evaluation.json) records the historical comparison.
+Research evaluation and reproduction run locally. Monthly fitting and daily issuance also run in AWS using the same scientific commands. The [forecast runbook](../../forecasts/README.md) documents both entry points. The [evaluation receipt](../../forecasts/reports/evaluation.json) records the historical comparison.
 
 ## First-stage
 
@@ -66,7 +66,7 @@ For an archive read directly through S3, an object-created notification carries 
 
 ## Iteration
 
-Keep source collection, input loading, feature construction and model evaluation as ordinary Python functions with thin Metaflow steps. Small fixtures permit local checks without provider access. Accepted reproducible runs archive the committed repository and its Pixi definitions, then install the locked `runtime` environment from that archive. The Pixi forecast feature supplies the locked runtime and development environments. The Copper Sushi publisher has its own dependencies. Record that revision, environment, configuration, seed and snapshot identifier. Exploratory runs with uncommitted code are marked as such and do not satisfy the reproduction guarantee; patch capture and replay are outside the first iteration. MLflow links to the Metaflow run; Metaflow records the MLflow run identifier. Reuse the platform's artifact and retry mechanisms.
+Kedro runs feature construction, scheduled fitting, daily prediction and scoring. Standalone training and inference read prices from the same verified snapshot as the backtest. The configured snapshot ID must match the saved manifest before prices enter feature construction. Metaflow wraps the evaluation for tracked runs and passes its result to MLflow. Small fixtures permit local checks without provider access. Accepted reproducible runs archive the committed repository and its Pixi definitions, then install the locked `runtime` environment from that archive. The Pixi forecast feature supplies the locked runtime and development environments. The Copper Sushi publisher has its own dependencies. Record that revision, environment, configuration, seed and snapshot identifier. Exploratory runs with uncommitted code are marked as such and do not satisfy the reproduction guarantee; patch capture and replay are outside the first iteration. MLflow links to the Metaflow run; Metaflow records the MLflow run identifier. Reuse the platform's artifact and retry mechanisms.
 
 ### Research-history
 

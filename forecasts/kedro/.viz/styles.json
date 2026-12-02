@@ -9,6 +9,16 @@
       }
     }
   },
+  "requested_price_features": {
+    "themes": {
+      "light": {
+        "stroke": "#996100"
+      },
+      "dark": {
+        "stroke": "#FFBE55"
+      }
+    }
+  },
   "final_forecast": {
     "themes": {
       "light": {
@@ -19,7 +29,37 @@
       }
     }
   },
-  "requested_price_features": {
+  "published_fits": {
+    "themes": {
+      "light": {
+        "stroke": "#2167A8"
+      },
+      "dark": {
+        "stroke": "#79B8FF"
+      }
+    }
+  },
+  "train_model.training_rows": {
+    "themes": {
+      "light": {
+        "stroke": "#2167A8"
+      },
+      "dark": {
+        "stroke": "#79B8FF"
+      }
+    }
+  },
+  "day_ahead_forecasts": {
+    "themes": {
+      "light": {
+        "stroke": "#996100"
+      },
+      "dark": {
+        "stroke": "#FFBE55"
+      }
+    }
+  },
+  "forecast_delivery_days.forecast_quarters": {
     "themes": {
       "light": {
         "stroke": "#996100"

@@ -1,13 +1,39 @@
-# Train and inspect one day-ahead forecast
+# Inspect a historical backtest in Kedro-Viz
 
-The default Kedro pipeline trains a fit on its scheduled window and issues a delivery-day forecast. Run it from `forecasts/kedro`. Set `FORECAST_SNAPSHOT` to the verified snapshot directory and `FORECAST_RUN_CONFIG` to its bound settings. These default to `data/forecasts/loaded-snapshot` and `forecasts/run-config.json` in the repository. See the [snapshot runbook](../inputs/README.md) for collection and retrieval.
+The default graph is the evaluation pipeline. It builds point-in-time features for the configured history, fits on the scheduled dates, predicts each evaluation day using its scheduled fit, and scores the fixed predictions against realised prices. The [backtest CLI](../evaluation/README.md) runs the same graph.
+
+Use the verified snapshot named in [run-config.json](../run-config.json). The default location is `data/forecasts/loaded-snapshot` in the repository root. Set `FORECAST_SNAPSHOT` to an absolute path for another location and `FORECAST_RUN_CONFIG` for another config. Choose a fresh output directory for each run. Keep these environment variables set when opening Viz in a separate process.
 
 ```sh
+# From the repository root
+export FORECAST_BACKTEST_OUTPUT="$PWD/data/forecasts/evaluations/my-backtest"
+cd forecasts/kedro
 pixi run --manifest-path ../../pyproject.toml kedro run
-pixi run --manifest-path ../../pyproject.toml kedro viz run --include-hooks
+pixi run --manifest-path ../../pyproject.toml kedro viz run --include-hooks --host 127.0.0.1 --port 18748
 ```
 
-Open **training** and **inference** in the pipeline selector to inspect either job separately.
+Use one Viz server for this forecast project. The pipeline selector switches between the backtest, individual jobs and the saved-quarter inspector.
+
+| Expand | Follow the data |
+|---|---|
+| **prepare_day_ahead_features** | Open the delivery quarters to see their information cutoffs. Follow the price-lag and Berlin calendar branches into the shared feature table. |
+| **train_model** | Follow each training window from eligible price revisions to labelled examples, then through the price model and seasonal reference to the published fit record. The partition previews show the latest fit date. The saved files under `fit_labels/` and `training_rows/` cover every fit. |
+| **forecast_delivery_days** | See which quarters were selected for prediction and which verified fit served them. **day_ahead_forecasts** contains the fixed quantiles before scoring. |
+| **evaluate_forecasts** | Open **scored_predictions** to see those quantiles alongside the realised price. **evaluation_report** compares the model and reference on the same quarters. |
+
+**published_fits** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_quarter` pipeline records a new execution.
+
+## Follow one quarter
+
+Keep the same snapshot and output directory. The inspector reads the saved run configuration from that output and verifies the snapshot against it. Supply the physical start of a quarter with its UTC offset. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
+
+```sh
+pixi run --manifest-path ../../pyproject.toml kedro run --pipeline inspect_quarter --params delivery_utc=2026-09-29T22:00:00Z
+```
+
+In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads the saved feature row, forecast, score and fit evidence for that quarter. It reads the retained lag matches and eligible revisions, verifies them against the snapshot, and follows a later training label to its saved training example when one exists. Historical SMARD publication times can be assumed. The trace reports the available evidence.
+
+## Standalone training and inference
 
 The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They read the same verified snapshot as the backtest. The published fit records the checksum of the exact price table used for training. Inference checks it against its snapshot before serving predictions. Standalone feature and training Parquets record their producing snapshot ID. Delivery tables also record the requested coverage policy. Regenerate retained inputs when the snapshot or coverage policy changes, or when their footer lacks that evidence. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. To build only the inputs for prediction, run `kedro run --pipeline inference --to-outputs requested_price_features` with the same delivery date. After standalone training finishes, open **train_archive_fit.training_rows** for the saved feature values and labels used by that fit.
 

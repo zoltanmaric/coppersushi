@@ -69,29 +69,13 @@ def model_training() -> Pipeline:
 
 
 def train_model(reader: PriceSource, features: DataFrame[Features], window: TrainingWindow,
-              config: RunConfig, directory: Path,
-              restore_models: Path | None = None) -> FitResult:
-    """Fit and save models using labels eligible at the window's cutoff.
-
-    Require complete eligible price labels and inputs before fitting. Reproduction
-    loads the fixed models and recalibrates the reference from eligible history.
-    """
-    if restore_models is None:
-        fitted = cast(TrainedFit, execute(model_training(), prices=reader, day_ahead_price_features=features,
-                                            training_window=window, forecast_run_config=config))
-        save_models(directory, fitted.models)
-        models: dict[str, Predictor] = dict(fitted.models)
-        reference, training_count = fitted.reference, fitted.training_rows
-    else:
-        labels = training_window_labels(reader, window)
-        training = pair_training_labels(labels, features, window)
-        reference = fit_reference(reader, training, labels, config)
-        training_count = len(training)
-        models = load_models(restore_models, config)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "failures.json").write_text("{}")
-    (directory / "reference.json").write_text(json.dumps(reference, sort_keys=True))
-    return FitResult(models, reference, training_count, {})
+                config: RunConfig, directory: Path) -> FitResult:
+    """Train and save the price models and matching seasonal reference for a single fit."""
+    fitted = cast(TrainedFit, execute(model_training(), prices=reader, day_ahead_price_features=features,
+                                      training_window=window, forecast_run_config=config))
+    save_models(directory, fitted.models)
+    (directory / "reference.json").write_text(json.dumps(fitted.reference, sort_keys=True))
+    return FitResult(dict(fitted.models), fitted.reference, fitted.training_rows, {})
 
 
 def select_training_data(reader: PriceSource, features: DataFrame[Features],

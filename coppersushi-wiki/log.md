@@ -803,6 +803,14 @@ Separated the [scored delivery dates](price-forecasting/evaluation.md) from the 
 
 Set the [map publication deadline](copper-sushi-app.md) to 20:50 local time on the day before delivery.
 
+## [2026-12-01] experiment | Execute the backtest shown in Viz
+
+The [forecast graph](price-forecasting.md#inspecting-price-features) now describes the runtime used by the local and tracked evaluation entry points on the brainstorm branch.
+
+## [2026-12-01] decision | Forecast attribution
+
+[Backtest quarters](price-forecasting.md#inspecting-price-features) retain the issuing fit identity across scoring and later inspection.
+
 ## [2026-12-02] review | Standalone forecast input provenance
 
 Standalone training accepted a snapshot ID unrelated to its registered archive. The named jobs now read the backtest’s verified price snapshot. [Forecast infrastructure](price-forecasting/forecast-infrastructure.md)

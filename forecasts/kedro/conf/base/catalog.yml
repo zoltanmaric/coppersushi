@@ -17,6 +17,14 @@ published_fit:
     kedro-viz:
       layer: Models and forecasts
 
+day_ahead_price_features: &table
+  type: forecasts.kedro.price_flow.datasets.PriceTable
+  file_format: parquet
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
 prepare_training_features.delivery_quarters: &training_table
   type: forecasts.kedro.price_flow.datasets.StandaloneTrainingTable
   versioned: true
@@ -117,7 +125,7 @@ requested_price_features:
       layer: Model inputs
 
 final_forecast:
-  file_format: parquet
+  <<: *table
   type: forecasts.kedro.price_flow.datasets.StandaloneForecastTable
   selection: *standalone_fit
   filepath: *final_forecast_path
@@ -125,11 +133,122 @@ final_forecast:
     kedro-viz:
       layer: Models and forecasts
 
-verified_price_snapshot:
+verified_price_snapshot: &verified_prices
   type: forecasts.kedro.price_flow.datasets.VerifiedPriceSnapshot
   filepath: ${runtime_params:snapshot_path,${globals:snapshot_path}}
   config_path: ${runtime_params:config_path,${globals:config_path}}
 
+recorded_price_snapshot:
+  <<: *verified_prices
+  config_path: ${runtime_params:backtest_output,${globals:backtest_output}}/config.json
+
+day_ahead_forecasts:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/evaluation_predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+evaluate_forecasts.scored_predictions:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/predictions.parquet
+  metadata:
+    kedro-viz:
+      layer: Evaluation
+
+restore_fit_source:
+  type: forecasts.evaluation.fit_dataset.RestoreFitDataset
+  filepath: ${runtime_params:restore_models,${globals:restore_models}}
+
+published_fits:
+  type: forecasts.evaluation.fit_dataset.FitBundleDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}
+  metadata:
+    kedro-viz:
+      layer: Models and forecasts
+
+evaluation_report:
+  type: json.JSONDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/report.json
+
+quarter_trace:
+  type: forecasts.evaluation.trace.QuarterTraceDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/quarter_trace.json
+
 '{intermediate}':
   type: MemoryDataset
   copy_mode: assign
+
+train_model.training_windows: &fit_component
+  type: forecasts.evaluation.fit_dataset.FitComponentDataset
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}
+  component: training_windows
+
+train_model.price_models:
+  <<: *fit_component
+  component: price_models
+
+train_model.seasonal_references:
+  <<: *fit_component
+  component: seasonal_references
+
+forecast_delivery_days.scheduled_fits:
+  <<: *fit_component
+  component: scheduled_fits
+
+train_model.fit_labels: &fit_partitions
+  type: forecasts.kedro.price_flow.datasets.FitPartitionedTable
+  path: ${runtime_params:backtest_output,${globals:backtest_output}}/fit_labels
+  dataset:
+    type: polars.EagerPolarsDataset
+    file_format: parquet
+    save_args:
+      compression: zstd
+  filename_suffix: .parquet
+  overwrite: true
+
+train_model.training_rows:
+  <<: *fit_partitions
+  path: ${runtime_params:backtest_output,${globals:backtest_output}}/training_rows
+
+forecast_delivery_days.forecast_quarters:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/forecast_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.delivery_quarters:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/delivery_quarters.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.as_of_price_features:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/as_of_price_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.calendar_features:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/calendar_features.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.selected_price_revisions:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/selected_price_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs
+
+prepare_day_ahead_features.lag_revisions:
+  <<: *table
+  filepath: ${runtime_params:backtest_output,${globals:backtest_output}}/lag_revisions.parquet
+  metadata:
+    kedro-viz:
+      layer: Model inputs

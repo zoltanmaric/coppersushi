@@ -11,7 +11,7 @@ from kedro.io.core import VersionNotFoundError
 from kedro.pipeline import Pipeline
 from polars.exceptions import PolarsError
 
-from forecasts.kedro.price_flow.datasets import (DeliveryFeatureTable, PriceTable, PublishedFitDataset,
+from forecasts.kedro.price_flow.datasets import (DeliveryFeatureTable, FitPartitionedTable, PriceTable, PublishedFitDataset,
                                                StandaloneForecastTable, StandaloneTrainingTable, VerifiedPriceSnapshot)
 
 
@@ -41,7 +41,7 @@ class ReplayStatsHook:
         self._refresh(catalog)
 
     def _refresh(self, catalog: DataCatalog) -> None:
-        table_types = (PriceTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
+        table_types = (PriceTable, FitPartitionedTable, VerifiedPriceSnapshot, DeliveryFeatureTable, StandaloneTrainingTable, StandaloneForecastTable)
         stats: dict[str, dict[str, int]] = {}
         for name in sorted(catalog.filter(by_type=[*table_types, PublishedFitDataset])):
             dataset = catalog[name]

@@ -7,11 +7,16 @@ import numpy as np
 
 from forecasts.config import RunConfig
 from forecasts.model.coverage import require_static_features
-from forecasts.model.contracts import DayForecast, Predictor, Reference
+from forecasts.model.contracts import DayForecast, FloatArray, Predictor, Reference
 from pandera.typing.polars import DataFrame
 from forecasts.model.tables import Features
 from forecasts.model.features import feature_matrix
 from forecasts.model.reference import predict_reference
+
+
+def count_quantile_crossings(raw: FloatArray) -> int:
+    """Count quarters with at least one pair of adjacent quantiles out of order."""
+    return int((np.diff(raw, axis=1) < 0).any(axis=1).sum())
 
 
 def predict_day(rows: DataFrame[Features], models: Mapping[str, Predictor], reference: Reference,
@@ -36,6 +41,6 @@ def predict_day(rows: DataFrame[Features], models: Mapping[str, Predictor], refe
         except (CatBoostError, ValueError) as error:
             raise ValueError(f"{name} prediction failed for {day}: {error}") from error
         raw[name], predictions[name] = q, np.sort(q, axis=1)
-        crossing[name] = int((np.diff(q, axis=1) < 0).any(axis=1).sum())
+        crossing[name] = count_quantile_crossings(q)
     predictions["reference"] = ref
     return DayForecast(raw, predictions, {}, crossing, config.model_method, "")

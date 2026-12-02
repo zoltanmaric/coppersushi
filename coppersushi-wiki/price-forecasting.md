@@ -23,4 +23,4 @@ The [research index](price-forecasting/research/index.md) owns proposals, relati
 
 ## Inspecting price features
 
-[Standalone Kedro training and inference](../forecasts/kedro/README.md) read the verified price snapshot. Each job builds features with the same point-in-time selection, lag matching and calendar operations. During both Berlin clock transitions the inference rows match the training inputs for the same delivery day, including all 92 spring or 100 autumn quarters. A forecast’s fit ID selects its immutable training evidence in Viz.
+The [default Kedro graph](../forecasts/kedro/README.md) runs the full evaluation from the verified snapshot through scoring. The evaluation CLI and the tracked Metaflow runner execute that graph. Each issued row records the identity of its serving fit. Scoring and quarter inspection check that identity against the published bundle, so replacing a fit for the same date cannot silently change the attribution. The inspector reads the saved feature, forecast, score, label and revision datasets from the same catalog as the backtest. Historical SMARD publication timing is assumed.

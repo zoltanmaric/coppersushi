@@ -10,36 +10,49 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
-from forecasts.evaluation.contracts import BacktestPredictions, EvaluationResult, Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import Predictions, ScoredPredictions
 from forecasts.inputs.input_types import PriceSeries, Report
 from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import structural_lag_gap
+from forecasts.model.prediction import count_quantile_crossings
 
 
 QUANTILES = np.array(FIXED_QUANTILES)
 
 
-def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
-                    config: RunConfig) -> EvaluationResult:
-    """Join realised prices only after prediction, then score common target rows.
+def match_realised_prices(rows: DataFrame[Predictions], truth: PriceSeries,
+                          config: RunConfig) -> DataFrame[ScoredPredictions]:
+    """Pair every fixed forecast with its realised price after checking coverage."""
+    _require_scoring_quarters(rows, config)
+    _require_realised_prices(truth, config.evaluation_start, config.end_exclusive)
+    return _join_truth(rows, truth)
 
-    Require the complete registered grid, baseline and benchmark forecasts and realised
-    prices before calculating any score.
-    """
-    require_quarters(backtest.rows["delivery_utc"], config.evaluation_start, config.end_exclusive,
+
+def _require_scoring_quarters(rows: pl.DataFrame, config: RunConfig) -> None:
+    require_quarters(rows["delivery_utc"], config.evaluation_start, config.end_exclusive,
                      "Evaluation forecast delivery grid")
-    if backtest.failures:
-        raise ValueError(f"Static scoring rejects prediction failures: {backtest.failures[0]}")
-    fallback = backtest.rows.filter((pl.col("selected_model") != config.model_method) | (pl.col("fallback_reason") != ""))
+    if not rows["delivery_date"].equals(rows["delivery_utc"].dt.convert_time_zone("Europe/Berlin").dt.date()):
+        raise ValueError("Scored delivery date differs from its physical Berlin quarter")
+    fallback = rows.filter((pl.col("selected_model") != config.model_method) | (pl.col("fallback_reason") != ""))
     if not fallback.is_empty():
         row = fallback.select("delivery_date", "selected_model", "fallback_reason").row(0, named=True)
         raise ValueError(f"Static scoring rejects a fallback on {row['delivery_date']}: "
                          f"{row['selected_model']} {row['fallback_reason']}")
-    _require_recorded_inputs(backtest.rows)
-    _require_realised_prices(truth, config.evaluation_start, config.end_exclusive)
-    predictions = _join_truth(backtest.rows, truth)
+    _require_recorded_inputs(rows)
+
+
+def evaluation_summary(predictions: DataFrame[ScoredPredictions], folds: list[Report], config: RunConfig) -> Report:
+    """Compare model and reference forecasts on the same realised delivery quarters."""
+    predictions = ScoredPredictions.validate(predictions)
+    _require_scoring_quarters(predictions, config)
+    missing = predictions.filter(pl.col("target_missing") == 1)
+    if missing.height:
+        first = cast(datetime, missing["delivery_utc"].min())
+        raise ValueError(f"Missing realised scoring target for {missing.height} quarters, first {first.isoformat()}")
+    crossings = {name: count_quantile_crossings(predictions.select(
+        [f"{name}_raw_q{q}" for q in config.quantiles]).to_numpy()) for name in config.features}
     names = [config.model_method, "reference"]
     monthly: Report = {}
     grouped = predictions.with_columns(pl.col("delivery_date").dt.strftime("%Y-%m").alias("_month"))
@@ -57,14 +70,14 @@ def score_forecasts(backtest: BacktestPredictions, truth: PriceSeries,
             predictions["delivery_date"].to_list(), config.bootstrap),
         "delivery_rows": len(predictions), "scored_rows": len(predictions),
         "missing_truth": 0, "forecast_coverage": 1.,
-        "fallback_rows": {}, "prediction_failures": backtest.failures,
-        "raw_crossing_rows": backtest.crossing_rows,
-        "raw_crossing_fraction": {name: count / len(predictions) for name, count in backtest.crossing_rows.items()},
-        "folds": backtest.folds, "timing_limits": {"prices": TIMING["prices"]},
+        "fallback_rows": {}, "prediction_failures": [],
+        "raw_crossing_rows": crossings,
+        "raw_crossing_fraction": {name: count / len(predictions) for name, count in crossings.items()},
+        "folds": folds, "timing_limits": {"prices": TIMING["prices"]},
         "limitations": ["Retrospective single-year evaluation; January–September 2026 was inspected in the earlier baseline.",
                         "Historical price availability is assumed.",
                         "Intervals are marginal per quarter; no trading-profitability or daily-readiness claim."]}
-    return EvaluationResult(predictions, report)
+    return report
 
 
 def wis(y: ArrayLike, q: ArrayLike) -> FloatArray:
@@ -134,7 +147,7 @@ def _require_realised_prices(truth: Mapping[datetime, float | None], start: date
                      start, end, "Realised SMARD prices for scoring")
 
 
-def _require_recorded_inputs(rows: DataFrame[Predictions]) -> None:
+def _require_recorded_inputs(rows: pl.DataFrame) -> None:
     """Reject missing inputs recorded during prediction before starting scoring."""
     flags = [*PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE]
     missing = rows.filter(pl.any_horizontal(pl.col(flags) == 1))

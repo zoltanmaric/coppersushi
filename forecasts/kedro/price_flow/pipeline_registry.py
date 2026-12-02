@@ -5,17 +5,16 @@ from datetime import date, timedelta
 from kedro.pipeline import Node, Pipeline
 from pandera.typing.polars import DataFrame
 
-import pandera.polars as pa
-import polars as pl
+from forecasts.evaluation.trace import quarter_inspection_pipeline
+from forecasts.evaluation.workflow import backtest_pipeline
 from forecasts.evaluation.contracts import Predictions
-from forecasts.model.prediction import predict_day
 from forecasts.market import cutoff, require_quarters
 from forecasts.model.price_features import RequestedQuarters
 from forecasts.model.tables import Features
 from forecasts.kedro.price_flow.datasets import PublishedFit
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.backtest import prediction_table
+from forecasts.evaluation.backtest import forecast_day_ahead_prices
 from forecasts.model.features import historical_feature_request, period_feature_operation, requested_quarters
 from forecasts.model.training import model_training, training_feature_requests
 from forecasts.model.window import TrainingWindow, required_training_window
@@ -51,21 +50,14 @@ def _validate_fit(fit: PublishedFit, window: TrainingWindow, config: RunConfig) 
     return fit
 
 
-class IssuedPredictions(Predictions):
-    """Forecast quarters attributed to the selected published fit."""
-    fit_id: str = pa.Field(str_length={"min_value": 1})
-
-
 def forecast_with_fit(rows: DataFrame[Features], fit: PublishedFit, config: RunConfig,
-                      delivery_date: date) -> DataFrame[IssuedPredictions]:
+                      delivery_date: date) -> DataFrame[Predictions]:
     day = _delivery_day(delivery_date, config)
     require_quarters(rows["delivery_utc"], day, day + timedelta(days=1), "Requested delivery features")
     if rows["information_cutoff_utc"].unique().to_list() != [cutoff(day)]:
         raise ValueError(f"Forecast features do not match the information cutoff for {day}")
     _validate_fit(fit, required_training_window(day, config.train_start), config)
-    forecast = predict_day(rows, fit.models, fit.reference, fit.config)
-    result = prediction_table(rows, forecast, fit.window.end_exclusive, fit.config)
-    return IssuedPredictions.validate(result.with_columns(pl.lit(fit.fit_id).alias("fit_id")))
+    return forecast_day_ahead_prices(rows, fit.models, fit.reference, fit.window.end_exclusive, fit.fit_id, fit.config)
 
 
 def register_pipelines() -> dict[str, Pipeline]:
@@ -90,6 +82,10 @@ def register_pipelines() -> dict[str, Pipeline]:
     ], namespace="build_day_ahead_price_features", inputs={"prices": "verified_price_snapshot", config: config},
        parameters={"delivery_date", "require_complete"}, outputs={shared: "requested_price_features"})
     forecast = table_node(forecast_with_fit, ["requested_price_features", "published_fit", config, day], "final_forecast")
-    inference = delivery_features + Pipeline([forecast])
-    train = training_features + training
-    return {"__default__": train + inference, "training": train, "inference": inference}
+    backtest = backtest_pipeline()
+    return {
+        "__default__": backtest,
+        "inspect_quarter": quarter_inspection_pipeline(),
+        "training": training_features + training,
+        "inference": delivery_features + Pipeline([forecast]),
+    }
