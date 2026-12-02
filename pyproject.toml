@@ -121,6 +121,11 @@ root_packages = ["forecasts", "coppersushi"]
 name = "Forecast components have acyclic sibling imports"
 type = "acyclic_siblings"
 ancestors = ["forecasts"]
+# The Python entry point binds storage to the two public graphs at runtime.
+ignore_imports = [
+    "forecasts.evaluation.workflow -> forecasts.pipelines.backtest.pipeline",
+    "forecasts.evaluation.workflow -> forecasts.pipelines.evaluate_model_versions.pipeline",
+]
 
 [[tool.importlinter.contracts]]
 name = "Copper Sushi components have acyclic sibling imports"
