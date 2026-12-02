@@ -36,6 +36,8 @@ flowchart TB
 
 The [collector](data_sources/collect_market_editions.py) checks the publisher’s saved cooldown before each request. An active cooldown defers the poll.
 
+SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Before 14:00 market time the collector records that response as pending. From 14:00 it reports a missing file or missing delivery intervals as a failure. Valid prices remain available in the archive.
+
 ## Write and read an edition
 
 1. Save the response with [`save_response`](data_sources/responses.py). It returns the receipt once the raw bytes are durable. A transport error goes through `save_failure`.
@@ -47,7 +49,7 @@ Use `read_editions(client, bucket, day, cutoff)` for the validated tables. S3 re
 
 [`read_response`](data_sources/responses.py) returns the receipt and exact archived bytes, including an empty body or an HTTP error page. A transport failure raises `NoResponseBody` with the recorded reason. A parse failure leaves the raw bytes available for inspection.
 
-[`read_day_diagnostics`](data_sources/responses.py) returns failures recorded by cutoff. A raw receipt alone means the outcome is still unknown.
+[`read_day_diagnostics`](data_sources/responses.py) returns pending publications and failures recorded by cutoff. A raw receipt alone means the outcome is still unknown.
 
 Each [publisher client](data_sources/collect_market_editions.py) handles one feed. An empty auction series records zero observations. A failed request retains its diagnostics. The collector stores a publisher’s retry time before reading the response body. If the body stalls, the failure receipt retains the HTTP status and safe headers. If a response echoes a credential, the collector redacts it and records a failure.
 

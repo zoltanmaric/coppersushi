@@ -93,24 +93,28 @@ def _checked_receipt(fields: dict[str, object], attempt_id: UUID) -> Receipt:
 
 
 def save_diagnostic(client: "S3Client", bucket: str, outcome: AttemptOutcome) -> None:
-    """Record a diagnosed failure for point-in-time lookup by delivery day."""
-    if outcome.outcome != "failed":
-        raise ValueError("Only failed attempts have a separate diagnostic")
+    """Record a pending publication or diagnosed failure for point-in-time lookup by delivery day."""
+    if outcome.outcome not in ("pending", "failed"):
+        raise ValueError("Only pending or failed attempts have a separate diagnostic")
     key = _diagnostic_key(outcome)
     put_once(client, bucket, key, outcome.model_dump_json().encode())
 
 
 def read_day_diagnostics(client: "S3Client", bucket: str, delivery_day: date, cutoff: datetime) -> list[AttemptOutcome]:
-    """Find a day's diagnosed failures that were visible to the reader by cutoff."""
+    """Find a day's pending publications and diagnosed failures that were visible to the reader by cutoff."""
     if cutoff.utcoffset() is None:
         raise ValueError("A diagnostic lookup requires an aware cutoff")
-    return _read_diagnostics(client, bucket, delivery_day, cutoff=cutoff)
+    records = [
+        record for prefix in ("market-data/outcomes", "market-data/pending")
+        for record in _read_diagnostics(client, bucket, delivery_day, prefix, cutoff=cutoff)
+    ]
+    return sorted(records, key=lambda record: (record.completed_at, record.attempt_id))
 
 
 def read_invocation_failures(client: "S3Client", bucket: str, delivery_day: date, invocation_id: UUID,
                              cooldown_attempts: tuple[UUID, ...] = ()) -> list[AttemptOutcome]:
     """Read actionable failures from earlier executions of the same asynchronous event."""
-    records = _read_diagnostics(client, bucket, delivery_day, invocation_id=invocation_id)
+    records = _read_diagnostics(client, bucket, delivery_day, "market-data/outcomes", invocation_id=invocation_id)
     unfinished = set(cooldown_attempts).difference(record.attempt_id for record in records)
     if unfinished:
         attempts = ", ".join(str(attempt) for attempt in sorted(unfinished))
@@ -130,12 +134,13 @@ def record_timeout_only_execution(client: "S3Client", bucket: str, invocation_id
 
 def _diagnostic_key(outcome: AttemptOutcome) -> str:
     group = f"{outcome.invocation_id}/" if outcome.invocation_id is not None else ""
-    return f"market-data/outcomes/{outcome.delivery_day}/{group}{outcome.attempt_id}.json"
+    prefix = "market-data/pending" if outcome.outcome == "pending" else "market-data/outcomes"
+    return f"{prefix}/{outcome.delivery_day}/{group}{outcome.attempt_id}.json"
 
 
-def _read_diagnostics(client: "S3Client", bucket: str, delivery_day: date, *,
+def _read_diagnostics(client: "S3Client", bucket: str, delivery_day: date, namespace: str, *,
                       cutoff: datetime | None = None, invocation_id: UUID | None = None) -> list[AttemptOutcome]:
-    prefix = f"market-data/outcomes/{delivery_day}/"
+    prefix = f"{namespace}/{delivery_day}/"
     if invocation_id is not None:
         prefix += f"{invocation_id}/"
     found = []
@@ -149,7 +154,7 @@ def _read_diagnostics(client: "S3Client", bucket: str, delivery_day: date, *,
                 record = AttemptOutcome.model_validate_json(stream.read())
             if record.delivery_day != delivery_day or key != _diagnostic_key(record):
                 raise ValueError(f"Attempt index identity mismatch at {key}")
-            if record.outcome == "failed" and (cutoff is None or record.completed_at <= cutoff):
+            if cutoff is None or record.completed_at <= cutoff:
                 found.append(record)
     return sorted(found, key=lambda outcome: (outcome.completed_at, outcome.attempt_id))
 

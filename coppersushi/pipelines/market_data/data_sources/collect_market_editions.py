@@ -66,9 +66,10 @@ def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_
             break
         _LOG.info("poll_started %s", _scope(poll))
         outcome = _collect(client, bucket, poll, clock, invocation_id)
-        if outcome.outcome == "failed":
+        if outcome.outcome in ("failed", "pending"):
             outcome = outcome.model_copy(update={"invocation_id": invocation_id})
-            _LOG.error("poll_failed %s reason=%s", _scope(poll), outcome.diagnostic)
+            level = logging.ERROR if outcome.outcome == "failed" else logging.INFO
+            _LOG.log(level, "poll_%s %s reason=%s", outcome.outcome, _scope(poll), outcome.diagnostic)
             with _archive_write(poll, "save_diagnostic"):
                 save_diagnostic(client, bucket, outcome)
         else:
@@ -132,6 +133,12 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
             raise ValueError("Publisher echoed a credential; original bytes were redacted")
         if partial:
             raise ValueError("HTTP response was truncated during transfer")
+        if (poll.publisher == "smard" and status == HTTPStatus.NOT_FOUND and not body
+                and day.date.weekday() == 0):
+            deadline = smard_auction_prices.publication_deadline(day)
+            if received.astimezone(day.zone).date() == deadline.date() and received < deadline:
+                return AttemptOutcome(**scope, completed_at=received, outcome="pending", rows=0,
+                                      diagnostic=f"HTTP 404: weekly file unavailable; due {deadline.isoformat()}")
         if status == HTTPStatus.NOT_FOUND and poll.publisher == "electricity_maps" and b"No data for zone" in body:
             rows: Sequence[PriceRow | SpreadRow] = []
         elif status == HTTPStatus.BAD_REQUEST and poll.publisher == "entsoe" and entsoe_auction_prices.no_matching_data(body):
@@ -150,6 +157,12 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
             reason = _safe(str(error).encode(), secrets).decode(errors="replace")
             return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0,
                                   diagnostic=f"publish_edition: {reason}")
+    if poll.publisher == "smard" and received >= smard_auction_prices.publication_deadline(day):
+        missing = day.market_time_units().difference([row.interval for row in rows])
+        if len(missing):
+            return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=len(rows),
+                                  diagnostic=f"SMARD prices overdue: missing {len(missing)} intervals "
+                                             f"starting {missing[0].isoformat()}")
     return AttemptOutcome(**scope, completed_at=clock(), outcome="validated" if rows else "empty",
                           rows=len(rows), diagnostic=None)
 

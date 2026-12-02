@@ -64,7 +64,7 @@ class TrainingEditions:
 
     def _inventory(self) -> None:
         paginator = self.client.get_paginator("list_objects_v2")
-        for prefix in (f"market-data/editions/v{SCHEMA_VERSION}/", "market-data/outcomes/"):
+        for prefix in (f"market-data/editions/v{SCHEMA_VERSION}/", "market-data/outcomes/", "market-data/pending/"):
             for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
                 for item in page.get("Contents", []):
                     key = item["Key"]
