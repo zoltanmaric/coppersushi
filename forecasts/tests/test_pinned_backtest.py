@@ -45,19 +45,19 @@ def test_pinned_partial_runs_verify_settings_before_reusing_or_replacing_feature
             session.run(**selection)
 
     original, bound = snapshots[0]
-    run(original, bound, to_outputs=["day_ahead_price_features"])
+    run(original, bound, to_outputs=["backtest.day_ahead_features"])
     table = output / "features.parquet"
     before = table.stat().st_mtime_ns, digest(table)
     for snapshot, changed in (snapshots[1], (original, replace(bound, reference_min_errors=bound.reference_min_errors + 1))):
-        for selection in ({"to_outputs": ["day_ahead_price_features"]},
-                          {"from_inputs": ["day_ahead_price_features"], "to_outputs": ["forecast_delivery_days.forecast_quarters"]}):
+        for selection in ({"to_outputs": ["backtest.day_ahead_features"]},
+                          {"from_inputs": ["backtest.day_ahead_features"], "to_outputs": ["forecast_day_ahead_prices.evaluation_features"]}):
             with pytest.raises(ValueError, match="Different run settings or snapshot"):
                 run(snapshot, changed, **selection)
         with pytest.raises(ValueError, match="Different run settings or snapshot"):
             evaluate(reader(records), changed, output)
     assert (table.stat().st_mtime_ns, digest(table)) == before
     assert not (output / "forecast_quarters.parquet").exists()
-    run(original, bound, from_inputs=["day_ahead_price_features"], to_outputs=["forecast_delivery_days.forecast_quarters"])
+    run(original, bound, from_inputs=["backtest.day_ahead_features"], to_outputs=["forecast_day_ahead_prices.evaluation_features"])
     assert (output / "forecast_quarters.parquet").is_file()
 
 

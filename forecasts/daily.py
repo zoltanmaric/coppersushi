@@ -30,6 +30,7 @@ from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.market_archive import ArchiveHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
+from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.inputs.snapshot import read_local
 from forecasts.model.features import live_feature_request, historical_feature_request
 from forecasts.model.training import PublishedFit, read_model_files
@@ -141,6 +142,15 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
             raise ValueError(f"Invalid training coverage in fit {manifest.run_id} for {fold}; expected {expected} quarters")
     reference = _SavedReference.model_validate_json(reference_file.read_bytes()).to_reference(config)
     models = read_model_files(model_dir, config.features.keys(), verify_model=verify)
+    model_hashes = {path.name: manifest.artifacts[path.relative_to(run).as_posix()]
+                    for path in [reference_file, failures_file, *(model_dir / f"{name}.cbm" for name in models)]}
+    training_rows = manifest.training_rows if monthly_bundle else sum(1 for _ in quarters(window.start, fold))
+    fingerprint = version_fingerprint(model_hashes, config.snapshot_id, window.start, fold,
+                                      window.label_cutoff_utc, training_rows)
+    model_version = version_id(fold, fingerprint)
+    if manifest.model_version_id is not None or manifest.model_fingerprint is not None:
+        if manifest.model_version_id != model_version or manifest.model_fingerprint != fingerprint:
+            raise ValueError(f"Model identity differs from verified artifacts for {fold}")
     fit_manifest_digest = digest(run / "manifest.json")
     reader: PriceHistoryReader
     input_evidence: Report
@@ -151,7 +161,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         return {
             "delivery_date": day.isoformat(), "status": "missed", "mode": mode,
             "recorded_at": datetime.now(timezone.utc).isoformat(), "deadline": deadline.isoformat(),
-            "input_cutoff": input_cutoff.isoformat(), "run_id": manifest.run_id, "fit_month": fold.isoformat(),
+            "input_cutoff": input_cutoff.isoformat(), "run_id": manifest.run_id, "fit_month": fold.isoformat(), "model_version_id": model_version,
             "run_manifest_sha256": fit_manifest_digest, "reason": reason, **evidence,
         }
 
@@ -196,7 +206,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         input_evidence = {"snapshot_id": snapshot_manifest["snapshot_id"]}
         reader = InputReader(tables)
     request = historical_feature_request(day, require_complete=True) if replay else live_feature_request(day, input_cutoff, require_complete=True)
-    fit = PublishedFit(models, reference, window, config, manifest.run_id)
+    fit = PublishedFit(models, reference, window, config, model_version)
     forecast = run_inference(reader, fit, request)
     created = datetime.now(timezone.utc)
     if not replay and created > deadline:
@@ -208,12 +218,12 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         "created_at": created.isoformat(), "deadline": deadline.isoformat(),
         "input_cutoff": input_cutoff.isoformat(),
         **input_evidence, "training_snapshot_id": config.snapshot_id,
-        "run_id": manifest.run_id, "fit_month": fold.isoformat(),
+        "run_id": manifest.run_id, "fit_month": fold.isoformat(), "model_version_id": model_version,
         "run_manifest_sha256": fit_manifest_digest,
         "prediction_revision": checkout_identity()[0],
         "source_sha256": source_hashes(source),
         "pixi_lock_sha256": digest(source.parent / "pixi.lock"),
-        "quantiles": config.quantiles, "method": config.model_method,
+        "quantiles": config.quantiles, "method": config.model_method, "selected_model": PRICE_MODEL,
         "quarters": [{"delivery_utc": ts.isoformat(), "prices": prices, "reference": reference_prices}
                      for ts, prices, reference_prices in forecast.select(
                          "delivery_utc",
@@ -393,6 +403,8 @@ class _Edition(BaseModel):
     input_cutoff: AwareDatetime
     training_snapshot_id: _Digest
     run_id: _Nonempty
+    model_version_id: _Nonempty | None = None
+    selected_model: Literal["catboost-price-lags"] | None = None
     fit_month: date
     run_manifest_sha256: _Digest
     prediction_revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
@@ -484,6 +496,8 @@ class RunManifest(BaseModel):
     model_config = ConfigDict(strict=True)
     run_id: _Nonempty
     artifacts: dict[str, _Digest]
+    model_version_id: _Nonempty | None = None
+    model_fingerprint: _Digest | None = None
     kind: str | None = None
     fit_day: date | None = None
     training_window: TrainingWindow | None = None

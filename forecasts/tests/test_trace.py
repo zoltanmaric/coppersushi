@@ -12,12 +12,12 @@ import pytest
 
 from forecasts.catalog import forecast_catalog
 from forecasts.config import SnapshotId
-from forecasts.evaluation.contracts import Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
 from forecasts.evaluation.fit_dataset import FitBundleDataset
-from forecasts.evaluation.score_pipeline import compare_forecasts, join_realised_prices
+from forecasts.evaluation.score_pipeline import score_forecasts, join_price_actuals
 from forecasts.provenance import digest
 from forecasts.tests.test_evaluation import config, history, reader
-from forecasts.evaluation.trace import inspect_forecast_quarter, quarter_inspection_pipeline
+from forecasts.evaluation.trace import read_forecast_trace, inspect_delivery_interval
 from forecasts.evaluation.workflow import evaluate
 from forecasts.inputs.tests.test_snapshot import write_snapshot
 from forecasts.market import cutoff
@@ -39,13 +39,13 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
     output = tmp_path / "backtest"
     evaluate(reader(records), settings, output)
 
-    trace = inspect_forecast_quarter(output, snapshot, delivery)
+    trace = read_forecast_trace(output, snapshot, delivery)
     # The original declaration settings may no longer be present after collection.
     catalog = forecast_catalog({"config_path": str(tmp_path / "removed-settings.json"),
                                 "backtest_output": str(output), "snapshot_path": str(snapshot)})
     catalog["params:delivery_utc"] = MemoryDataset(data=delivery)
-    SequentialRunner().run(quarter_inspection_pipeline(), catalog)
-    assert catalog.load("quarter_trace") == trace.model_dump(mode="json")
+    SequentialRunner().run(inspect_delivery_interval(), catalog)
+    assert catalog.load("forecast_trace") == trace.model_dump(mode="json")
     assert trace.training_window.end_exclusive == date(2026, 4, 1)
     assert trace.scoring_truth.version_id == late["version_id"]
     assert trace.later_training_label is not None
@@ -71,7 +71,7 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
             pl.when(pl.col(key) == source_time).then(pl.lit(replacement)).otherwise(pl.col(column)).alias(column))
         changed.write_parquet(path)
         with pytest.raises(ValueError, match=reason):
-            inspect_forecast_quarter(output, snapshot, delivery)
+            read_forecast_trace(output, snapshot, delivery)
         path.write_bytes(saved)
 
     # Replace the native model and its published fingerprint together, leaving both saved forecasts intact.
@@ -83,16 +83,16 @@ def test_trace_distinguishes_eligible_training_label_from_final_truth(tmp_path: 
     fits[0]["files_sha256"][model.name] = digest(model)
     diagnostics.write_text(json.dumps(fits))
     replacement = FitBundleDataset(output).load()
-    assert replacement.fits[date(2026, 4, 1)].record.fit_id != trace.fit_id
+    assert replacement.fits[date(2026, 4, 1)].record.model_version_id != trace.model_version_id
     with pytest.raises(ValueError, match="Issued fit identity"):
-        inspect_forecast_quarter(output, snapshot, delivery)
+        read_forecast_trace(output, snapshot, delivery)
     issued = Predictions.validate(pl.read_parquet(output / "evaluation_predictions.parquet"))
     with pytest.raises(ValueError, match="Issued fit identity"):
-        join_realised_prices(issued, reader(records).price_snapshot, settings, replacement)
-    scored = ScoredPredictions.validate(pl.read_parquet(output / "predictions.parquet"))
+        join_price_actuals(issued, reader(records).price_snapshot, settings, replacement)
+    scored = ForecastsWithActuals.validate(pl.read_parquet(output / "predictions.parquet"))
     with pytest.raises(ValueError, match="Issued fit identity"):
-        compare_forecasts(scored, replacement, settings)
+        score_forecasts(scored, replacement, settings)
 
     model.write_bytes(b"replaced model")
     with pytest.raises((DatasetError, ValueError), match="checksum mismatch"):
-        inspect_forecast_quarter(output, snapshot, delivery)
+        read_forecast_trace(output, snapshot, delivery)

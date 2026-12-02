@@ -9,8 +9,9 @@ from numpy.typing import ArrayLike
 from pandera.typing.polars import DataFrame
 import polars as pl
 
+from forecasts.model.version import PRICE_MODEL
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
-from forecasts.evaluation.contracts import Predictions, ScoredPredictions
+from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
 from forecasts.inputs.input_types import PriceSeries, Report
 from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, quarters, require_quarters
@@ -21,8 +22,8 @@ from forecasts.model.coverage import structural_lag_gap
 QUANTILES = np.array(FIXED_QUANTILES)
 
 
-def match_realised_prices(rows: DataFrame[Predictions], truth: PriceSeries,
-                          config: RunConfig) -> DataFrame[ScoredPredictions]:
+def match_price_actuals(rows: DataFrame[Predictions], truth: PriceSeries,
+                          config: RunConfig) -> DataFrame[ForecastsWithActuals]:
     """Pair every fixed forecast with its realised price after checking coverage."""
     _require_scoring_quarters(rows, config)
     _require_realised_prices(truth, config.evaluation_start, config.end_exclusive)
@@ -34,7 +35,7 @@ def _require_scoring_quarters(rows: pl.DataFrame, config: RunConfig) -> None:
                      "Evaluation forecast delivery grid")
     if not rows["delivery_date"].equals(rows["delivery_utc"].dt.convert_time_zone("Europe/Berlin").dt.date()):
         raise ValueError("Scored delivery date differs from its physical Berlin quarter")
-    fallback = rows.filter((pl.col("selected_model") != config.model_method) | (pl.col("fallback_reason") != ""))
+    fallback = rows.filter((pl.col("selected_model") != PRICE_MODEL) | (pl.col("fallback_reason") != ""))
     if not fallback.is_empty():
         row = fallback.select("delivery_date", "selected_model", "fallback_reason").row(0, named=True)
         raise ValueError(f"Static scoring rejects a fallback on {row['delivery_date']}: "
@@ -47,9 +48,9 @@ def _count_quantile_crossings(raw: FloatArray) -> int:
     return int((np.diff(raw, axis=1) < 0).any(axis=1).sum())
 
 
-def evaluation_summary(predictions: DataFrame[ScoredPredictions], folds: list[Report], config: RunConfig) -> Report:
+def evaluation_summary(predictions: DataFrame[ForecastsWithActuals], folds: list[Report], config: RunConfig) -> Report:
     """Compare model and reference forecasts on the same realised delivery quarters."""
-    predictions = ScoredPredictions.validate(predictions)
+    predictions = ForecastsWithActuals.validate(predictions)
     _require_scoring_quarters(predictions, config)
     missing = predictions.filter(pl.col("target_missing") == 1)
     if missing.height:
@@ -61,7 +62,7 @@ def evaluation_summary(predictions: DataFrame[ScoredPredictions], folds: list[Re
     monthly: Report = {}
     grouped = predictions.with_columns(pl.col("delivery_date").dt.strftime("%Y-%m").alias("_month"))
     for (month,), subset in grouped.partition_by("_month", as_dict=True, maintain_order=True).items():
-        rows = cast(DataFrame[ScoredPredictions], subset.drop("_month"))
+        rows = cast(DataFrame[ForecastsWithActuals], subset.drop("_month"))
         monthly[month] = {
             "delivery_rows": len(rows), "missing_truth": 0,
             "forecast_coverage": 1., "metrics": _method_scores(rows, names, config)}
@@ -165,15 +166,15 @@ def _require_recorded_inputs(rows: pl.DataFrame) -> None:
                 raise ValueError(f"Static scoring rejects missing input {name} on {day} at {row['delivery_utc']}")
 
 
-def _join_truth(rows: DataFrame[Predictions], truth: PriceSeries) -> DataFrame[ScoredPredictions]:
+def _join_truth(rows: DataFrame[Predictions], truth: PriceSeries) -> DataFrame[ForecastsWithActuals]:
     outcomes = pl.DataFrame({"delivery_utc": list(truth), "target": list(truth.values())},
                             schema={"delivery_utc": pl.Datetime("us", "UTC"), "target": pl.Float64})
     joined = rows.join(outcomes, on="delivery_utc", how="left", maintain_order="left").with_columns(
         pl.col("target").is_null().cast(pl.Int64).alias("target_missing"))
-    return ScoredPredictions.validate(joined)
+    return ForecastsWithActuals.validate(joined)
 
 
-def _method_scores(rows: DataFrame[ScoredPredictions], names: Sequence[str], config: RunConfig) -> Report:
+def _method_scores(rows: DataFrame[ForecastsWithActuals], names: Sequence[str], config: RunConfig) -> Report:
     return {name: metrics(rows["target"].to_numpy(),
                           rows.select([f"{name}_q{q}" for q in config.quantiles]).to_numpy(),
                           rows["delivery_date"].to_list()) for name in names}

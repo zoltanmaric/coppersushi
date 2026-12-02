@@ -17,8 +17,8 @@ from forecasts.inputs.prices import PriceHistory, read_prices
 from forecasts.inputs.sources import stamp
 from forecasts.model.tables import CalendarFeatures
 from forecasts.model.calendar import assemble_price_calendar, build_calendar_features, holidays
-from forecasts.model.price_features import (assemble_lag_features, build_price_features, match_cutoff_lags, match_lags,
-                                           summarize_cutoff_prices)
+from forecasts.model.price_features import (assemble_lag_features, build_price_features, match_price_lags, match_lags,
+                                           compute_price_lags_and_summaries)
 
 
 def price_history(values: Mapping[datetime, float | None]) -> DataFrame[PriceHistory]:
@@ -97,10 +97,10 @@ class FeatureSelectionTests(unittest.TestCase):
         selections = select_prices_at_cutoffs(snapshot, grid)
         self.assertEqual(selections.select("delivery_date", "version_id").rows(),
                          [(days[0], "first"), (days[1], "updated")])
-        matches = match_cutoff_lags(selections, grid)
+        matches = match_price_lags(selections, grid)
         self.assertEqual(matches.select("delivery_date", "lag_days", "version_id").rows(),
                          [(days[0], 1, "first"), (days[1], 7, "updated")])
-        prices = summarize_cutoff_prices(selections, grid, matches)
+        prices = compute_price_lags_and_summaries(selections, grid, matches)
         midnight = prices.filter(pl.col("delivery_utc").is_in(matches["delivery_utc"].implode()))
         self.assertEqual(midnight.select("price_lag_1", "price_day_1_mean", "price_lag_7", "price_day_7_mean").rows(),
                          [(14., 14., None, None), (None, None, 21., 21.)])

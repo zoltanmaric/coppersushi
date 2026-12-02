@@ -7,13 +7,13 @@ import polars as pl
 
 from forecasts.market import BERLIN, cutoff
 from forecasts.config import CALENDAR_COLUMNS, LAGS, PRICE_FEATURES, PRICE_UNAVAILABLE
-from forecasts.model.price_features import DeliveryQuarters, PriceFeatures, RequestedQuarters
+from forecasts.model.price_features import DeliveryQuarters, PriceFeatures, RequestedDeliveryIntervals
 from forecasts.model.tables import CalendarFeatures, Features
 
 CLOCK_COLUMNS = ("delivery_utc", "delivery_date", "information_cutoff_utc", "utc_offset_minutes", "clock_fold")
 
 
-def build_calendar_features(timestamps: Sequence[datetime] | DataFrame[DeliveryQuarters] | DataFrame[RequestedQuarters]) -> DataFrame[CalendarFeatures]:
+def build_calendar_features(timestamps: Sequence[datetime] | DataFrame[DeliveryQuarters] | DataFrame[RequestedDeliveryIntervals]) -> DataFrame[CalendarFeatures]:
     """Derive the Berlin clock and calendar from the physical delivery quarters."""
     if isinstance(timestamps, pl.DataFrame):
         deadlines = timestamps["information_cutoff_utc"].to_list()

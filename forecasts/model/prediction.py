@@ -5,6 +5,7 @@ from datetime import timedelta
 from catboost import CatBoostError
 import numpy as np
 
+from forecasts.model.version import PRICE_MODEL
 from forecasts.config import RunConfig
 from forecasts.model.coverage import require_static_features
 from forecasts.model.contracts import DayForecast, Predictor, Reference
@@ -37,4 +38,4 @@ def predict_day(rows: DataFrame[Features], models: Mapping[str, Predictor], refe
             raise ValueError(f"{name} prediction failed for {day}: {error}") from error
         raw[name], predictions[name] = q, np.sort(q, axis=1)
     predictions["reference"] = ref
-    return DayForecast(raw, predictions, {}, config.model_method, "")
+    return DayForecast(raw, predictions, {}, PRICE_MODEL, "")

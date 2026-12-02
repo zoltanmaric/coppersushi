@@ -96,7 +96,7 @@ class CollectedSnapshot:
     snapshot_id: SnapshotId
 
 
-def collect_declared_snapshot(declaration: SnapshotDeclaration, destination: Path | None) -> CollectedSnapshot:
+def publish_price_snapshot(declaration: SnapshotDeclaration, destination: Path | None) -> CollectedSnapshot:
     """Publish a complete manifest and tables together in a fresh directory."""
     if destination is None:
         raise ValueError("Pass --params=snapshot_path=<new directory> for the declared snapshot")
@@ -122,12 +122,12 @@ def collect_declared_snapshot(declaration: SnapshotDeclaration, destination: Pat
     return CollectedSnapshot(destination, snapshot_id)
 
 
-def bind_snapshot(run_settings: Report, snapshot: CollectedSnapshot) -> RunConfig:
+def bind_snapshot_to_run_config(run_settings: Report, snapshot: CollectedSnapshot) -> RunConfig:
     """Validate the experiment settings with the identity emitted by collection."""
     return RunConfig.from_dict({**run_settings, "snapshot_id": str(snapshot.snapshot_id)})
 
 
-def verify_collected_prices(snapshot: CollectedSnapshot) -> DataFrame[PriceVersions]:
+def load_verified_snapshot_prices(snapshot: CollectedSnapshot) -> DataFrame[PriceVersions]:
     """Reload and verify the persisted snapshot before its prices enter the backtest."""
     manifest, tables = read_local(snapshot.directory)
     if manifest["snapshot_id"] != snapshot.snapshot_id:
@@ -135,13 +135,17 @@ def verify_collected_prices(snapshot: CollectedSnapshot) -> DataFrame[PriceVersi
     return read_prices(tables["prices"])
 
 
+def prepare_backtest_snapshot() -> Pipeline:
+    """Publish snapshot prices and bind their identity to the effective configuration."""
+    return Pipeline([
+        Node(publish_price_snapshot, ["snapshot_declaration", "params:snapshot_destination"], "collected_snapshot"),
+        Node(bind_snapshot_to_run_config, ["backtest_settings", "collected_snapshot"], "snapshot_run_config"),
+        table_node(load_verified_snapshot_prices, "collected_snapshot", "verified_snapshot_prices"),
+    ], namespace="prepare_backtest_snapshot", inputs={"snapshot_declaration", "backtest_settings"},
+       parameters="snapshot_destination", outputs={"verified_snapshot_prices", "snapshot_run_config"})
+
+
 def create_pipeline() -> Pipeline:
-    """Feed the newly collected snapshot and bound settings to the standard backtest."""
-    collect_inputs = Pipeline([
-        Node(collect_declared_snapshot, ["snapshot_declaration", "params:snapshot_destination"], "collected_snapshot"),
-        Node(bind_snapshot, ["backtest_settings", "collected_snapshot"], "declared_run_config"),
-        table_node(verify_collected_prices, "collected_snapshot", "declared_prices"),
-    ], namespace="declare_snapshot", inputs={"snapshot_declaration", "backtest_settings"},
-       parameters="snapshot_destination", outputs={"declared_prices", "declared_run_config"})
-    return collect_inputs + Pipeline(backtest_pipeline(), inputs={
-        "verified_price_snapshot": "declared_prices", "forecast_run_config": "declared_run_config"})
+    """Feed the collected snapshot and bound settings to the standard backtest."""
+    return prepare_backtest_snapshot() + Pipeline(backtest_pipeline(), inputs={
+        "verified_price_snapshot": "verified_snapshot_prices", "forecast_run_config": "snapshot_run_config"})

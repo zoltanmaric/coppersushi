@@ -3,6 +3,7 @@
 import pandera.polars as pa
 import polars as pl
 
+from forecasts.model.version import PRICE_MODEL, SEASONAL_MODEL
 from forecasts.config import MODEL_METHOD, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES
 from forecasts.inputs.prices import UTC
 
@@ -13,10 +14,10 @@ class Predictions(pa.DataFrameModel):
     """Backtest rows with five ordered quantiles per method and no outcomes."""
     delivery_utc: UTC = pa.Field(unique=True)
     delivery_date: pl.Date
-    selected_model: str = pa.Field(isin=[*FORECAST_METHODS])
+    selected_model: str = pa.Field(isin=[PRICE_MODEL, SEASONAL_MODEL])
     fallback_reason: str
     fold: pl.Date
-    fit_id: str = pa.Field(str_length={"min_value": 1})
+    model_version_id: str = pa.Field(str_length={"min_value": 1})
 
     class Config:
         strict = True
@@ -40,7 +41,7 @@ class Predictions(pa.DataFrameModel):
             for method in FORECAST_METHODS for a, b in zip(QUANTILES, QUANTILES[1:])]))
 
 
-class ScoredPredictions(Predictions):
+class ForecastsWithActuals(Predictions):
     """Forecasts joined to nullable realised outcomes, including missing truth."""
     target: float = pa.Field(nullable=True)
     target_missing: int = pa.Field(isin=[0, 1])

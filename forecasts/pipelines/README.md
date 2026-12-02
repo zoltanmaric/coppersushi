@@ -18,16 +18,16 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 
 | Expand | Follow the data |
 |---|---|
-| **build_price_features** | Open the delivery quarters to see their information cutoffs. Follow the price-lag and Berlin calendar branches into the shared feature table. |
-| **train_model** | Follow each training window from eligible price revisions to labelled examples, then through the price model and seasonal reference to the published fit record. The partition previews show the latest fit date. The saved files under `fit_labels/` and `training_rows/` cover every fit. |
-| **forecast_delivery_days** | See which quarters were selected for prediction and which verified fit served them. **day_ahead_forecasts** contains the fixed quantiles before scoring. |
-| **evaluate_forecasts** | Open **scored_predictions** to see those quantiles alongside the realised price. **evaluation_report** compares the model and reference on the same quarters. |
+| **build_day_ahead_features** | Open the delivery quarters to see their information cutoffs. Follow the price-lag and Berlin calendar branches into the shared feature table. |
+| **prepare_scheduled_model_versions** | Open **training_schedule** for each training window and the delivery days it serves. **training_price_actuals_by_window** and **training_examples_by_window** show the eligible price revisions and paired examples for each window. Both the price model and seasonal reference accept **model_versions_to_restore** for replay. |
+| **forecast_day_ahead_prices** | Open **evaluation_features** to see the model inputs selected for evaluation and **scheduled_model_versions** to see which versions serve them. **backtest.day_ahead_forecasts** contains the fixed quantiles before scoring. |
+| **evaluate_forecasts** | Open **forecasts_with_actuals** to see those quantiles alongside the price actual. **evaluation_report** compares the model and reference on the same quarters. |
 
-**published_fits** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_quarter` pipeline records a new execution.
+**published_model_versions** contains the native models, reference, training windows and verified file fingerprints. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_delivery_interval` pipeline records a new execution.
 
 ## Backtest with a new snapshot
 
-Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **declared_prices** for a sample of the stored quarters, and **declared_run_config** for the settings used by the completed run. Both snapshot previews verify the saved snapshot against the output directory’s bound settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
+Use the **backtest_from_sources** pipeline in the same project. Its first operation collects the declared sources, verifies the saved snapshot and binds its ID to the run settings. Open **collected_snapshot** for the saved manifest, **verified_snapshot_prices** for a sample of the stored quarters, and **snapshot_run_config** for the settings used by the completed run. Both snapshot previews verify the saved snapshot against the output directory’s bound settings. The remaining operations are the default backtest. The run writes the bound settings to `config.json` in the evaluation output. A settings file for this pipeline can omit `snapshot_id`. If you reuse pinned settings, this pipeline explicitly replaces their snapshot ID with the newly collected one.
 
 From `forecasts/`, choose fresh snapshot and result directories. The checked-in [declaration](../snapshot-declaration.json) uses the three [registered archives](../inputs/baseline-inputs.json) under the repository’s `data/forecasts/inputs/`.
 
@@ -56,15 +56,15 @@ pixi run --manifest-path ../pyproject.toml kedro run
 
 If binding itself failed, correct the settings and set their `snapshot_id` to the ID in `$FORECAST_SNAPSHOT/manifest.json` before using the pinned pipeline.
 
-## Follow one quarter
+## Follow one delivery interval
 
-Keep the same snapshot and output directory. The inspector reads the saved run configuration from that output and verifies the snapshot against it. Supply the physical start of a quarter with its UTC offset. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
+Keep the same snapshot and output directory. The inspector reads the saved run configuration from that output and verifies the snapshot against it. Supply the UTC-offset timestamp at the start of a delivery interval. For the registered run, Berlin midnight on September 30 is 22:00 UTC on September 29.
 
 ```sh
-pixi run --manifest-path ../pyproject.toml kedro run --pipeline inspect_quarter --params delivery_utc=2026-09-29T22:00:00Z
+pixi run --manifest-path ../pyproject.toml kedro run --pipeline inspect_delivery_interval --params delivery_utc=2026-09-29T22:00:00Z
 ```
 
-In Viz select **inspect_quarter** and open **quarter_trace**. The trace reads the saved feature row, forecast, score and fit evidence for that quarter. It reads the retained lag matches and eligible revisions, verifies them against the snapshot, and follows a later training label to its saved training example when one exists. Historical SMARD publication times can be assumed. The trace reports the available evidence.
+In Viz select **inspect_delivery_interval** and open **forecast_trace**. The trace reads the saved feature row, forecast, price actual and model version for that interval. It reads the retained lag matches and eligible revisions, verifies them against the snapshot, and follows a later training price actual to its saved training example when one exists. Historical SMARD publication times can be assumed. The trace reports the available evidence.
 
 ## Standalone training and inference
 
@@ -72,17 +72,17 @@ The [monthly fit command](../monthly_fit.py) and [daily issue command](../daily.
 
 To change a feature for all three workflows, start at [feature construction](../model/features.py). To change which price revision is eligible at a cutoff, follow [price selection](../inputs/selection.py) into the source for that run. Replay uses the snapshot’s availability evidence. Daily issuance uses [witnessed market receipts](../inputs/market_archive.py). Archive-backed monthly fitting [audits archive and frozen rows](../inputs/training_editions.py) at each training cutoff.
 
-The named **training** and **inference** pipelines build or load a versioned fit for an individual delivery day. They read the same verified snapshot as the backtest. The published fit records checksums for its native model files, reference, failure record and training price table. Loading the fit verifies those files. Inference checks it against its snapshot before serving predictions. Standalone feature and training Parquets record their producing snapshot ID. Delivery tables also record the requested coverage policy. Regenerate retained inputs when the snapshot or coverage policy changes, or when their footer lacks that evidence. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. To build only the inputs for prediction, run `kedro run --pipeline inference --to-outputs requested_price_features` with the same delivery date. After standalone training finishes, open **train_archive_fit.training_rows** for the saved feature values and labels used by that fit.
+The named **training** and **inference** pipelines train or load the model version serving the requested delivery day. They read the same verified snapshot as the backtest. The published model version records checksums for its native model files, reference, failure record and training price table. Loading the version verifies those files. Inference checks it against its snapshot before serving predictions. Standalone feature and training Parquets record their producing snapshot ID. Delivery tables also record the requested coverage policy. Regenerate retained inputs when the snapshot or coverage policy changes, or when their footer lacks that evidence. Expand feature preparation in either job to follow the same cutoff selection, lag matching and calendar join used by the backtest. To build only the inputs for prediction, run `kedro run --pipeline inference --to-outputs inference.day_ahead_features` with the same delivery date. After standalone training finishes, open **train_model_version.training_examples** for the features and price actuals used to train that version.
 
 ```mermaid
 flowchart LR
     snapshot[("Verified price snapshot")] --> train["Train on price revisions"]
     snapshot --> infer["Forecast a delivery day"]
-    train --> tables[("Training tables by fit version")]
-    train --> fit[("Published model and reference by fit version")]
+    train --> tables[("Training tables by model version")]
+    train --> fit[("Published model version")]
     fit --> infer
-    infer --> forecast[("Forecast quarters with issuing fit ID")]
-    tables --> viz["Inspect selected fit in Kedro-Viz"]
+    infer --> forecast[("Forecast intervals with model version ID")]
+    tables --> viz["Inspect model version in Kedro-Viz"]
     fit --> viz
     forecast --> viz
 ```
@@ -93,7 +93,7 @@ Use `FORECAST_SNAPSHOT` and `FORECAST_RUN_CONFIG` to select the snapshot and its
 # From forecasts, with the verified snapshot and its config selected
 pixi run --manifest-path ../pyproject.toml kedro run --pipeline training --params delivery_date=2026-09-30
 # Set fit_id to the version printed after Published fit.
-pixi run --manifest-path ../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-30 --load-versions "published_fit:$fit_id"
+pixi run --manifest-path ../pyproject.toml kedro run --pipeline inference --params delivery_date=2026-09-30 --load-versions "published_model_version:$fit_id"
 ```
 
 ### Use a fit saved by the earlier project layout
@@ -107,4 +107,4 @@ cp -Rn "forecasts/kedro/data/fits/monthly_fit/$fit_id" forecasts/data/fits/month
 
 Keep the directory names under each version intact. For existing issued editions and training previews, copy the old `data/issues/` and `data/training/` trees to their matching locations under `forecasts/data/`. The `FORECAST_BACKTEST_OUTPUT` variable can point directly at an earlier backtest directory. Use the same verified snapshot and run settings when reopening saved artifacts.
 
-Viz opens the fit ID saved in the selected day’s **final_forecast**. Set `FORECAST_PUBLISHED_FIT` to inspect a fit before issuance or to select a different fit. For a different delivery date, launch Viz with the same `--params delivery_date=YYYY-MM-DD` used for inference. Restart Viz after changing the pin or publishing a new fit. A full training run saves each intermediate under the fit version. A selective retrain retains the exact training tables it reads, including explicitly pinned inputs. Viz shows the tables the new run produced or consumed. Upstream operations skipped by that run have no table for its version. If the saved forecast was issued with another fit, its preview shows both IDs. Clear the pin to return to the issuing fit. Fits created before the training tables were versioned can show their saved models and reference only.
+Viz opens the fit ID saved in the selected day’s **inference.day_ahead_forecasts**. Set `FORECAST_PUBLISHED_FIT` to inspect a fit before issuance or to select a different fit. For a different delivery date, launch Viz with the same `--params delivery_date=YYYY-MM-DD` used for inference. Restart Viz after changing the pin or publishing a new fit. A full training run saves each intermediate under the fit version. A selective retrain retains the exact training tables it reads, including explicitly pinned inputs. Viz shows the tables the new run produced or consumed. Upstream operations skipped by that run have no table for its version. If the saved forecast was issued with another fit, its preview shows both IDs. Clear the pin to return to the issuing fit. Fits created before the training tables were versioned can show their saved models and reference only.

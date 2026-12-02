@@ -20,10 +20,11 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, m
 
 from forecasts.config import RunConfig
 from forecasts.inputs.input_types import Report
-from forecasts.inputs.snapshot import canonical, identity
+from forecasts.inputs.snapshot import canonical
 from forecasts.model.contracts import Reference
 from forecasts.model.training import model_artifact_names
 from forecasts.model.window import TrainingWindow, required_training_window
+from forecasts.model.version import version_fingerprint, version_id
 from forecasts.provenance import digest
 
 
@@ -43,7 +44,7 @@ class ScheduledFit(BaseModel):
         return self
 
 
-def plan_training_windows(config: RunConfig) -> dict[date, ScheduledFit]:
+def plan_training_schedule(config: RunConfig) -> dict[date, ScheduledFit]:
     days = (config.evaluation_start + timedelta(days=i)
             for i in range((config.end_exclusive - config.evaluation_start).days))
     return {window.end_exclusive: ScheduledFit(window=window, forecast_end_exclusive=max(group) + timedelta(days=1))
@@ -73,14 +74,16 @@ class FitRecord(FoldReport):
     files_sha256: dict[str, Fingerprint]
 
     @property
-    def fit_id(self) -> str:
-        """Fingerprint the fitted artifacts and their training evidence across evaluation slices."""
-        return identity({"files_sha256": self.files_sha256, "snapshot_id": self.snapshot_id,
-                         "train_start": self.train_start.isoformat(), "fit_day": self.first_delivery_day.isoformat(),
-                         "fit_cutoff": self.fit_cutoff.isoformat(), "training_rows": self.training_rows})
+    def model_fingerprint(self) -> str:
+        return version_fingerprint(self.files_sha256, self.snapshot_id, self.train_start, self.first_delivery_day,
+                                   self.fit_cutoff, self.training_rows)
+
+    @property
+    def model_version_id(self) -> str:
+        return version_id(self.first_delivery_day, self.model_fingerprint)
 
     def preview_fields(self) -> Report:
-        return {"fit_id": self.fit_id, **self.model_dump(mode="json")}
+        return {"model_version_id": self.model_version_id, **self.model_dump(mode="json")}
 
     def verify(self, plan: ScheduledFit, config: RunConfig) -> None:
         if (self.train_start != plan.window.start or self.first_delivery_day != plan.window.end_exclusive
@@ -128,11 +131,11 @@ class FitBundle:
     config: RunConfig
     fits: dict[date, LoadedFit]
 
-    def serving_fit(self, day: date, fold: date, fit_id: str) -> LoadedFit:
+    def serving_fit(self, day: date, fold: date, model_version_id: str) -> LoadedFit:
         fit = self.fits.get(fold)
         if fit is None or not max(self.config.evaluation_start, fold) <= day < fit.record.end_exclusive:
             raise ValueError(f"Fit {fold} did not serve delivery day {day}")
-        if fit_id != fit.record.fit_id:
+        if model_version_id not in (fit.record.model_version_id, fit.record.model_fingerprint):
             raise ValueError(f"Issued fit identity for delivery day {day} differs from published fit {fold}")
         return fit
 
@@ -141,7 +144,7 @@ class FitBundle:
                      if allow_evaluation_slice else self.config)
         if requested != expected:
             raise ValueError("Published fit training configuration or snapshot differs from the requested run")
-        if missing := plan_training_windows(expected).keys() - self.fits.keys():
+        if missing := plan_training_schedule(expected).keys() - self.fits.keys():
             raise ValueError(f"No preserved scheduled fit for {sorted(missing)}")
 
 
@@ -204,7 +207,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         if records is None or (isinstance(records, list) and records and all("config_sha256" not in r for r in records)):
             records = _verified_legacy_records(self.output, records, config)
         typed = TypeAdapter(list[FitRecord]).validate_json(json.dumps(records), strict=True)
-        plans = plan_training_windows(config)
+        plans = plan_training_schedule(config)
         if [r.first_delivery_day for r in typed] != list(plans):
             raise ValueError("Published fit dates disagree with the configured schedule")
         for record in typed:
@@ -232,7 +235,7 @@ class FitBundleDataset(AbstractDataset[FitBatch, FitBundle]):
         with TemporaryDirectory(dir=self.output) as temp:
             staging = Path(temp)
             source_config = canonical(data.config.to_dict())
-            expected = plan_training_windows(data.config)
+            expected = plan_training_schedule(data.config)
             if data.schedule != expected or not (expected.keys() == data.models.keys() == data.references.keys()):
                 raise ValueError("Published fits must cover the configured training schedule")
             records = []
@@ -313,7 +316,7 @@ class FitComponent(StrEnum):
     TRAINING_WINDOWS = "training_windows"
     PRICE_MODELS = "price_models"
     SEASONAL_REFERENCES = "seasonal_references"
-    SCHEDULED_FITS = "scheduled_fits"
+    SCHEDULED_FITS = "scheduled_model_versions"
 
 
 class FitComponentDataset(MemoryDataset):
@@ -340,7 +343,7 @@ class FitComponentDataset(MemoryDataset):
                 case FitComponent.SEASONAL_REFERENCES:
                     value = record["reference"]
                 case FitComponent.SCHEDULED_FITS:
-                    value = {"fit_id": fit.fit_id, "forecast_start": max(config.evaluation_start, day).isoformat(),
+                    value = {"model_version_id": fit.model_version_id, "forecast_start": max(config.evaluation_start, day).isoformat(),
                              "forecast_end_exclusive": record["end_exclusive"], "files_sha256": record["files_sha256"]}
             rows[day.isoformat()] = value
         return JSONPreview(json.dumps(rows))

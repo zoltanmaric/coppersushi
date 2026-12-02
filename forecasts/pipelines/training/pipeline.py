@@ -7,10 +7,10 @@ from kedro.pipeline import Node, Pipeline
 from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
 from forecasts.model.features import (
-    DeliveryDayFeatureRequest, build_feature_requests, build_price_features, prepare_delivery_intervals,
+    DeliveryDayFeatureRequest, build_feature_requests, build_day_ahead_features, prepare_delivery_intervals,
 )
 from forecasts.model.operations import execute
-from forecasts.model.training import TrainedFit, train_archive_fit
+from forecasts.model.training import TrainedFit, train_model_version
 from forecasts.model.window import TrainingWindow, required_training_window
 
 
@@ -25,15 +25,15 @@ def training_feature_requests(window: TrainingWindow) -> list[DeliveryDayFeature
 
 def create_pipeline() -> Pipeline:
     config = "forecast_run_config"
-    features = "day_ahead_price_features"
+    features = "day_ahead_features"
     return Pipeline([
         Node(resolve_training_window, [config, "params:delivery_date"], "training_window"),
         prepare_delivery_intervals(training_feature_requests, "training_window", "training"),
-        build_price_features("price_history", "training.delivery_intervals", "historical_price_features", "training"),
-        Pipeline(train_archive_fit(), namespace="train_archive_fit",
-                 inputs={"prices": "price_history", features: "historical_price_features",
+        build_day_ahead_features("price_history", "training.delivery_intervals", "training.day_ahead_features", "training"),
+        Pipeline(train_model_version(), namespace="train_model_version",
+                 inputs={"prices": "price_history", features: "training.day_ahead_features",
                          config: config, "training_window": "training_window"},
-                 outputs="published_fit"),
+                 outputs="published_model_version"),
     ])
 
 

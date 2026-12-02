@@ -20,6 +20,8 @@ from forecasts.inputs.prices import PriceVersions, read_prices
 from forecasts.inputs.snapshot import read_local, read_manifest
 from forecasts.provenance import digest
 from forecasts.model.window import TrainingWindow, required_training_window
+from forecasts.model.version import PRICE_MODEL, SEASONAL_MODEL, version_fingerprint, version_id
+from forecasts.market import quarters
 from forecasts.model.contracts import Reference
 from pydantic import TypeAdapter, ValidationError
 from forecasts.model.training import ModelFit, model_artifact_names, read_model_files, save_models
@@ -145,6 +147,15 @@ class FitPartitionedTable(PartitionedDataset):
 class PriceTable(EagerPolarsDataset):
     """Preserve null timestamps as JSON null when previewing a price revision."""
 
+    def load(self) -> pl.DataFrame:
+        frame = super().load()
+        if "fit_id" in frame.columns and "model_version_id" not in frame.columns:
+            frame = frame.rename({"fit_id": "model_version_id"})
+            if "selected_model" in frame.columns:
+                frame = frame.with_columns(pl.col("selected_model").replace(
+                    {"prices": PRICE_MODEL, "reference": SEASONAL_MODEL}))
+        return frame
+
     def parquet_stats(self) -> dict[str, int]:
         return _parquet_stats(Path(self._get_load_path()))
 
@@ -179,7 +190,8 @@ class StandaloneFitSelection:
     def issued_fit_id(self) -> str:
         if not self.forecast.is_file():
             raise FileNotFoundError(f"No forecast for {self.day}. Set FORECAST_PUBLISHED_FIT to inspect a trained fit.")
-        ids = pl.read_parquet(self.forecast, columns=["fit_id"])["fit_id"].unique()
+        column = "model_version_id" if "model_version_id" in pl.read_parquet_schema(self.forecast) else "fit_id"
+        ids = pl.read_parquet(self.forecast, columns=[column])[column].unique()
         if len(ids) != 1 or not isinstance(version := ids.item(), str):
             raise DatasetError(f"Expected one issuing fit ID in {self.forecast}")
         return version
@@ -188,7 +200,7 @@ class StandaloneFitSelection:
         version = self.issued_fit_id() if self.version is None else self.version
         if not version or version in {".", ".."} or Path(version).name != version:
             raise DatasetError("A published fit version must be one catalog version name")
-        path = self.store / version / self.store.name
+        path = self.version_path(version)
         manifest = json.loads((path / "manifest.json").read_bytes())
         config = self.config.load()
         saved = RunConfig.from_dict(manifest["config"])
@@ -199,6 +211,21 @@ class StandaloneFitSelection:
             raise DatasetError(f"Published fit {version} does not match the requested training window or configuration for {self.day}")
         self.verify_prices(manifest, saved, read_manifest(self.snapshot))
         return path
+
+    def version_path(self, version: str) -> Path:
+        if not version or version in {".", ".."} or Path(version).name != version:
+            raise DatasetError("A published fit version must be one catalog version name")
+        path = self.store / version / self.store.name
+        if path.is_dir() or "-de-lu-day-ahead-" not in version:
+            return path
+        matches = []
+        for candidate in sorted(self.store.glob(f"*/{self.store.name}/manifest.json")):
+            manifest = json.loads(candidate.read_bytes())
+            if manifest.get("model_version_id") == version:
+                matches.append((manifest["model_fingerprint"], candidate.parent))
+        if not matches or len({fingerprint for fingerprint, _ in matches}) != 1:
+            raise DatasetError(f"Unknown or ambiguous model version {version}")
+        return matches[0][1]
 
 
 def _fit_window(manifest: dict, config: RunConfig) -> TrainingWindow:
@@ -225,6 +252,14 @@ def _verify_fit_artifacts(path: Path, manifest: Report, config: RunConfig) -> No
             raise DatasetError(f"Published fit {fit_id} is missing {name}")
         if digest(artifact) != expected:
             raise DatasetError(f"Published fit {fit_id}: checksum mismatch for {name}")
+
+    if "model_version_id" in manifest or "model_fingerprint" in manifest:
+        window = _fit_window(manifest, config)
+        fingerprint = version_fingerprint(hashes, config.snapshot_id, window.start, window.end_exclusive,
+                                          window.label_cutoff_utc, manifest["training_rows"])
+        if (manifest.get("model_fingerprint") != fingerprint or
+                manifest.get("model_version_id") != version_id(window.end_exclusive, fingerprint)):
+            raise DatasetError(f"Invalid model version identity in {path}")
 
 
 class SnapshotBoundTable(PriceTable):
@@ -350,7 +385,7 @@ class StandaloneFitComponent(MemoryDataset):
             value = {file.name: {"bytes": file.stat().st_size, "sha256": digest(file)} for file in sorted(path.glob("*.cbm"))}
         else:
             raise ValueError(f"Unknown saved fit component: {self.component}")
-        return JSONPreview(json.dumps({"fit_id": path.parent.name, self.component: value}))
+        return JSONPreview(json.dumps({"model_version_id": manifest.get("model_version_id", path.parent.name), self.component: value}))
 
 
 class StandaloneForecastTable(PriceTable):
@@ -361,7 +396,9 @@ class StandaloneForecastTable(PriceTable):
         self.selection = StandaloneFitSelection(**selection)
 
     def _fit_ids(self) -> tuple[str, str]:
-        return self.selection.issued_fit_id(), self.selection.bundle().parent.name
+        path = self.selection.bundle()
+        manifest = json.loads((path / "manifest.json").read_bytes())
+        return self.selection.issued_fit_id(), manifest.get("model_version_id", path.parent.name)
 
     def preview(self, nrows: int = 100) -> TablePreview:
         issued, selected = self._fit_ids()
@@ -388,9 +425,9 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
         if self.published_path is not None:
             path = self.published_path
         elif self._version and self._version.load:
-            path = Path(self._get_load_path())
+            path = self.selection.version_path(self._version.load)
         else:
-            raise DatasetError("Select the trained fit with --load-versions published_fit:<fit_id>")
+            raise DatasetError("Select the trained fit with --load-versions published_model_version:<fit_id>")
         manifest = json.loads((path / "manifest.json").read_bytes())
         config = RunConfig.from_dict(manifest["config"])
         snapshot, _ = _verified_snapshot(self.selection.snapshot, config)
@@ -399,7 +436,7 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
         _verify_fit_artifacts(path, manifest, config)
         models = read_model_files(path, config.features.keys())
         reference = TypeAdapter(Reference).validate_json((path / "reference.json").read_bytes())
-        return PublishedFit(models, reference, window, config, path.parent.name)
+        return PublishedFit(models, reference, window, config, manifest.get("model_version_id", path.parent.name))
 
     def save(self, data: ModelFit) -> None:
         snapshot, _ = _verified_snapshot(self.selection.snapshot, data.config)
@@ -409,10 +446,15 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
             staging = Path(tmp) / "bundle"
             save_models(staging, data.models)
             (staging / "reference.json").write_text(json.dumps(data.reference))
+            hashes = {name: digest(staging / name) for name in model_artifact_names(data.config)}
+            training_rows = sum(1 for _ in quarters(data.window.start, data.window.end_exclusive))
+            fingerprint = version_fingerprint(hashes, data.config.snapshot_id, data.window.start,
+                                              data.window.end_exclusive, data.window.label_cutoff_utc, training_rows)
             (staging / "manifest.json").write_text(json.dumps(
                 {"schema_version": 1, "training_window": data.window.model_dump(mode="json"),
                  "config": data.config.to_dict(), "training_prices_sha256": snapshot["files"]["prices"]["sha256"],
-                 "files_sha256": {name: digest(staging / name) for name in model_artifact_names(data.config)}}))
+                 "training_rows": training_rows, "model_fingerprint": fingerprint,
+                 "model_version_id": version_id(data.window.end_exclusive, fingerprint), "files_sha256": hashes}))
             staging.rename(path)
         self.published_path = path
         logging.getLogger(__name__).info("Published fit %s", path.parent.name)
@@ -431,7 +473,7 @@ class PublishedFitDataset(AbstractVersionedDataset[ModelFit, PublishedFit]):
         manifest = json.loads((path / "manifest.json").read_bytes())
         _verify_fit_artifacts(path, manifest, RunConfig.from_dict(manifest["config"]))
         return JSONPreview(json.dumps({
-            "fit_id": path.parent.name,
+            "model_version_id": manifest.get("model_version_id", path.parent.name),
             "training_window": manifest.get("training_window") or {
                 "start": manifest["config"]["train_start"], "end_exclusive": manifest["fit_day"]},
             "files_bytes": files,

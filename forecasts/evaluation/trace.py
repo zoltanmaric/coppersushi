@@ -1,4 +1,4 @@
-"""Inspect a saved backtest quarter using the exact fit and verified input snapshot."""
+"""Trace one delivery interval to its model version, price revisions and evaluation actual."""
 from math import isclose
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -10,15 +10,16 @@ from pandera.typing.polars import DataFrame
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from forecasts.catalog import forecast_catalog
+from forecasts.model.version import PRICE_MODEL
 from forecasts.config import PRICE_FEATURES
 from forecasts.evaluation.fit_dataset import FitBundle
-from forecasts.evaluation.fit_pipeline import LabelPartitions, TrainingPartitions
-from forecasts.evaluation.contracts import Predictions, ScoredPredictions
+from forecasts.evaluation.fit_pipeline import TrainingPriceActualsByWindow, TrainingExamplesByWindow
+from forecasts.evaluation.contracts import Predictions, ForecastsWithActuals
 from forecasts.inputs.prices import PriceVersions, latest_versions
 from forecasts.model.features import select_observations
 from forecasts.model.price_features import CutoffLagRevisions, CutoffPriceRevisions, DeliveryQuarters, LagRevisions, assemble_lag_features, match_lags
 from forecasts.model.tables import Features, TrainingRows
-from forecasts.model.training import training_window_labels
+from forecasts.model.training import select_price_actuals_at_cutoff
 from forecasts.model.window import TrainingWindow
 
 
@@ -45,8 +46,8 @@ class TrainingLabel(BaseModel):
     revision: PriceRevision
 
 
-class ForecastQuarterTrace(BaseModel):
-    """Saved model inputs, forecast, fit identity and source evidence for one scored quarter."""
+class ForecastTrace(BaseModel):
+    """Saved inputs, model version, forecast and price actual for one delivery interval."""
 
     delivery_utc: AwareDatetime
     information_cutoff_utc: AwareDatetime
@@ -54,7 +55,7 @@ class ForecastQuarterTrace(BaseModel):
     training_window: TrainingWindow
     fit_label_cutoff_utc: AwareDatetime
     training_rows: int
-    fit_id: str
+    model_version_id: str
     model_file: str
     model_sha256: str
     model_inputs: dict[str, int | float | None]
@@ -104,14 +105,14 @@ def _lag_evidence(selections: DataFrame[CutoffPriceRevisions], lag_matches: Data
     return [LagRevision.model_validate(revision) for revision in evidence.to_dicts()]
 
 
-def _training_label(examples: TrainingPartitions, labels: LabelPartitions, window: TrainingWindow, features: DataFrame[Features],
+def _training_label(examples: TrainingExamplesByWindow, labels: TrainingPriceActualsByWindow, window: TrainingWindow, features: DataFrame[Features],
                     prices: DataFrame[PriceVersions]) -> TrainingLabel:
     """Follow a retained training example to the label selection used for that fit."""
     quarter = features["delivery_utc"].item()
     partition = window.end_exclusive.isoformat()
     training = TrainingRows.validate(_quarter(examples[partition](), quarter))
     label = PriceVersions.validate(_quarter(labels[partition](), quarter, "valid_utc"))
-    expected = training_window_labels(prices, window).filter(pl.col("valid_utc") == quarter)
+    expected = select_price_actuals_at_cutoff(prices, window).filter(pl.col("valid_utc") == quarter)
     if not label.select(expected.columns).equals(expected):
         raise ValueError(f"Saved label for {quarter} differs from the snapshot at fit cutoff {window.label_cutoff_utc}")
     if not training.select(features.columns).equals(features) or training["target"].item() != label["price_eur_mwh"].item():
@@ -120,18 +121,18 @@ def _training_label(examples: TrainingPartitions, labels: LabelPartitions, windo
                          revision=PriceRevision.model_validate(label.row(0, named=True)))
 
 
-def trace_quarter(delivery_utc: datetime, bundle: FitBundle, prices: DataFrame[PriceVersions],
-                  forecasts: DataFrame[Predictions], scores: DataFrame[ScoredPredictions],
+def trace_delivery_interval(delivery_utc: datetime, bundle: FitBundle, prices: DataFrame[PriceVersions],
+                  forecasts: DataFrame[Predictions], forecasts_with_actuals: DataFrame[ForecastsWithActuals],
                   forecast_inputs: DataFrame[Features], shared_features: DataFrame[Features],
                   selected: DataFrame[CutoffPriceRevisions], lags: DataFrame[CutoffLagRevisions],
-                  labels: LabelPartitions, examples: TrainingPartitions) -> ForecastQuarterTrace:
+                  labels: TrainingPriceActualsByWindow, examples: TrainingExamplesByWindow) -> ForecastTrace:
     """Read the actual forecast, model inputs and training partitions for one scored quarter."""
     if delivery_utc.utcoffset() is None:
         raise ValueError("Specify a physical quarter with a UTC offset")
     delivery_utc = delivery_utc.astimezone(UTC)
     config = bundle.config
     forecast = Predictions.validate(_quarter(forecasts, delivery_utc))
-    scored = ScoredPredictions.validate(_quarter(scores, delivery_utc))
+    scored = ForecastsWithActuals.validate(_quarter(forecasts_with_actuals, delivery_utc))
     if not scored.select(forecast.columns).equals(forecast):
         raise ValueError("Scored row differs from the saved forecast")
     features = Features.validate(_quarter(forecast_inputs, delivery_utc))
@@ -141,8 +142,8 @@ def trace_quarter(delivery_utc: datetime, bundle: FitBundle, prices: DataFrame[P
     row = forecast.row(0, named=True)
     day = row["delivery_date"]
     fit_day = row["fold"]
-    fit = bundle.serving_fit(day, fit_day, row["fit_id"]).record
-    selected_model = row["selected_model"]
+    fit = bundle.serving_fit(day, fit_day, row["model_version_id"]).record
+    selected_model = config.model_method if row["selected_model"] == PRICE_MODEL else "reference"
     model_file = Path("models") / fit_day.isoformat() / f"{selected_model}.cbm"
 
     quarter_versions = PriceVersions.validate(prices.filter(pl.col("valid_utc") == delivery_utc))
@@ -154,43 +155,43 @@ def trace_quarter(delivery_utc: datetime, bundle: FitBundle, prices: DataFrame[P
     if next_fit is not None:
         label = _training_label(examples, labels, TrainingWindow(start=config.train_start, end_exclusive=next_fit), features, prices)
 
-    return ForecastQuarterTrace(
+    return ForecastTrace(
         delivery_utc=delivery_utc, information_cutoff_utc=features["information_cutoff_utc"].item(),
         snapshot_id=config.snapshot_id, training_window=TrainingWindow(start=config.train_start, end_exclusive=fit_day),
         fit_label_cutoff_utc=fit.fit_cutoff, training_rows=fit.training_rows,
-        fit_id=fit.fit_id, model_file=str(model_file), model_sha256=fit.files_sha256[model_file.name],
+        model_version_id=fit.model_version_id, model_file=str(model_file), model_sha256=fit.files_sha256[model_file.name],
         model_inputs=features.select(config.features[selected_model]).row(0, named=True),
         forecast_eur_mwh={str(q): row[f"{selected_model}_q{q}"] for q in config.quantiles},
         lag_revisions=_lag_evidence(selected, lags, features, prices),
         scoring_truth=PriceRevision.model_validate(truth), later_training_label=label)
 
 
-class QuarterTraceDataset(JSONDataset):
-    """Serialize a validated quarter trace at the catalog boundary."""
+class ForecastTraceDataset(JSONDataset):
+    """Serialize the evidence for one forecast interval."""
 
-    def save(self, data: ForecastQuarterTrace) -> None:
+    def save(self, data: ForecastTrace) -> None:
         super().save(data.model_dump(mode="json"))
 
 
-def quarter_inspection_pipeline() -> Pipeline:
-    return Pipeline([Node(trace_quarter, {
+def inspect_delivery_interval() -> Pipeline:
+    return Pipeline([Node(trace_delivery_interval, {
         "delivery_utc": "params:delivery_utc",
-        "bundle": "published_fits",
+        "bundle": "published_model_versions",
         "prices": "recorded_price_snapshot",
-        "forecasts": "day_ahead_forecasts",
-        "scores": "evaluate_forecasts.scored_predictions",
-        "forecast_inputs": "forecast_delivery_days.forecast_quarters",
-        "shared_features": "day_ahead_price_features",
-        "selected": "backtest_selected_price_revisions",
-        "lags": "backtest_lag_revisions",
-        "labels": "train_model.fit_labels",
-        "examples": "train_model.training_rows",
-    }, "quarter_trace", name="inspect_forecast_quarter")])
+        "forecasts": "backtest.day_ahead_forecasts",
+        "forecasts_with_actuals": "evaluate_forecasts.forecasts_with_actuals",
+        "forecast_inputs": "forecast_day_ahead_prices.evaluation_features",
+        "shared_features": "backtest.day_ahead_features",
+        "selected": "backtest.selected_prices",
+        "lags": "backtest.price_lag_matches",
+        "labels": "prepare_scheduled_model_versions.training_price_actuals_by_window",
+        "examples": "prepare_scheduled_model_versions.training_examples_by_window",
+    }, "forecast_trace")])
 
 
-def inspect_forecast_quarter(output: Path, snapshot: Path, delivery_utc: datetime) -> ForecastQuarterTrace:
+def read_forecast_trace(output: Path, snapshot: Path, delivery_utc: datetime) -> ForecastTrace:
     """Inspect persisted artifacts using the same node and catalog as the CLI."""
     catalog = forecast_catalog({"backtest_output": str(output), "snapshot_path": str(snapshot)})
-    node, = quarter_inspection_pipeline().nodes
+    node, = inspect_delivery_interval().nodes
     values = {name: delivery_utc if name == "params:delivery_utc" else catalog.load(name) for name in node.inputs}
-    return node.run(values)["quarter_trace"]
+    return node.run(values)["forecast_trace"]

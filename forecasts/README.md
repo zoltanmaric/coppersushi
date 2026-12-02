@@ -10,11 +10,11 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 
 | Workflow | Read the graph | Result |
 |---|---|---|
-| Training | [training/pipeline.py](pipelines/training/pipeline.py) | A fitted price model and seasonal reference |
-| Inference | [inference/pipeline.py](pipelines/inference/pipeline.py) | Quarter-hour forecasts with their issuing fit |
-| Backtest | [backtest/pipeline.py](pipelines/backtest/pipeline.py) | Scheduled fits, forecasts and scores over the evaluation period |
+| Training | [training/pipeline.py](pipelines/training/pipeline.py) | A published forecast model version |
+| Inference | [inference/pipeline.py](pipelines/inference/pipeline.py) | Day-ahead forecasts linked to their model version |
+| Backtest | [backtest/pipeline.py](pipelines/backtest/pipeline.py) | Scheduled model versions, forecasts and scores over the evaluation period |
 
-[Run training, load a fit for inference, replay a backtest or inspect a quarter in Kedro-Viz](pipelines/README.md).
+[Run training, load a model version for inference, replay a backtest or inspect a delivery interval in Kedro-Viz](pipelines/README.md).
 
 ## Follow one forecast
 
@@ -24,7 +24,7 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 | Which price versions were eligible at the deadline? | [Inputs](inputs/README.md) |
 | How do I follow a scored backtest quarter to its features and fitted model? | [Executable backtest in Kedro-Viz](pipelines/README.md) |
 | Which features enter the monthly fit and the daily prediction? | [Model](model/README.md) |
-| Where do realised prices enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
+| Where do price actuals enter, and how are the two methods scored? | [Evaluation](evaluation/README.md) |
 | Which inputs, code and models produced this run? How can I reproduce it? | [Execution](execution/README.md) |
 | How do I inspect one day and its uncertainty bands in a tracked evaluation? | [Viewer](web/README.md) |
 
@@ -32,16 +32,16 @@ The product root holds the public commands and three shared contracts: [run sett
 
 ## AWS operations
 
-Every delivery day in a month uses the same [forecast model version](ONTOLOGY.md#forecast-model-version). Each morning at 11:00 Berlin time, the daily job loads the fit for tomorrow’s delivery month and uses the latest eligible price history to produce five estimates per quarter-hour for each method.
+Every delivery day in a month uses the same [forecast model version](ONTOLOGY.md#forecast-model-version). Each morning at 11:00 Berlin time, the daily job loads the model version for tomorrow’s delivery month and uses the latest eligible price history to produce five estimates per quarter-hour for each method.
 
-On November 29, the daily job uses the November fit for November 30. On November 30 at 11:00, both jobs start. Training builds the December fit using inputs eligible at the cutoff. The daily job waits for that fit, then forecasts December 1. If the forecast and its validated read receipt are unavailable when the clock reaches 11:15, December 1 is a missed issue.
+On November 29, the daily job uses the November model version for November 30. On November 30 at 11:00, both jobs start. Training builds the December model version using inputs eligible at the cutoff. The daily job waits for that version, then forecasts December 1. If the forecast and its validated read receipt are unavailable when the clock reaches 11:15, December 1 is a missed issue.
 
 EventBridge Scheduler starts three Berlin-time executions. Metaflow defines the Step Functions workflows, and AWS Batch runs their steps on Fargate.
 
 ```mermaid
 flowchart TB
-    inputs["Pinned snapshot + market archive"] --> fit["Monthly fit · training pipeline"]
-    fit -->|Bundle and month pointer| models[("Fits · S3")]
+    inputs["Pinned snapshot + market archive"] --> fit["Monthly model training"]
+    fit -->|Bundle and month pointer| models[("Model versions · S3")]
     subgraph daily["Daily issue workflow"]
         issue["Issue for delivery date · inference pipeline"] -->|On success| witness["Witness · separate reader role"]
     end

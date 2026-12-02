@@ -32,12 +32,12 @@ def test_viz_switches_statistics_without_changing_execution_history(tmp_path: Pa
         monkeypatch.setenv("FORECAST_BACKTEST_OUTPUT", str(output))
         _, _, extras = load_data(project, include_hooks=True)
         if rows:
-            assert extras["day_ahead_forecasts"].stats["rows"] == rows
+            assert extras["backtest.day_ahead_forecasts"].stats["rows"] == rows
         else:
-            entry = extras.get("day_ahead_forecasts")
+            entry = extras.get("backtest.day_ahead_forecasts")
             assert entry is None or entry.stats is None
-        unreadable = extras.get("issue_calendar_features")
+        unreadable = extras.get("inference.calendar_features")
         assert unreadable is None or unreadable.stats is None
-        issued = extras.get("final_forecast")
+        issued = extras.get("inference.day_ahead_forecasts")
         assert issued is None or issued.stats is None
         assert history.read_bytes() == b'[{"event":"before_pipeline_run"}]'

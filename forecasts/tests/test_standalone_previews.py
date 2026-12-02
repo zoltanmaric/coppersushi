@@ -54,17 +54,17 @@ def test_standalone_training_preview_and_stats_follow_the_selected_fit(tmp_path:
         if pinned:
             monkeypatch.setenv("FORECAST_PUBLISHED_FIT", pinned)
         catalog, _, extras = load_data(project, include_hooks=True)
-        training = catalog["train_archive_fit.fit_labels"]
-        component = catalog["train_archive_fit.seasonal_reference"]
-        issued = catalog["final_forecast"]
+        training = catalog["train_model_version.training_price_actuals"]
+        component = catalog["train_model_version.seasonal_reference"]
+        issued = catalog["inference.day_ahead_forecasts"]
         assert isinstance(training, StandaloneTrainingTable)
         assert isinstance(component, StandaloneFitComponent)
         assert isinstance(issued, StandaloneForecastTable)
-        assert extras["train_archive_fit.fit_labels"].stats["rows"] == rows
+        assert extras["train_model_version.training_price_actuals"].stats["rows"] == rows
         assert len(training.preview()["data"]) == rows
-        assert json.loads(component.preview()) == {"fit_id": expected, "seasonal_reference": {"fit": expected}}
+        assert json.loads(component.preview()) == {"model_version_id": expected, "seasonal_reference": {"fit": expected}}
         assert issued.preview()["data"] == ([["A", "B"]] if pinned else [["A", 42.]])
-        assert bool(extras.get("final_forecast")) is (pinned is None)
+        assert bool(extras.get("inference.day_ahead_forecasts")) is (pinned is None)
     pl.DataFrame({"fit_id": ["A", "B"]}).write_parquet(final)
     with pytest.raises(DatasetError, match="one issuing fit ID"):
         StandaloneFitSelection(**selection).bundle()
@@ -139,21 +139,21 @@ def test_selective_restarts_reject_rows_from_another_valid_snapshot(tmp_path: Pa
     config.write_text(json.dumps(settings))
     old = forecast_catalog({"snapshot_path": str(first), "config_path": str(config)})
     # A previous completed producer left both a versioned training table and a delivery-day table.
-    for name in ("train_archive_fit.training_rows", "requested_price_features"):
+    for name in ("train_model_version.training_examples", "inference.day_ahead_features"):
         old.save(name, pl.DataFrame({"value": [1.0]}))
     earlier = forecast_catalog({"snapshot_path": str(first), "config_path": str(config), "delivery_date": "2026-02-01"})
     with pytest.raises(DatasetError, match=r"does not match training\.end_exclusive"):
-        earlier.load("train_archive_fit.training_rows")
+        earlier.load("train_model_version.training_examples")
     same_window = forecast_catalog({"snapshot_path": str(first), "config_path": str(config), "delivery_date": "2026-09-10"})
-    assert same_window.load("train_archive_fit.training_rows")["value"].to_list() == [1.0]
+    assert same_window.load("train_model_version.training_examples")["value"].to_list() == [1.0]
     settings["snapshot_id"] = corrected["snapshot_id"]
     config.write_text(json.dumps(settings))
     selected = forecast_catalog({"snapshot_path": str(second), "config_path": str(config)})
     configure_project("forecasts")
     graphs = register_pipelines()
-    for graph, retained in [(graphs["training"].only_nodes_with_outputs("train_archive_fit.fitted_models"),
-                             "train_archive_fit.training_rows"),
-                            (graphs["inference"].only_nodes_with_outputs("final_forecast"), "requested_price_features")]:
+    for graph, retained in [(graphs["training"].only_nodes_with_outputs("train_model_version.price_models"),
+                             "train_model_version.training_examples"),
+                            (graphs["inference"].only_nodes_with_outputs("inference.day_ahead_forecasts"), "inference.day_ahead_features")]:
         inputs = {name: selected[name] if name == retained else MemoryDataset(data=object()) for name in graph.inputs()}
         with pytest.raises(DatasetError, match=r"does not match forecast\.snapshot_id"):
             SequentialRunner().run(graph, DataCatalog(inputs))
@@ -165,7 +165,7 @@ def test_delivery_feature_restart_requires_the_requested_coverage(tmp_path: Path
     monkeypatch.chdir(tmp_path)
     relaxed = forecast_catalog({"require_complete": False})
     strict = forecast_catalog({})
-    name = "requested_price_features"
+    name = "inference.day_ahead_features"
     relaxed.save(name, pl.DataFrame({"n": [42]}))
     from forecasts.hooks import ReplayStatsHook
     hook = ReplayStatsHook()
@@ -189,8 +189,8 @@ def test_selective_training_retains_its_pinned_inputs(tmp_path: Path, monkeypatc
     configure_project("forecasts")
     graph = register_pipelines()["training"]
     restarted = graph.only_nodes(*[node.name for node in graph.nodes if node.func.__name__ in
-                                   {"resolve_training_window", "fit_models", "fit_reference", "assemble_fit"}])
-    names = ("train_archive_fit.training_rows", "train_archive_fit.fit_labels")
+                                   {"resolve_training_window", "train_price_models", "calibrate_seasonal_reference", "assemble_model_version"}])
+    names = ("train_model_version.training_examples", "train_model_version.training_price_actuals")
     catalog = forecast_catalog({})
     definitions = catalog.to_config()[0]
     config = {name: definitions[name] for name in names}
@@ -216,7 +216,7 @@ def test_coverage_binding_uses_merged_kedro_parameters(tmp_path: Path) -> None:
     for overrides, expected in [({}, False), ({"require_complete": True}, True)]:
         loader = ReplayConfigLoader(str(conf), env="local", runtime_params=overrides, **CONFIG_LOADER_ARGS)
         assert loader["parameters"]["require_complete"] is expected
-        assert loader["catalog"]["requested_price_features"]["require_complete"] is expected
+        assert loader["catalog"]["inference.day_ahead_features"]["require_complete"] is expected
 
 
 def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -252,7 +252,7 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
         with KedroSession.create(project_path=project, env="local", runtime_params=binding if name == "cli" else {}) as session:
             context = session.load_context()
             assert price in context.catalog.load("price_history")["price_eur_mwh"]
-            context.catalog.save("day_ahead_price_features", pl.DataFrame({"value": [price]}))
+            context.catalog.save("backtest.day_ahead_features", pl.DataFrame({"value": [price]}))
             session.run(pipeline_names=["inference"], to_outputs=["inference.delivery_intervals"])
         assert pl.read_parquet(output / "features.parquet")["value"].item() == price
         rows = pl.read_parquet(project / f"data/issues/{delivery_day}/delivery_quarters.parquet")
@@ -288,7 +288,9 @@ def test_published_fit_checks_saved_artifacts_before_reload_or_preview(tmp_path:
     publisher.save(ModelFit({"prices": model}, reference, required_training_window(day, config.train_start), config))
     reader = PublishedFitDataset(str(store), Version("accepted", None), selection)
     bundle = store / "accepted" / store.name
-    assert reader.load().fit_id == "accepted"
+    version = reader.load().model_version_id
+    assert version.startswith("2026-09-01-de-lu-day-ahead-")
+    assert PublishedFitDataset(str(store), Version(version, None), selection).load().model_version_id == version
     recorded = json.loads(reader.preview())["files_sha256"]
     assert recorded == {name: digest(bundle / name) for name in model_artifact_names(config)}
     for name in recorded:

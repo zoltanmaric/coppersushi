@@ -18,7 +18,7 @@ The observed auction price for one delivery interval. A source may revise it. Tr
 
 ## Training schedule
 
-The training window for each model version and the delivery days it serves. The monthly schedule expands the training history and assigns each month’s delivery days to its version. The agreed dataset name is `training_schedule`. [Training windows](model/window.py)
+The training window for each model version and the delivery days it serves. The monthly schedule expands the training history and assigns each month’s delivery days to its version. The dataset name is `training_schedule`. [Training windows](model/window.py)
 
 ## Training run
 
@@ -26,7 +26,7 @@ One execution of the training workflow. The run produces a forecast model versio
 
 ## Forecast model version
 
-The saved price models and calibrated seasonal reference for one training window. Prefer a concise, descriptive `model_version_id` that identifies the exact artifacts and their training evidence, distinguishes versions from the same window, and remains stable on replay. The agreed names for published versions and replay inputs are `published_model_versions` and `model_versions_to_restore`. Existing forecast records use `fit_id`. [Version fingerprint](evaluation/fit_dataset.py)
+The saved price models and calibrated seasonal reference for one training window. The `model_version_id` begins with the first scheduled delivery date, followed by `de-lu-day-ahead` and a fingerprint suffix. The full fingerprint covers the saved files and training evidence. Replay retains the same ID. The catalog exposes `published_model_versions` and accepts `model_versions_to_restore` for replay. Older forecasts used `fit_id`. [Version fingerprint](evaluation/fit_dataset.py)
 
 ## Selected model
 
@@ -34,4 +34,4 @@ The prediction method that supplied the forecast in a particular row. The `selec
 
 ## Forecast trace
 
-The saved evidence for one interval’s forecast, including the input price revisions, feature values, model version and training window, forecast quantiles, and price actual used for scoring. The agreed operation name is `inspect_delivery_interval` and its result is a `forecast_trace`. [Inspection implementation](evaluation/trace.py)
+The saved evidence for one interval’s forecast, including the input price revisions, feature values, model version and training window, forecast quantiles, and price actual used for scoring. The operation is `inspect_delivery_interval` and its result is a `forecast_trace`. [Inspection implementation](evaluation/trace.py)

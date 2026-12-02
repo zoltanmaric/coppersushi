@@ -14,7 +14,7 @@ from forecasts.config import RunConfig
 from forecasts.catalog import CONFIG_LOADER_ARGS, PROJECT, ReplayConfigLoader, forecast_catalog
 from forecasts.inputs.sources import PAYLOADS
 from forecasts.pipelines.backtest_from_sources.pipeline import (
-    SnapshotDeclarationDataset, bind_snapshot, collect_declared_snapshot, verify_collected_prices,
+    SnapshotDeclarationDataset, bind_snapshot_to_run_config, publish_price_snapshot, load_verified_snapshot_prices,
 )
 from forecasts.market import quarters
 
@@ -32,15 +32,15 @@ def test_receipted_collection_and_replay_bind_same_source(tmp_path: Path) -> Non
                                            "start": start.isoformat(), "end_exclusive": end.isoformat()}))
     source = SnapshotDeclarationDataset(str(declaration_path)).load()
     snapshot_path = tmp_path / "snapshot"
-    snapshot = collect_declared_snapshot(source, snapshot_path)
-    rows = verify_collected_prices(snapshot)
+    snapshot = publish_price_snapshot(source, snapshot_path)
+    rows = load_verified_snapshot_prices(snapshot)
     assert rows.height == 100
     with pytest.raises(FileExistsError, match="already exists"):
-        collect_declared_snapshot(source, snapshot_path)
+        publish_price_snapshot(source, snapshot_path)
 
     settings = json.loads((PROJECT / "run-config.json").read_bytes())
     del settings["snapshot_id"]
-    bound = bind_snapshot(settings, snapshot)
+    bound = bind_snapshot_to_run_config(settings, snapshot)
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(bound.to_dict()))
     params = {"snapshot_path": str(snapshot_path), "config_path": str(config_path),
@@ -50,14 +50,14 @@ def test_receipted_collection_and_replay_bind_same_source(tmp_path: Path) -> Non
     catalog = forecast_catalog(params)
     assert catalog.load("verified_price_snapshot").equals(rows)
     assert json.loads(catalog["snapshot_declaration"].preview())["archive_root"] == "source"
-    assert json.loads(catalog["declare_snapshot.collected_snapshot"].preview())["snapshot_id"] == snapshot.snapshot_id
-    assert json.loads(catalog["declared_run_config"].preview()) == bound.to_dict()
-    preview = catalog["declared_prices"].preview(nrows=2)
+    assert json.loads(catalog["prepare_backtest_snapshot.collected_snapshot"].preview())["snapshot_id"] == snapshot.snapshot_id
+    assert json.loads(catalog["snapshot_run_config"].preview()) == bound.to_dict()
+    preview = catalog["verified_snapshot_prices"].preview(nrows=2)
     assert len(preview["data"]) == 2
     assert preview["data"][0] == list(rows.row(0))
     assert preview["columns"] == [f"{name} · {dtype}" for name, dtype in rows.schema.items()]
 
-    previews = [catalog["declare_snapshot.collected_snapshot"], catalog["declared_prices"]]
+    previews = [catalog["prepare_backtest_snapshot.collected_snapshot"], catalog["verified_snapshot_prices"]]
     config_path.write_text(json.dumps({**bound.to_dict(), "snapshot_id": "0" * 64}))
     for dataset in previews:
         with pytest.raises(DatasetError, match="configured input snapshot"):
@@ -76,7 +76,7 @@ def test_failed_collection_leaves_no_published_snapshot(tmp_path: Path) -> None:
     source = SnapshotDeclarationDataset(str(path)).load()
     destination = tmp_path / "snapshot"
     with pytest.raises(FileNotFoundError):
-        collect_declared_snapshot(source, destination)
+        publish_price_snapshot(source, destination)
     assert not destination.exists()
 
 
@@ -139,8 +139,8 @@ def test_downloaded_source_keeps_archive_and_aware_receipts(tmp_path: Path, monk
     path = tmp_path / "source.json"
     path.write_text(json.dumps({"source": "download_prices", "start": start.isoformat(), "end_exclusive": end.isoformat()}))
     destination = tmp_path / "snapshot"
-    snapshot = collect_declared_snapshot(SnapshotDeclarationDataset(str(path)).load(), destination)
-    assert verify_collected_prices(snapshot).height == len(delivery)
+    snapshot = publish_price_snapshot(SnapshotDeclarationDataset(str(path)).load(), destination)
+    assert load_verified_snapshot_prices(snapshot).height == len(delivery)
     assert (destination / "raw" / PAYLOADS["prices"]).is_file()
     evidence = json.loads((destination / "prices-retrieval.json").read_bytes())
     assert evidence["retrieved_at_utc"] == "2026-10-01T10:00:00+00:00"
@@ -167,7 +167,7 @@ def test_failed_weekly_download_reports_affected_week(tmp_path: Path, monkeypatc
     destination = tmp_path / "snapshot"
     declaration = DownloadPrices(source="download_prices", start=start, end_exclusive=end)
     with pytest.raises(OSError, match="Berlin week starting 2026-09-14") as error:
-        collect_declared_snapshot(declaration, destination)
+        publish_price_snapshot(declaration, destination)
     assert failed_url in str(error.value)
     assert "503" in str(error.value)
     assert error.value.__cause__ is failure

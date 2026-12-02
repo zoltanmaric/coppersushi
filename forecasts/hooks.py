@@ -19,7 +19,7 @@ from forecasts.datasets import (DeliveryFeatureTable, FitPartitionedTable, Price
 class RetainTrainingInputsHook:
     @hook_impl
     def before_pipeline_run(self, pipeline: Pipeline, catalog: DataCatalog) -> None:
-        if "published_fit" not in pipeline.all_outputs():
+        if "published_model_version" not in pipeline.all_outputs():
             return
         for name in pipeline.inputs() & set(catalog.filter(by_type=StandaloneTrainingTable)):
             table = catalog[name]

@@ -19,8 +19,8 @@ from forecasts.model.coverage import require_static_features
 from forecasts.config import LAGS
 from forecasts.model.operations import execute, table_node
 from forecasts.model.price_features import (CutoffPriceRevisions, CutoffPriceValues, DeliveryQuarters, PriceFeatures,
-                                           RequestedQuarters, match_cutoff_lags,
-                                           summarize_cutoff_prices)
+                                           RequestedDeliveryIntervals, match_price_lags,
+                                           compute_price_lags_and_summaries)
 from forecasts.model.tables import CalendarFeatures, Features, TrainingRows
 
 
@@ -58,18 +58,18 @@ def build_day_ahead_price_features(prices: PriceSource, requests: Sequence[Deliv
     """Materialize point-in-time rows for the requested delivery days, once per physical quarter."""
     intervals = build_delivery_intervals(requests)
     return cast(DataFrame[Features], execute(
-        build_price_features("prices", "delivery_intervals", "day_ahead_price_features", "request"),
+        build_day_ahead_features("prices", "delivery_intervals", "day_ahead_features", "request"),
         delivery_intervals=intervals, prices=prices))
 
 
-def build_delivery_intervals(requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[RequestedQuarters]:
+def build_delivery_intervals(requests: Sequence[DeliveryDayFeatureRequest]) -> DataFrame[RequestedDeliveryIntervals]:
     if not requests:
         raise ValueError("At least one feature request is required")
     intervals = [delivery_quarters(request).with_columns(
         pl.lit(request.delivery_day).alias("delivery_date"),
         pl.lit(request.live).alias("live"),
         pl.lit(request.require_complete).alias("require_complete")) for request in requests]
-    return RequestedQuarters.validate(pl.concat(intervals))
+    return RequestedDeliveryIntervals.validate(pl.concat(intervals))
 
 
 def prepare_delivery_intervals(request_builder: Callable[..., list[DeliveryDayFeatureRequest]],
@@ -81,7 +81,7 @@ def prepare_delivery_intervals(request_builder: Callable[..., list[DeliveryDayFe
     ], namespace="prepare_delivery_intervals", prefix_datasets_with_namespace=False)
 
 
-def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedQuarters]
+def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedDeliveryIntervals]
                              ) -> DataFrame[CutoffPriceRevisions] | DataFrame[CutoffPriceValues]:
     """Select prices separately for each delivery day and keep the cutoff that admitted them."""
     frames = []
@@ -98,8 +98,8 @@ def select_prices_at_cutoffs(prices: PriceSource, quarters: DataFrame[RequestedQ
     return CutoffPriceValues.validate(selected_prices)
 
 
-def assemble_period_features(prices: DataFrame[PriceFeatures], calendar: DataFrame[CalendarFeatures],
-                             quarters: DataFrame[RequestedQuarters]) -> DataFrame[Features]:
+def join_price_and_calendar_features(prices: DataFrame[PriceFeatures], calendar: DataFrame[CalendarFeatures],
+                             quarters: DataFrame[RequestedDeliveryIntervals]) -> DataFrame[Features]:
     """Join on physical delivery quarters and enforce each requested day's coverage."""
     rows = assemble_price_calendar(prices, calendar)
     required = quarters.filter(pl.col("require_complete")).select("delivery_utc")
@@ -110,19 +110,19 @@ def assemble_period_features(prices: DataFrame[PriceFeatures], calendar: DataFra
 
 
 @cache
-def build_price_features(prices: str, quarters: str, output: str, partition: str) -> Pipeline:
+def build_day_ahead_features(prices: str, quarters: str, output: str, partition: str) -> Pipeline:
     """Bind the shared feature operations to one workflow’s inputs and retained tables."""
-    selected = f"{partition}_selected_price_revisions"
-    lags = f"{partition}_lag_revisions"
-    summaries = f"{partition}_as_of_price_features"
-    calendar = f"{partition}_calendar_features"
+    selected = f"{partition}.selected_prices"
+    lags = f"{partition}.price_lag_matches"
+    summaries = f"{partition}.historical_price_features"
+    calendar = f"{partition}.calendar_features"
     return Pipeline([
         table_node(select_prices_at_cutoffs, [prices, "delivery_intervals"], selected),
-        table_node(match_cutoff_lags, [selected, "delivery_intervals"], lags),
-        table_node(summarize_cutoff_prices, [selected, "delivery_intervals", lags], summaries),
+        table_node(match_price_lags, [selected, "delivery_intervals"], lags),
+        table_node(compute_price_lags_and_summaries, [selected, "delivery_intervals", lags], summaries),
         table_node(build_calendar_features, "delivery_intervals", calendar),
-        table_node(assemble_period_features, [summaries, calendar, "delivery_intervals"], output),
-    ], namespace="build_price_features", inputs={"delivery_intervals": quarters}, prefix_datasets_with_namespace=False)
+        table_node(join_price_and_calendar_features, [summaries, calendar, "delivery_intervals"], output),
+    ], namespace="build_day_ahead_features", inputs={"delivery_intervals": quarters}, prefix_datasets_with_namespace=False)
 
 
 def feature_matrix(rows: DataFrame[Features] | DataFrame[TrainingRows], fields: Sequence[str]) -> FloatArray:

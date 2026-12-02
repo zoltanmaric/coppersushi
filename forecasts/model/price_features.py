@@ -22,7 +22,7 @@ class DeliveryQuarters(QuarterFeatures):
     information_cutoff_utc: UTC
 
 
-class RequestedQuarters(DeliveryQuarters):
+class RequestedDeliveryIntervals(DeliveryQuarters):
     """Physical quarters with the cutoff and coverage policy for their delivery day."""
     delivery_date: pl.Date
     live: bool
@@ -107,8 +107,8 @@ class CutoffLagRevisions(LagRevisions):
 _CUTOFF_KEYS = ["delivery_date", "information_cutoff_utc"]
 
 
-def match_cutoff_lags(prices: DataFrame[CutoffPriceRevisions] | DataFrame[CutoffPriceValues],
-                      delivery: DataFrame[RequestedQuarters]) -> DataFrame[CutoffLagRevisions] | DataFrame[CutoffLagValues]:
+def match_price_lags(prices: DataFrame[CutoffPriceRevisions] | DataFrame[CutoffPriceValues],
+                      delivery: DataFrame[RequestedDeliveryIntervals]) -> DataFrame[CutoffLagRevisions] | DataFrame[CutoffLagValues]:
     """Match physical observations within each delivery day's eligible history."""
     matches = _lag_matches(prices, delivery, _CUTOFF_KEYS)
     if "version_id" in prices.columns:
@@ -116,8 +116,8 @@ def match_cutoff_lags(prices: DataFrame[CutoffPriceRevisions] | DataFrame[Cutoff
     return CutoffLagValues.validate(matches.select(*CutoffLagValues.to_schema().columns))
 
 
-def summarize_cutoff_prices(prices: DataFrame[CutoffPriceRevisions] | DataFrame[CutoffPriceValues],
-                            delivery: DataFrame[RequestedQuarters],
+def compute_price_lags_and_summaries(prices: DataFrame[CutoffPriceRevisions] | DataFrame[CutoffPriceValues],
+                            delivery: DataFrame[RequestedDeliveryIntervals],
                             matches: DataFrame[CutoffLagRevisions] | DataFrame[CutoffLagValues]) -> DataFrame[PriceFeatures]:
     """Compute each quarter's lags and earlier-day summaries from its eligible observations."""
     return _lag_features(prices, delivery, matches, _CUTOFF_KEYS)

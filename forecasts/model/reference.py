@@ -14,15 +14,15 @@ from forecasts.model.labels import select_labels
 from forecasts.model.tables import Features, TrainingRows
 
 
-def fit_reference(prices: PriceSource, rows: DataFrame[TrainingRows],
-                  fit_labels: DataFrame[PriceVersions] | DataFrame[PriceHistory], config: RunConfig) -> Reference:
+def calibrate_seasonal_reference(prices: PriceSource, rows: DataFrame[TrainingRows],
+                                 actuals: DataFrame[PriceVersions] | DataFrame[PriceHistory], config: RunConfig) -> Reference:
     """Calibrate five error offsets using eligible training labels only.
 
     Historical fallback medians use information available at each historical
     issue. Reject a fit without enough errors or history for all local quarters.
     """
     history_start = config.history_start
-    labels = {t: v for t, v in fit_labels.select("valid_utc", "price_eur_mwh").iter_rows() if t.astimezone(BERLIN).date() >= history_start}
+    labels = {t: v for t, v in actuals.select("valid_utc", "price_eur_mwh").iter_rows() if t.astimezone(BERLIN).date() >= history_start}
     medians = _quarter_medians(labels, config.reference_min_per_quarter)
     if set(medians) != set(range(96)):
         raise ValueError("Insufficient reference history for every local quarter")

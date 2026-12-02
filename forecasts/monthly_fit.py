@@ -21,6 +21,7 @@ from forecasts.inputs.input_types import Report
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.inputs.training_editions import TrainingEditions
 from forecasts.inputs.snapshot import canonical, identity, read_local
+from forecasts.model.version import version_fingerprint, version_id
 from forecasts.model.training import save_fit_files
 from forecasts.pipelines.training.pipeline import run_training
 
@@ -117,6 +118,10 @@ def fit_bundle(fit_day: date, snapshot: Path, config: RunConfig, output: Path, *
         manifest.update(input_policy=STATIC_INPUT_POLICY, training_rows=fitted.training_rows,
                         expected_training_rows=sum(1 for _ in quarters(window.start, window.end_exclusive)),
                         created_at=datetime.now(timezone.utc).isoformat(), artifacts=artifacts)
+        model_hashes = {file.name: artifacts[str(file.relative_to(staging))] for file in model_dir.iterdir()}
+        fingerprint = version_fingerprint(model_hashes, config.snapshot_id, window.start, fit_day,
+                                          window.label_cutoff_utc, fitted.training_rows)
+        manifest.update(model_fingerprint=fingerprint, model_version_id=version_id(fit_day, fingerprint))
         run_id = identity(manifest)[:24]
         (staging / "manifest.json").write_bytes(canonical(dict(manifest, run_id=run_id)))
         _publish(staging, output)

@@ -2,11 +2,11 @@
 from kedro.pipeline import Pipeline
 
 from forecasts.config import RunConfig
-from forecasts.evaluation.fit_pipeline import train_model
-from forecasts.evaluation.forecast_pipeline import forecast_delivery_days
+from forecasts.evaluation.fit_pipeline import prepare_scheduled_model_versions
+from forecasts.evaluation.forecast_pipeline import forecast_day_ahead_prices
 from forecasts.evaluation.score_pipeline import evaluate_forecasts
 from forecasts.model.features import (
-    DeliveryDayFeatureRequest, build_feature_requests, build_price_features, prepare_delivery_intervals,
+    DeliveryDayFeatureRequest, build_feature_requests, build_day_ahead_features, prepare_delivery_intervals,
 )
 
 
@@ -18,11 +18,11 @@ def backtest_feature_requests(config: RunConfig) -> list[DeliveryDayFeatureReque
 def create_pipeline() -> Pipeline:
     """The executable evaluation shared by the tracked runner, local CLI and Viz."""
     prices, config = "verified_price_snapshot", "forecast_run_config"
-    features = "day_ahead_price_features"
+    features = "backtest.day_ahead_features"
     return Pipeline([
         prepare_delivery_intervals(backtest_feature_requests, config, "backtest"),
-        build_price_features(prices, "backtest.delivery_intervals", features, "backtest"),
-        train_model(),
-        forecast_delivery_days(),
+        build_day_ahead_features(prices, "backtest.delivery_intervals", features, "backtest"),
+        prepare_scheduled_model_versions(),
+        forecast_day_ahead_prices(),
         evaluate_forecasts(),
     ])
