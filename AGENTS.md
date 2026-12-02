@@ -84,11 +84,15 @@ If a separate checkout cannot be created, report the blocked write. When
 you create one, tell the user its path and branch and link the changed file
 in that checkout.
 
-Use domain types in public operations. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
+When naming or changing a domain concept, consult the component vocabulary linked from its README. Keep settled terms and relationships in the existing vocabulary. When they need a home, use an ONTOLOGY.md beside the component README and link it there. Give each concept a heading, define what one instance represents, and link to the owning contract for exact rules.
+
+Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
 
 Before adding a project-local extension to a third-party tool, check its stock capabilities and supported configuration. Explain the remaining gap and maintenance cost, and obtain the owner’s agreement before implementing the extension.
 
 Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
+
+For a product’s core pipelines, make the executable graph reachable from the product. When a change affects a visible handoff, use that graph in the reviewer handoff.
 
 Use the pull-request skill when preparing, reviewing, publishing, or restacking a
 PR. An agent may mark completed work ready after the checks available in draft
@@ -96,6 +100,8 @@ pass. Respect explicit user direction and branch protections. Obtain a separate
 instruction to merge, including which layers of a stack to merge.
 
 When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
+
+Don’t treat a concern, a leading question, or a request to check your work as an instruction to adopt the conclusion it suggests. Reassess on the merits. Follow the user’s explicit choice, even when your own recommendation differs. If you change your recommendation, say what changed your judgment.
 
 At the start of each conversation, use the llm-wiki skill to recall relevant project
 and shared knowledge before investigating or proposing work. Follow the

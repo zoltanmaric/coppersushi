@@ -10,8 +10,17 @@ remaining intent. Commit it for review. Do not create Markdown specs, parallel
 copies, or specs in the wiki. Use the repository’s html-explainer skill (`.agents/skills/html-explainer/SKILL.md`) for visual
 teaching, project styling and rendered verification.
 
-Lead with a short overview; put necessary implementation contracts in linked or
-expandable detail. Preserve enough context for a fresh agent to act with the repo.
+Open with the product, who uses it and the capabilities relevant to the proposal. Identify
+which capabilities the proposal adds or changes.
+
+Near the top, show a flowchart for each new or changed workflow, from its entry
+point to the result the user receives. For an existing workflow, show the
+affected slice of the actual flow and mark the changes. For a new workflow,
+sketch the proposed flow. For a proposed Kedro connection, build the graph with the actual
+components where available and stub the missing steps so reviewers can inspect the wiring. Label proposed
+steps and stubs.
+
+Keep implementation contracts in linked or expandable detail.
 Suggested shape:
 
 - **Problem** — a few sentences.
@@ -19,9 +28,7 @@ Suggested shape:
 - **Acceptance criteria** — as runnable checks where possible. This is the load-bearing
   section: how will both of us know it's done?
 
-When component ownership or runtime connections matter to the proposal, show
-where the work lives and how the components interact. Use a small folder tree,
-an HTML diagram, or both; omit whichever adds no useful information.
+Add a small folder tree when it helps readers locate the owners.
 
 Distinguish the verified baseline, agreed changes and parked ideas. Deferred ideas
 do not enter implementation steps or completion criteria.

@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 8c3e7e83b36eddff6402afee74a99fedc370e3a9
+  resolved_commit: f2095bc57f3a0c340dfc797fda18b7709dcfdf75
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -62,7 +62,7 @@ dependencies:
     .agents/skills/html-explainer/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/html-explainer/SKILL.md: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
     .agents/skills/kedro/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/kedro/SKILL.md: sha256:7c6a371901a0a12e5c5f72b3a3d85a8b6ce0a236965195afc9b2ebcce012556c
+    .agents/skills/kedro/SKILL.md: sha256:5cda46e0c9f69456629f08b19741ab9bc164b3a9725e8de20fe363636e18a941
     .agents/skills/llm-wiki/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/llm-wiki/SKILL.md: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
     .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -83,11 +83,11 @@ dependencies:
     .agents/skills/reaper/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/reaper/SKILL.md: sha256:48b0c74e3d3abf755394278dfc08ff24618b37008068f82310a4d828ecad73ef
     .agents/skills/spec/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/spec/SKILL.md: sha256:9acdb4d7d3bb1545a4636e809ad5b7dba8f8f2b44895635c69781b5c2af579aa
+    .agents/skills/spec/SKILL.md: sha256:bc342f981a2d251df3b7732462480af77cd2231087e1d3da0e7292ca5896f2b0
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:bd4fba5991565d86d041b2a977f0ebc6582dd9a3ff4555594c47c61159e840be
+  content_hash: sha256:03924e6573f0746aba8f69969844bc15277f94971f92305da6a19c3d46705755
   package_targets:
   - claude
   - codex
@@ -233,7 +233,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:7c6a371901a0a12e5c5f72b3a3d85a8b6ce0a236965195afc9b2ebcce012556c
+  content_hash: sha256:5cda46e0c9f69456629f08b19741ab9bc164b3a9725e8de20fe363636e18a941
 - kind: project-relative
   target: codex
   value: .agents/skills/llm-wiki
@@ -476,7 +476,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:9acdb4d7d3bb1545a4636e809ad5b7dba8f8f2b44895635c69781b5c2af579aa
+  content_hash: sha256:bc342f981a2d251df3b7732462480af77cd2231087e1d3da0e7292ca5896f2b0
 - kind: project-relative
   target: codex
   value: .agents/skills/system-design-diagram
