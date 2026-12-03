@@ -27,8 +27,8 @@ def rollback(settings: Settings, version: PositiveInt, reason: str, *, replay_da
     if current is None or version >= current.version:
         raise ValueError("Rollback requires a version earlier than the current champion")
     candidate = client.get_model_version(name, str(version))
-    if not candidate.tags.get("release_validation"):
-        raise ValueError(f"{name} version {version} has no release validation")
+    if candidate.tags.get("approval_confirmed") != "true" or not candidate.tags.get("release_validation"):
+        raise ValueError(f"{name} version {version} has no completed approval")
     selected = Registration(name=name, version=version,
                             fit=ObjectPin.model_validate_json(candidate.tags["fit_pin"]))
     now = datetime.now(BERLIN)
