@@ -68,6 +68,14 @@ For an archive read directly through S3, an object-created notification carries 
 
 The Kedro backtest produces day-ahead features and scheduled model versions, then evaluates them. The [standalone evaluator](../../forecasts/WORKFLOWS.md#evaluate-saved-model-versions) reads those saved artifacts to forecast and score the requested period. Standalone training and inference read prices from the same verified snapshot as the backtest. The configured snapshot ID must match the saved manifest before prices enter feature construction. Metaflow orchestrates the fresh backtest in a tracked run. Its tracking step writes comparisons and artifacts to MLflow. The reproduction runner verifies saved artifacts and invokes the archived code in a separate attempt directory. Small fixtures permit local checks without provider access. Accepted reproducible runs archive the committed repository and its Pixi definitions, then install the locked `runtime` environment from that archive. The Pixi forecast feature supplies the locked runtime and development environments. The Copper Sushi publisher has its own dependencies. Record that revision, environment, configuration, seed and snapshot identifier. Exploratory runs with uncommitted code are marked as such and do not satisfy the reproduction guarantee; patch capture and replay are outside the first iteration. MLflow links to the Metaflow run; Metaflow records the MLflow run identifier. Reuse the platform's artifact and retry mechanisms.
 
+### Plugins
+
+The [tracked backtest](../../forecasts/execution/README.md) records the input snapshot ID and Metaflow run ID. [Kedro-MLflow's catalog wrapper](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/development.md#tracking-experiments-and-serving-results) logs catalog outputs on save. Replay also needs the revision of each input that was only read.
+
+The forecast deployment uses Metaflow on AWS and builds from the Pixi lock. The [deployment plugin guide](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/deployment.md#deployment-plugins) describes Kedro-Docker's dependency inputs and Azure ML's named jobs.
+
+[Kedro catalog validators](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/catalog.md#enforcing-a-contract) can enforce Pandera schemas at load and save. The forecast reader also checks the configured snapshot ID against the manifest before feature construction.
+
 ### Research-history
 
 The research-record contract separates planning from execution. Proposal pages live under `coppersushi-wiki/price-forecasting/research/`; its `index.md` maps their status, relationships and recommended next choice. Proposals retain selection decisions and short outcomes linked to execution evidence.
