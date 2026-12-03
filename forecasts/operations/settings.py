@@ -24,6 +24,7 @@ class Settings(BaseModel):
     config: ObjectPin
     image_digest: ImageDigest
     mlflow_app: MLflowApp | None = None
+    method_approval: ObjectPin | None = None
     replay: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")] | None = None
     publication_time: Annotated[str, StringConstraints(pattern=r"^(?:1[1-9]|2[0-3]):[0-5][0-9]$")] | None = None
 

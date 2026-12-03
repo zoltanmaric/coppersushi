@@ -9,7 +9,9 @@ flowchart LR
     app -->|"Persist model artifacts"| artifacts[("Private versioned S3")]
     app -->|"Load numbered model"| replay["Forecast issuer in a fresh process"]
     source -->|"Pinned snapshot"| replay
-    monthly["Monthly Batch fit"] -->|"Register, verify and approve"| app
+    monthly["Monthly Batch fit"] -->|"Claim or release registry write lock"| source
+    source -->|"Read owner method approval"| monthly
+    monthly -->|"Register, verify and approve"| app
     app -->|"Resolve champion and load numbered bundle"| daily["Daily Batch issuer"]
     daily -->|"Retain version selection and forecast"| source
     source -->|"Read pinned selection and forecast"| witness["Independent Batch reader"]

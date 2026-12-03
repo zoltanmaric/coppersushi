@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +23,9 @@ from forecasts.market import BERLIN, cutoff, quarters
 from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.monthly_fit import fit_bundle
-from forecasts.operations.artifacts import Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256, StoredObject, sha256, under
+from forecasts.operations.approval import require_method_approval
+from forecasts.operations.artifacts import (Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256,
+                                           StoredObject, release_lock, sha256, under)
 from forecasts.operations.settings import ImageDigest, Settings
 from forecasts.provenance import checkout_identity
 
@@ -70,41 +73,55 @@ class ReadReceipt(BaseModel):
     trace: dict[str, Any]
 
 
-def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
+class ApprovalPending(ValueError):
+    """No eligible model is approved for the requested delivery month."""
+
+
+def fit(settings: Settings, fit_day: date, trace: Trace, *,
+        replacement: Path | None = None, reason: str | None = None) -> Report:
     """Fit with pinned inputs and create the immutable delivery-month pointer last."""
+    if (replacement is None) != (reason is None) or (replacement is not None and
+            (settings.mlflow_app is None or not reason or not reason.strip())):
+        raise ValueError("A replacement requires a verified bundle, registry and operator reason")
     store = _store(settings)
     with _attempt(store, settings, fit_day, "fit", trace) as report, TemporaryDirectory() as temporary:
         if fit_day != scheduled_fit_date(fit_day):
             raise ValueError(f"Fit date must be the first day of a delivery month: {fit_day}")
         if settings.replay is None and _now() < cutoff(fit_day):
             raise ValueError(f"Production fit cutoff has not arrived for {fit_day}")
-        try:
-            pointer, authority, _ = _resolve_fit(store, settings, fit_day)
-        except MissingArtifact as error:
-            if error.key != store.key(fit_record_path(fit_day)):
-                raise
-        else:
-            report.update(_fit_report(pointer, authority))
-            if settings.mlflow_app is not None:
-                _approve_monthly_fit(store, settings, pointer, authority, Path(temporary), report)
-            return report
-
         root = Path(temporary)
-        snapshot = _snapshot(store, settings, root / "snapshot")
+        if replacement is None:
+            try:
+                pointer, authority, _ = _resolve_fit(store, settings, fit_day)
+            except MissingArtifact as error:
+                if error.key != store.key(fit_record_path(fit_day)):
+                    raise
+            else:
+                report.update(_fit_report(pointer, authority))
+                if settings.mlflow_app is not None:
+                    _approve_monthly_fit(store, settings, pointer, authority, root, report)
+                return report
+
         config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
         if config.snapshot_id != settings.snapshot_id:
             raise ValueError("Pinned run configuration names a different snapshot")
-        bundle = root / "bundle"
-        coverage = root / "coverage" if settings.archive_bucket is not None else None
-        try:
-            run_id = fit_bundle(fit_day, snapshot, config, bundle, archive_bucket=settings.archive_bucket,
-                                coverage_output=coverage)
-        finally:
-            if coverage is not None and coverage.exists():
-                for path in coverage.iterdir():
-                    pin = store.retain(f"{report['attempt_path']}/{path.name}", path.read_bytes())
-                    report.setdefault("coverage", {})[path.name] = pin.model_dump(mode="json")
-        raw = (bundle / "manifest.json").read_bytes()
+        if replacement is None:
+            snapshot = _snapshot(store, settings, root / "snapshot")
+            bundle = root / "bundle"
+            coverage = root / "coverage" if settings.archive_bucket is not None else None
+            try:
+                run_id = fit_bundle(fit_day, snapshot, config, bundle, archive_bucket=settings.archive_bucket,
+                                    coverage_output=coverage)
+            finally:
+                if coverage is not None and coverage.exists():
+                    for path in coverage.iterdir():
+                        pin = store.retain(f"{report['attempt_path']}/{path.name}", path.read_bytes())
+                        report.setdefault("coverage", {})[path.name] = pin.model_dump(mode="json")
+            raw = (bundle / "manifest.json").read_bytes()
+        else:
+            bundle = replacement
+            raw = (bundle / "manifest.json").read_bytes()
+            run_id = MonthlyFitManifest.model_validate_json(raw).run_id
         manifest = _manifest(raw, fit_day, run_id, settings, expected_config=config)
         if manifest.code_revision != report["revision"]:
             raise ValueError("New fit manifest disagrees with the source revision")
@@ -123,11 +140,18 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
         # The immutable pointer is also consumed by earlier release images.
-        store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json", exclude={"model_version_id"})))
-        winner, accepted, _ = _resolve_fit(store, settings, fit_day)
+        key = fit_record_path(fit_day) if replacement is None else _candidate_path(fit_day, run_id)
+        payload = canonical(authority.model_dump(mode="json", exclude={"model_version_id"}))
+        if replacement is None:
+            store.create(key, payload)
+            fit_pin = None
+        else:
+            store.create(key, payload)
+            fit_pin = store.get(key).pin
+        winner, accepted, _ = _resolve_fit(store, settings, fit_day, pin=fit_pin)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
         if settings.mlflow_app is not None:
-            _approve_monthly_fit(store, settings, winner, accepted, root, report)
+            _approve_monthly_fit(store, settings, winner, accepted, root, report, reason=reason)
         return report
 
 
@@ -236,6 +260,15 @@ def fit_record_path(fit_day: date) -> str:
     return f"fits/{key}.json"
 
 
+def _candidate_path(day: date, run_id: str) -> str:
+    return f"fits/candidates/{day.isoformat()}/{run_id}.json"
+
+
+def _eligible_fit_key(store: Artifacts, day: date, key: str) -> bool:
+    prefix = store.key(f"fits/candidates/{day.isoformat()}/")
+    return key == store.key(fit_record_path(day)) or re.fullmatch(re.escape(prefix) + r"[0-9a-f]{24}\.json", key) is not None
+
+
 def _issue_path(day: date) -> str:
     return f"issues/{day.isoformat()}.json"
 
@@ -260,8 +293,7 @@ def _snapshot(store: Artifacts, settings: Settings, directory: Path) -> Path:
 
 def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date, *,
                  pin: ObjectPin | None = None) -> tuple[StoredObject, FitAuthority, StoredObject]:
-    key = store.key(fit_record_path(fit_day))
-    if pin is not None and (pin.bucket != settings.bucket or pin.key != key):
+    if pin is not None and (pin.bucket != settings.bucket or not _eligible_fit_key(store, fit_day, pin.key)):
         raise ValueError(f"Registered fit is outside the configured authority for {fit_day}")
     pointer = store.get(fit_record_path(fit_day)) if pin is None else store.pinned(pin)
     authority = FitAuthority.model_validate_json(pointer.data)
@@ -269,6 +301,10 @@ def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date, *,
             or authority.snapshot_id != settings.snapshot_id or authority.snapshot_files != settings.snapshot_files
             or authority.archive_bucket != settings.archive_bucket or authority.config != settings.config):
         raise ValueError(f"Fit pointer has different inputs or a wrong cutoff for {fit_day}")
+    if pin is not None and pin.key not in (
+        store.key(fit_record_path(fit_day)), store.key(_candidate_path(fit_day, authority.run_id)),
+    ):
+        raise ValueError(f"Candidate path disagrees with fit identity for {fit_day}")
     for name, pin in authority.files.items():
         under(Path("."), name)
         if pin.bucket != settings.bucket or pin.key != store.key(f"bundles/{authority.run_id}/{name}"):
@@ -306,7 +342,14 @@ def _registered_bundle(app: str, registration: "Registration", authority: FitAut
 
 
 def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredObject,
-                         authority: FitAuthority, root: Path, report: Report) -> None:
+                         authority: FitAuthority, root: Path, report: Report, *,
+                         reason: str | None = None) -> None:
+    with release_lock(store, settings.registry_model()):
+        _approve_locked(store, settings, pointer, authority, root, report, reason)
+
+
+def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject, authority: FitAuthority,
+                    root: Path, report: Report, reason: str | None) -> None:
     import mlflow
     from forecasts.operations import registry
 
@@ -314,6 +357,7 @@ def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredOb
     mlflow.set_tracking_uri(settings.mlflow_app)
     name = settings.registry_model()
     current = registry.approved(name)
+    previous_day = None
     if current is not None:
         if current.fit == pointer.pin:
             client = mlflow.MlflowClient()
@@ -325,9 +369,22 @@ def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredOb
             report["registration"] = current.model_dump(mode="json")
             return
         current_fit = FitAuthority.model_validate_json(store.pinned(current.fit).data)
-        if current_fit.fit_day >= authority.fit_day:
+        previous_day = current_fit.fit_day
+        if current_fit.fit_day > authority.fit_day:
             raise ValueError(f"Won't replace approval for {current_fit.fit_day} with {authority.fit_day}")
+        if current_fit.fit_day == authority.fit_day:
+            active_pointer, active, _ = _resolve_fit(store, settings, authority.fit_day, pin=current.fit)
+            if reason is None:
+                report.update(_fit_report(active_pointer, active), registration=current.model_dump(mode="json"))
+                return
+            if active.model_version_id == authority.model_version_id:
+                raise ValueError("A replacement must contain a distinct fit")
+    if reason is not None and previous_day != authority.fit_day:
+        raise ValueError("Replacement requires an approved fit for the same delivery month")
 
+    approval_pin = None if settings.replay is not None else require_method_approval(
+        store, settings, authority.config, authority.image_digest,
+    )
     snapshot = None
     if settings.archive_bucket is None:
         snapshot = root / "snapshot"
@@ -355,7 +412,9 @@ def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredOb
     config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
     differences = compare(json.loads(expected.read_bytes()), json.loads(output.read_bytes()), config)
     evidence = {"fit_day": authority.fit_day.isoformat(), "max_absolute_difference": differences,
-                "absolute_tolerance": config.tolerance.absolute, "relative_tolerance": config.tolerance.relative}
+                "absolute_tolerance": config.tolerance.absolute, "relative_tolerance": config.tolerance.relative,
+                "reason": reason or "scheduled refit", "previous_version": current.version if current else None,
+                "method_approval": approval_pin.model_dump(mode="json") if approval_pin else None}
     if settings.replay is None:
         # A retry started before rollover can finish after it. Only today's eligible
         # month can change the live alias. Concurrent retries of that month share a fit.
@@ -392,10 +451,12 @@ def _issue_registration(store: Artifacts, settings: Settings, day: date) -> "Reg
     assert settings.mlflow_app is not None
     mlflow.set_tracking_uri(settings.mlflow_app)
     fit_day = scheduled_fit_date(day)
-    missing = MissingArtifact(settings.bucket, store.key(fit_record_path(fit_day)), None)
     selected = registry.approved(settings.registry_model())
-    if selected is None or selected.fit.key != store.key(fit_record_path(fit_day)):
-        raise missing
+    if selected is None:
+        raise ApprovalPending(f"No champion is assigned for delivery {day}; expected fit month {fit_day}")
+    if not _eligible_fit_key(store, fit_day, selected.fit.key):
+        raise ApprovalPending(f"Champion version {selected.version} points to {selected.fit.key}; "
+                              f"delivery {day} requires fit month {fit_day}")
     _resolve_fit(store, settings, fit_day, pin=selected.fit)
     store.create(_selection_path(day), selected.model_dump_json().encode())
     winner = _read_registration(store, day)

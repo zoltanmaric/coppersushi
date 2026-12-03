@@ -11,7 +11,7 @@ from metaflow import batch  # type: ignore[attr-defined]  # Metaflow registers t
 from forecasts.config import scheduled_fit_date
 from forecasts.operations.artifacts import MissingArtifact
 from forecasts.operations.flow_inputs import delivery_date, execution_settings, trace
-from forecasts.operations.jobs import check, fit_record_path, issue, witness
+from forecasts.operations.jobs import ApprovalPending, check, fit_record_path, issue, witness
 
 
 class DeLuDailyIssue(FlowSpec):
@@ -34,8 +34,8 @@ class DeLuDailyIssue(FlowSpec):
                 try:
                     issue(settings, self.day, trace())
                     break
-                except MissingArtifact as exc:
-                    if (settings.replay or self.day != fit_day or exc.key != fit_record_path(fit_day)
+                except (ApprovalPending, MissingArtifact) as exc:
+                    if (settings.replay or self.day != fit_day or (isinstance(exc, MissingArtifact) and exc.key != fit_record_path(fit_day))
                             or datetime.now(ZoneInfo("Europe/Berlin")) >= settings.deadline(self.day)):
                         raise
                     time.sleep(30)

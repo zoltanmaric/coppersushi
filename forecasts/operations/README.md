@@ -15,13 +15,23 @@ The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-2
 With an MLflow App in the release settings, the monthly Batch job registers its verified bundle and checks the downloaded copy before assigning `champion`. The daily job resolves that alias and conditionally writes its numbered selection to `fits/selections/YYYY-MM-DD.json` before issuing. A retry or independent read uses that saved selection. The reader exposes it as `fit_receipt.registration`. Historical releases remain readable through their monthly S3 fit.
 
 
-## Roll back an approval
+## Approve a training method
+
+For a live MLflow release, give `stage` an owner-authored JSON file using `--method-approval`. Include `config_sha256` for the exact config file, `image_digest` for the retained release image, `historical_comparison` and `staging_run` references, and the owner’s `decision`. Staging retains the approval in S3. Release binding and promotion check both hashes. A registry-enabled historical replay uses its own collection.
+
+## Replace or roll back an approved fit
+
+Use an approved release to build and verify a distinct bundle for the same fit month. For example, re-fit with corrected cutoff-eligible training evidence under the approved configuration. From the clean checkout matching that release image, run `python -m forecasts.operations.replace_fit --config-pin PIN --fit-day YYYY-MM-01 --bundle DIRECTORY --image-repository ECR_NAME --reason REASON`. The command retains the candidate and validates its predictions before assigning the alias. Both approved fits remain eligible for that month.
 
 Run `python -m forecasts.operations.rollback_model --config-pin PIN --version NUMBER --reason REASON` for a previously validated version eligible for the next delivery date. The command records the old and new versions in MLflow. The next unpinned issue resolves the alias. Retries reuse their saved selection. Previous-month fits expire at rollover.
 
 ## Replay an issued forecast
 
-Run `python -m forecasts.operations.replay_issue --config-pin PIN --delivery-date YYYY-MM-DD` with that edition’s release pin. The replay verifies the original S3 edition and first-read receipt, retrieves the fitted bundle by immutable S3 pins and uses the exact price values and evidence stored in the edition. It reports maximum differences for model and reference prices.
+Run `python -m forecasts.operations.replay_issue --config-pin PIN --delivery-date YYYY-MM-DD` with that edition’s release pin and `--image-repository ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY`. Authenticate Docker to ECR using the deployment profile. The replay runs the original digest-pinned issuer with networking disabled. It verifies the original S3 edition and first-read receipt, retrieves the fitted bundle by immutable S3 pins and uses the exact price values and evidence stored in the edition. It reports maximum differences for model and reference prices.
+
+## Recover an interrupted registry write
+
+Registration, promotion and rollback share one conditional S3 lock per model collection. A retry while another job holds the lock records that reason. If a stopped job leaves a lock behind, verify the job has ended and inspect the registry for its numbered version and alias. Read the current ETag under `model-release-locks/` and clear just that lock with a conditional S3 delete before retrying. Model bundles, monthly pointers and issue evidence remain immutable.
 
 ## Trace or retry
 

@@ -9,7 +9,7 @@ from pydantic import PositiveInt, TypeAdapter
 
 from forecasts.config import scheduled_fit_date
 from forecasts.market import BERLIN
-from forecasts.operations.artifacts import ObjectPin
+from forecasts.operations.artifacts import ObjectPin, release_lock
 from forecasts.operations.flow_inputs import settings_from_pin
 from forecasts.operations.jobs import _resolve_fit, _store
 from forecasts.operations.registry import Registration, approved, promote
@@ -20,6 +20,13 @@ def rollback(settings: Settings, version: PositiveInt, reason: str, *, replay_da
     """Check release evidence and the next delivery month before moving champion."""
     if settings.mlflow_app is None or not reason.strip():
         raise ValueError("Rollback requires a registry and a reason")
+    with release_lock(_store(settings), settings.registry_model()):
+        return _rollback_locked(settings, version, reason, replay_day)
+
+
+def _rollback_locked(settings: Settings, version: PositiveInt, reason: str,
+                     replay_day: date | None) -> Registration:
+    assert settings.mlflow_app is not None
     mlflow.set_tracking_uri(settings.mlflow_app)
     name = settings.registry_model()
     client = mlflow.MlflowClient()

@@ -69,6 +69,28 @@ resource "aws_iam_role_policy" "task" {
   })
 }
 
+resource "aws_iam_role_policy" "model_release_lock" {
+  role = aws_iam_role.worker.name
+  name = "model-release-lock"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.operations.arn}/model-release-locks/*"
+        Condition = { StringEquals = { "s3:if-none-match" = "*" } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = "s3:DeleteObject"
+        Resource  = "${aws_s3_bucket.operations.arn}/model-release-locks/*"
+        Condition = { Null = { "s3:if-match" = "false" } }
+      }
+    ]
+  })
+}
+
 resource "aws_iam_role_policy" "archive" {
   role = aws_iam_role.worker.name
   name = "market-archive-read"

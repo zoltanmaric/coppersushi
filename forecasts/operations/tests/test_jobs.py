@@ -6,6 +6,7 @@ import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import Any
 from unittest import TestCase
@@ -21,7 +22,8 @@ from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.operations import jobs
-from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin
+from forecasts.operations.approval import MethodApproval
+from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin, ReleaseBusy, release_lock, sha256
 
 
 class VersionedS3:
@@ -33,13 +35,23 @@ class VersionedS3:
         self.lock = Lock()
 
     def put_object(self, *, Bucket: str, Key: str, Body: bytes,
-                   IfNoneMatch: str, ChecksumSHA256: str) -> dict:
-        assert IfNoneMatch == "*" and ChecksumSHA256
+                   IfNoneMatch: str, ChecksumSHA256: str | None = None) -> dict:
+        assert IfNoneMatch == "*"
+        assert ChecksumSHA256 or Key.startswith("model-release-locks/")
         with self.lock:
             if (Bucket, Key) in self.objects:
                 raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
             pin = self.stage(Bucket, Key, Body)
-        return {"VersionId": pin.version_id}
+        return {"VersionId": pin.version_id, "ETag": sha256(Body)}
+
+    def delete_object(self, *, Bucket: str, Key: str, IfMatch: str) -> None:
+        with self.lock:
+            self.assert_owner(Bucket, Key, IfMatch)
+            del self.objects[Bucket, Key]
+
+    def assert_owner(self, bucket: str, key: str, etag: str) -> None:
+        if sha256(self.objects[bucket, key][-1][1]) != etag:
+            raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "DeleteObject")
 
     def get_object(self, *, Bucket: str, Key: str, VersionId: str | None = None) -> dict:
         versions = self.objects.get((Bucket, Key), [])
@@ -109,7 +121,7 @@ class TestOperations(TestCase):
         old = registry.Registration(name=settings.registry_model(), version=1, fit=ObjectPin(
             bucket=self.bucket, key="fits/2026-11.json", version_id="1", sha256="9" * 64))
         cases = (({"side_effect": RuntimeError("Registry unavailable")}, RuntimeError, "Registry unavailable"),
-                 ({"return_value": old}, MissingArtifact, "fits/2026-12.json"))
+                 ({"return_value": old}, jobs.ApprovalPending, "requires fit month 2026-12-01"))
         for kwargs, error_type, reason in cases:
             with self.subTest(reason=reason), patch.object(registry, "approved", **kwargs):
                 with self.assertRaisesRegex(error_type, reason):
@@ -124,6 +136,91 @@ class TestOperations(TestCase):
             self.assertEqual((report["status"], report["day"]), ("failed", str(self.day)))
             self.assertIn(reason, report["reason"])
         self.assertNotIn((self.bucket, f"issues/{self.day}.json"), self.s3.objects)
+
+    def test_model_release_is_serialized(self) -> None:
+        name = self.settings.registry_model()
+        with release_lock(self.store, name), ThreadPoolExecutor(max_workers=1) as pool:
+            def attempt() -> None:
+                with release_lock(self.store, name):
+                    self.fail("A concurrent job acquired the release lock")
+
+            with self.assertRaises(ReleaseBusy):
+                pool.submit(attempt).result()
+        with release_lock(self.store, name):
+            self.assertIn((self.bucket, f"model-release-locks/{name}.json"), self.s3.objects)
+
+    def test_method_approval_rejects_changed_settings_before_registration(self) -> None:
+        from forecasts.operations import registry
+
+        approval = MethodApproval(config_sha256="e" * 64, image_digest=self.settings.image_digest,
+                                  historical_comparison="comparison", staging_run="rehearsal", decision="approved")
+        raw = approval.model_dump_json().encode()
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+            "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
+        })
+        pointer, fit, _ = jobs._resolve_fit(self.store, settings, self.day)
+        with (TemporaryDirectory() as temporary, patch.object(registry, "approved", return_value=None),
+              patch.object(registry, "register_bundle") as register):
+            with self.assertRaisesRegex(ValueError, "lacks the approved method review"):
+                jobs._approve_monthly_fit(self.store, settings, pointer, fit, Path(temporary), {})
+            register.assert_not_called()
+
+    def test_replacement_retains_two_distinct_fits_for_same_month(self) -> None:
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        original, original_fit, _ = jobs._resolve_fit(self.store, settings, self.day)
+        _, files = self._bundle_files(settings)
+        model_file = f"models/{self.day}/prices.cbm"
+        files[model_file] = b"distinct model bytes"
+        manifest = json.loads(files["manifest.json"])
+        del manifest["run_id"]
+        manifest["artifacts"][model_file] = sha256(files[model_file])
+        files["manifest.json"] = canonical(dict(manifest, run_id=identity(manifest)[:24]))
+        with (TemporaryDirectory() as temporary,
+              patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
+              patch.object(jobs, "_approve_monthly_fit") as approve):
+            bundle = Path(temporary)
+            for name, content in files.items():
+                path = bundle / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            report = jobs.fit(settings, self.day, self.trace, replacement=bundle, reason="corrected training evidence")
+            self.assertEqual(approve.call_args.kwargs["reason"], "corrected training evidence")
+        replacement = ObjectPin.model_validate(report["fit"])
+        _, selected, _ = jobs._resolve_fit(self.store, settings, self.day, pin=replacement)
+        self.assertNotEqual(selected.model_version_id, original_fit.model_version_id)
+        self.assertEqual(self.store.get(jobs.fit_record_path(self.day)).pin, original.pin)
+        self.assertEqual(jobs._resolve_fit(self.store, settings, self.day, pin=original.pin)[1], original_fit)
+        import mlflow
+        from forecasts.operations import registry, rollback_model
+
+        old_tracking = mlflow.get_tracking_uri()
+        with TemporaryDirectory() as temporary:
+            uri = f"sqlite:///{Path(temporary) / 'registry.db'}"
+            mlflow.set_tracking_uri(uri)
+            self.addCleanup(mlflow.set_tracking_uri, old_tracking)
+            with patch.object(mlflow, "set_tracking_uri"):
+                client = mlflow.MlflowClient()
+                name = settings.registry_model()
+                client.create_experiment(name, artifact_location=(Path(temporary) / "artifacts").as_uri())
+                client.create_registered_model(name)
+                for pin in (original.pin, replacement):
+                    version = client.create_model_version(name, Path(temporary).as_uri(), tags={
+                        "fit_pin": pin.model_dump_json(), "release_validation": "verified",
+                    })
+                    registry.promote(registry.Registration(name=name, version=int(version.version), fit=pin))
+                newer = jobs._issue_registration(self.store, settings, self.day)
+                self.assertEqual(newer.fit, replacement)
+                with patch.object(rollback_model, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = self.cutoff
+                    older = rollback_model.rollback(settings, 1, "Restore prior validated same-month fit")
+                self.assertEqual(older.fit, original.pin)
+                self.assertEqual(registry.approved(name), older)
+                self.assertEqual(jobs._issue_registration(self.store, settings, self.day), newer)
+                self.assertEqual(jobs._issue_registration(self.store, settings, self.day + timedelta(days=1)), older)
+
 
     def test_witness_rejects_forecast_naming_another_model_version(self) -> None:
         key = f"issues/{self.day}.json"
