@@ -1,13 +1,18 @@
 main { max-width: 1000px; padding-bottom: 4rem; }
 section { margin-top: 2.8rem; }
 p, li { max-width: 78ch; }
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.3rem; padding: 0; list-style: none; }
-.steps li { border-top: 2px solid var(--teal); padding-top: .75rem; }
-.steps strong { display: block; }
+.release-flow { margin: 1.5rem 0 0; max-width: 46rem; }
+.flow-node { display: grid; gap: .3rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; }
+.flow-node span, figcaption { color: var(--muted); font-size: .9rem; }
+.flow-decision { border-color: var(--accent); }
+.flow-arrow, .flow-edge { display: block; text-align: center; padding: .3rem 0; color: var(--accent); }
+.flow-edge { font-weight: bold; }
+.flow-branches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.flow-branches li { margin: 0; }
+.release-flow figcaption { margin-top: .8rem; }
 li + li { margin-top: .45rem; }
-.steps li { margin: 0; }
 details { border-top: 1px solid var(--line); padding: 1rem 0; }
 summary { color: var(--accent); cursor: pointer; font-weight: bold; }
 details p:first-of-type { margin-top: .8rem; }
 code { overflow-wrap: anywhere; }
-@media (max-width: 660px) { .steps { grid-template-columns: 1fr; } }
+@media (max-width: 660px) { .flow-branches { grid-template-columns: 1fr; } }

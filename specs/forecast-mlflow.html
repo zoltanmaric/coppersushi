@@ -14,11 +14,26 @@
 
 <section><h2>Follow one release</h2>
 <p>Suppose version 41 is approved and the monthly job fits version 42. The numbers below are illustrative.</p>
-<ol class="steps">
-<li><strong>Train → register 42</strong>A laptop or AWS Batch runs the same Kedro training pipeline. The job logs the complete fit to the shared app and registers it under <code>de-lu-day-ahead</code>.</li>
-<li><strong>Validate → approve 42</strong>The release workflow checks the saved artifact, records its decision and moves the MLflow alias <code>champion</code> from 41 to 42.</li>
-<li><strong>Issue → pin 42</strong>The daily job resolves the alias once, verifies the fit, then saves the numbered version and exact input editions with the forecast. Yesterday’s issue still replays with 41.</li>
-</ol></section>
+<figure class="release-flow" aria-label="Monthly model release and daily forecast flow">
+<div class="flow-node"><strong>Fit and register version 42</strong><span>Kedro fits the model. The SageMaker MLflow App registers it and stores the bundle in private S3.</span></div>
+<span class="flow-arrow" aria-hidden="true">↓</span>
+<div class="flow-node flow-decision"><strong>Does version 42 pass the release checks?</strong><span>Verify the configuration, cutoff-eligible training data and a forecast from the saved bundle.</span></div>
+<ul class="flow-branches">
+<li>
+<div class="flow-edge"><span aria-hidden="true">↓</span> Pass</div>
+<div class="flow-node"><strong>Set <code>champion</code> to 42</strong><span>Save the validation evidence in MLflow.</span></div>
+<span class="flow-arrow" aria-hidden="true">↓</span>
+<div class="flow-node"><strong>Issue with version 42</strong><span>The daily AWS job reads the alias once, then pins the fit and exact daily inputs in the forecast record.</span></div>
+</li>
+<li>
+<div class="flow-edge"><span aria-hidden="true">↓</span> Fail</div>
+<div class="flow-node"><strong><code>champion</code> stays at 41</strong><span>Record the failure and retry the refit.</span></div>
+<span class="flow-arrow" aria-hidden="true">↓</span>
+<div class="flow-node"><strong>Record a missed issue if no fit is eligible</strong><span>At launch, the previous month's fit expires at rollover.</span></div>
+</li>
+</ul>
+<figcaption>Replay follows the version and inputs saved with each forecast, even after <code>champion</code> moves.</figcaption>
+</figure></section>
 <section id="terminology"><h2>Terms for the forecast ontology</h2>
 <p>Use these terms in the release workflow and extend the <a target="_blank" rel="noopener" href="../forecasts/ONTOLOGY.md">forecast ontology</a> when implementing it.</p>
 <dl>
