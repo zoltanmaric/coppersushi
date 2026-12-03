@@ -882,3 +882,7 @@ The [managed archive-reference trial](../forecasts/infra/aws/mlflow/README.md#tr
 ## [2026-12-03] verification | Interrupted baseline evidence recovery
 
 The [retained interrupted baseline](price-forecasting/research/baseline-review.md#execution-history) recovered 35 original files and its verified Metaflow configuration in an isolated migration. The old tracking record held only the execution manifest and log.
+
+## [2026-12-03] verification | Replay of the pre-Pixi forecast baseline
+
+The [accepted baseline](price-forecasting/research/baseline-review.md#execution-history) reproduced its predictions and scores through the public command using its archived pre-Pixi environment and S3 snapshot.
