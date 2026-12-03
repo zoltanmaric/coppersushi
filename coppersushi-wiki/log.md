@@ -858,3 +858,7 @@ The [forecast storage design](price-forecasting/forecast-infrastructure.md#first
 ## [2026-12-03] verification | MLflow release and research evidence
 
 The [forecast storage design](price-forecasting/forecast-infrastructure.md#first-stage) records shared research tracking and version selection at issuance. The AWS replay fit, issue and independent read matched all 960 prices on November 24. Ten selected legacy executions were migrated with checksum verification. An accepted run restored 42 verified artifacts and its workflow archive.
+
+## [2026-12-03] verification | First scheduled MLflow-backed forecast
+
+The [forecast MLflow runbook](../forecasts/infra/aws/mlflow/README.md#live-release-evidence) records the on-time December 4 witness and exact replay from the saved model selection and prices.

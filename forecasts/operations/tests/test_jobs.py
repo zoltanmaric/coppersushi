@@ -100,6 +100,31 @@ class TestOperations(TestCase):
             self.assertEqual(witnessed["fit_receipt"]["registration"], original.model_dump(mode="json"))
             fetch.assert_not_called()
 
+    def test_registry_outage_and_failed_rollover_leave_dated_misses(self) -> None:
+        from forecasts.operations import registry
+
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        old = registry.Registration(name=settings.registry_model(), version=1, fit=ObjectPin(
+            bucket=self.bucket, key="fits/2026-11.json", version_id="1", sha256="9" * 64))
+        cases = (({"side_effect": RuntimeError("Registry unavailable")}, RuntimeError, "Registry unavailable"),
+                 ({"return_value": old}, MissingArtifact, "fits/2026-12.json"))
+        for kwargs, error_type, reason in cases:
+            with self.subTest(reason=reason), patch.object(registry, "approved", **kwargs):
+                with self.assertRaisesRegex(error_type, reason):
+                    jobs.issue(settings, self.day, self.trace)
+        reports = [
+            json.loads(versions[0][1])
+            for (bucket, key), versions in self.s3.objects.items()
+            if bucket == self.bucket and key.startswith(f"attempts/{self.day}/issue-") and key.endswith("/result.json")
+        ]
+        self.assertEqual(len(reports), 2)
+        for report, (_, _, reason) in zip(reports, cases, strict=True):
+            self.assertEqual((report["status"], report["day"]), ("failed", str(self.day)))
+            self.assertIn(reason, report["reason"])
+        self.assertNotIn((self.bucket, f"issues/{self.day}.json"), self.s3.objects)
+
     def test_witness_rejects_forecast_naming_another_model_version(self) -> None:
         key = f"issues/{self.day}.json"
         _, fit, _ = jobs._resolve_fit(self.store, self.settings, self.day.replace(day=1))
