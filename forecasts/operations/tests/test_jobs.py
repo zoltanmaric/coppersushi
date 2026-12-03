@@ -15,6 +15,8 @@ from unittest.mock import patch
 from uuid import UUID
 
 from botocore.exceptions import ClientError
+from mlflow.entities.model_registry import ModelVersion, ModelVersionTag
+from mlflow.store.entities.paged_list import PagedList
 from mlflow.pyfunc import PythonModelContext
 
 from coppersushi.pipelines.market_data.resolution import Evidence, FORECAST_POLICY, PublishedPrice
@@ -242,6 +244,44 @@ class TestOperations(TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["validation_failure"]["edition"], missing)
         self.assertEqual(result["validation_failure"]["stderr"], "issuer trace")
+
+    def test_candidate_validation_failure_links_registry_number_to_dated_attempt(self) -> None:
+        approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=self.settings.image_digest,
+                                  historical_comparison="comparison", staging_run="rehearsal", decision="approved")
+        raw = approval.model_dump_json().encode()
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+            "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
+        })
+        pointer, fit, _ = jobs._resolve_fit(self.store, settings, self.day)
+        candidate = registry.Registration(name=settings.registry_model(), version=2, fit=pointer.pin)
+        self.store.create(f"fits/references/{fit.run_id}.json", b"saved reference")
+        with (TemporaryDirectory() as temporary, patch.object(registry, "approved", return_value=None),
+              patch.object(registry, "register_bundle", return_value=candidate),
+              patch.object(registry.mlflow, "MlflowClient") as tracking,
+              patch.object(jobs, "_registered_bundle", side_effect=ValueError("registered bundle checksum mismatch")),
+              patch.object(registry, "promote") as promote):
+            with self.assertRaisesRegex(ValueError, "registered bundle checksum mismatch"):
+                with jobs._attempt(self.store, settings, self.day, "fit", self.trace) as report:
+                    jobs._approve_monthly_fit(self.store, settings, pointer, fit, Path(temporary), report)
+            promote.assert_not_called()
+        tags = tracking.return_value.set_model_version_tag
+        name, version, tag, details = tags.call_args.args
+        self.assertEqual((name, version, tag), (candidate.name, "2", "release_validation_failure"))
+        result = json.loads(self.store.get(f"{json.loads(details)['attempt']}/result.json").data)
+        self.assertEqual(result["registration"], candidate.model_dump(mode="json"))
+        self.assertEqual(result["reason"], "registered bundle checksum mismatch")
+
+    def test_registration_lookup_follows_later_pages(self) -> None:
+        fit = self.store.get(jobs.fit_record_path(self.day)).pin
+        name = "test-model"
+        recent = ModelVersion(name, "2", 0)
+        older = ModelVersion(name, "1", 0, tags=[ModelVersionTag("fit_pin", fit.model_dump_json())])
+        with patch.object(registry.mlflow, "MlflowClient") as factory:
+            search = factory.return_value.search_model_versions
+            search.side_effect = [PagedList([recent], "next"), PagedList([older], None)]
+            self.assertEqual(registry.registration_for_fit(name, fit), registry.Registration(name=name, version=1, fit=fit))
+            self.assertEqual([call.kwargs["page_token"] for call in search.call_args_list], [None, "next"])
 
     def test_registered_archive_reference_is_portable_and_has_an_example(self) -> None:
         import mlflow

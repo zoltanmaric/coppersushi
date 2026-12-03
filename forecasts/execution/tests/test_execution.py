@@ -122,6 +122,17 @@ if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
                 'ForecastEvaluation', '123', 'backtest', '1')
     task.mkdir(parents=True)
     (task / 'stderr.log').write_text('missing verified price labels')
+    import gzip, hashlib, json
+    datastore = Path(os.environ['METAFLOW_DATASTORE_SYSROOT_LOCAL'])
+    config = Path(a.config).read_bytes()
+    include = datastore / 'data' / 'ForecastEvaluation' / hashlib.sha1(config).hexdigest()
+    include.parent.mkdir(parents=True)
+    include.write_bytes(gzip.compress(config))
+    objects = datastore / '.metaflow' / 'ForecastEvaluation' / 'data'
+    blob = objects / 'ab' / ('ab' * 20)
+    blob.parent.mkdir(parents=True)
+    blob.write_bytes(gzip.compress(b'IncludeFile descriptor'))
+    (task / '0.data.json').write_text(json.dumps({'objects': {'config': blob.name}}))
 """) + '\nraise SystemExit(7)\n')
         subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Test',
                         '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'Failing fixture'], check=True)
@@ -138,6 +149,7 @@ if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
                 with self.assertRaises(subprocess.CalledProcessError) as error:
                     run.run_flow(directory, self.root / 'snapshot')
                 self.assertEqual(error.exception.returncode, 7)
+                config = (directory / 'config.json').read_bytes()
                 shutil.rmtree(directory)
                 if archive == 'true':
                     shutil.rmtree(self.root / 'data/metaflow')
@@ -159,8 +171,38 @@ if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
                         stderr = evidence.extractfile('ForecastEvaluation/123/backtest/1/stderr.log')
                         assert stderr is not None
                         self.assertEqual(stderr.read(), b'missing verified price labels')
+                        saved_config = evidence.extractfile('ForecastEvaluation/123/parameters/config.json')
+                        assert saved_config is not None
+                        self.assertEqual(saved_config.read(), config)
                 else:
                     self.assertEqual(tracked.data.tags['metaflow_evidence'], 'unavailable: FileNotFoundError')
+
+    def test_reproduce_restores_the_tracked_run_and_enters_the_archived_runtime(self) -> None:
+        source, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)
+        for name in ('features.parquet', 'predictions.parquet', 'report.json',
+                     'models/2026-01-01/reference.json', 'models/2026-01-01/prices.cbm'):
+            output = source / name
+            output.parent.mkdir(exist_ok=True, parents=True)
+            output.write_text(name)
+        manifest = json.loads((source / 'manifest.json').read_text())
+        manifest.update(environment=self.environment, artifacts={
+            path.relative_to(source).as_posix(): run.digest(path)
+            for path in source.rglob('*') if path.is_file() and path.name != 'manifest.json'
+        })
+        (source / 'manifest.json').write_text(json.dumps(manifest))
+        client = tracking.local_tracking_client()
+        experiment = client.create_experiment('germany-luxembourg', artifact_location=(self.root / 'shared').as_uri())
+        archived = client.create_run(experiment, tags={'record_type': 'execution', 'forecast_run': source.name})
+        client.log_artifacts(archived.info.run_id, str(source), artifact_path='run')
+        client.set_terminated(archived.info.run_id)
+        shutil.rmtree(source)
+        with (patch.dict(os.environ, FORECAST_MLFLOW_APP='arn:aws:sagemaker:test'),
+              patch.object(run, 'tracking_client', return_value=client),
+              patch.object(run, '_restore_runtime', return_value=[sys.executable])):
+            destination = run.reproduce(source.name, snapshot=self.root / 'snapshot')
+        status = json.loads((destination / 'attempt.json').read_text())
+        self.assertEqual(status['status'], 'verified')
+        self.assertEqual((source / 'models/2026-01-01/prices.cbm').read_text(), 'models/2026-01-01/prices.cbm')
 
     def test_changed_frozen_definitions_are_rejected_before_install(self) -> None:
         directory, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)

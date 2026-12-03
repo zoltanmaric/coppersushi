@@ -7,11 +7,14 @@ from urllib.parse import unquote, urlsplit
 from mlflow import MlflowClient
 import pytest
 
-from forecasts.execution.migrate_tracking import EXPERIMENT, REPRODUCTION_FILES, migrate, restore_execution
+from forecasts.execution.migrate_tracking import (
+    EXPERIMENT, PIXI_FILES, REPRODUCTION_FILES, migrate, restore_execution,
+)
 from forecasts.provenance import digest
 
 
-def test_incomplete_completed_run_can_recover_on_retry(tmp_path: Path) -> None:
+@pytest.mark.parametrize("pixi", [True, False])
+def test_incomplete_completed_run_can_recover_on_retry(tmp_path: Path, pixi: bool) -> None:
     source = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'source.db'}")
     target = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'target.db'}")
     experiment = source.create_experiment(EXPERIMENT, artifact_location=(tmp_path / "source").as_uri())
@@ -21,14 +24,27 @@ def test_incomplete_completed_run_can_recover_on_retry(tmp_path: Path) -> None:
     run_id = original.info.run_id
     artifacts = tmp_path / "fixture"
     artifacts.mkdir()
-    for name in REPRODUCTION_FILES:
-        (artifacts / name).write_text(name)
-    (artifacts / "manifest.json").write_text(json.dumps({
-        "run_id": forecast_run, "artifacts": {name: digest(artifacts / name) for name in REPRODUCTION_FILES},
-    }))
-    for path in artifacts.iterdir():
-        if path.name != "predictions.parquet":
-            source.log_artifact(run_id, str(path), "run")
+    lock = "pixi.lock" if pixi else "requirements-lock.txt"
+    runtime = PIXI_FILES if pixi else {lock}
+    models = {"models/2026-01-01/reference.json", "models/2026-01-01/prices.cbm"}
+    files = REPRODUCTION_FILES | runtime | models
+    for name in files:
+        path = artifacts / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+    hashes = {name: digest(artifacts / name) for name in files}
+    manifest = {
+        "run_id": forecast_run, "exploratory": False, "artifacts": hashes,
+        "lock_sha256": hashes[lock],
+        "environment": {"system": "Darwin", "machine": "arm64", "python": "3.14.10", "packages": {}},
+    }
+    if pixi:
+        manifest.update(environment_manager="pixi", project_sha256=hashes["pyproject.toml"], code_sha256=hashes["code.tar"])
+    (artifacts / "manifest.json").write_text(json.dumps(manifest))
+    for name in files | {"manifest.json"}:
+        if name != "predictions.parquet":
+            parent = (Path("run") / name).parent.as_posix()
+            source.log_artifact(run_id, str(artifacts / name), parent)
     source.set_terminated(run_id)
 
     with pytest.raises(FileNotFoundError, match="run/predictions.parquet"):

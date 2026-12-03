@@ -154,7 +154,7 @@ def run_flow(directory: Path, snapshot: Path) -> None:
                     pathspec = f"ForecastEvaluation/{run_id_file.read_text().strip()}"
                     client.set_tag(mlflow_run, "metaflow_run", pathspec)
                     try:
-                        retain_workflow(client, mlflow_run, pathspec)
+                        retain_workflow(client, mlflow_run, pathspec, config=(directory / "config.json").read_bytes())
                     except Exception as archival_error:
                         try:
                             client.set_tag(mlflow_run, "metaflow_evidence",

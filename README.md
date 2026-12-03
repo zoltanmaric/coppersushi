@@ -79,6 +79,8 @@ flowchart TB
     research -->|Retained artifacts| artifacts[("MLflow artifacts · private S3")]
     batch -->|Register and approve fitted versions| app
     app -->|Approved version and artifact location| batch
+    batch -->|Upload model bundles| artifacts
+    artifacts -->|Download approved bundle| batch
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
     operations -->|Edition and first-read receipt| reader["Forecast reader"]
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"

@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
+from typing import Literal, TYPE_CHECKING
 
 from mlflow.entities import Metric
 from pydantic import BaseModel
@@ -19,15 +19,29 @@ if TYPE_CHECKING:
 
 
 EXPERIMENT = "germany-luxembourg"
-REPRODUCTION_FILES = frozenset({
-    "code.tar", "config.json", "pixi.lock", "predictions.parquet", "pyproject.toml", "report.json",
-})
+REPRODUCTION_FILES = frozenset({"code.tar", "config.json", "features.parquet", "predictions.parquet", "report.json"})
+PIXI_FILES = frozenset({"pixi.lock", "pyproject.toml"})
+
+
+class RecordedRuntime(BaseModel):
+    """The interpreter, platform and installed versions captured by an execution."""
+
+    system: str
+    machine: str
+    python: str
+    packages: dict[str, str]
 
 
 class CompletedArtifacts(BaseModel):
     """The completed execution's identity and checksums for its retained files."""
 
     run_id: str
+    exploratory: bool
+    code_sha256: Sha256 | None = None
+    environment: RecordedRuntime
+    environment_manager: Literal["pixi"] | None = None
+    lock_sha256: Sha256
+    project_sha256: Sha256 | None = None
     artifacts: dict[str, Sha256]
 
 
@@ -74,18 +88,22 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
     if parent is not None:
         tags["mlflow.parentRunId"] = parent
     completed = parent is None and run.info.status == "FINISHED"
+    pathspec = run.data.tags.get("metaflow_run") if parent is None else None
     forecast_run = tags.get("forecast_run")
     if previous:
         imported = previous[0].info.run_id
         if previous[0].data.tags.get("migration_verified") == "true":
-            if not completed:
-                return imported
-            try:
-                with TemporaryDirectory() as temporary:
-                    _download_completed_artifacts(target, imported, temporary, forecast_run)
-            except (FileNotFoundError, ValueError):
-                target.set_tag(imported, "migration_verified", "false")
-            else:
+            exported = not pathspec or "metaflow_config_export" in previous[0].data.tags
+            if completed:
+                try:
+                    with TemporaryDirectory() as temporary:
+                        _download_completed_artifacts(target, imported, temporary, forecast_run)
+                except (FileNotFoundError, ValueError):
+                    target.set_tag(imported, "migration_verified", "false")
+                else:
+                    if exported:
+                        return imported
+            elif exported:
                 return imported
     else:
         imported = target.create_run(experiment, start_time=run.info.start_time, tags=tags).info.run_id
@@ -103,7 +121,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
             if missing:
                 target.log_batch(imported, metrics=missing)
     try:
-        _copy_artifacts(source, target, original, imported, completed, forecast_run)
+        config = _copy_artifacts(source, target, original, imported, completed, forecast_run)
     except (FileNotFoundError, ValueError) as error:
         target.set_tag(imported, "migration_evidence", str(error))
         target.set_tag(imported, "migration_verified", "false")
@@ -111,13 +129,13 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
         raise
     if completed:
         target.set_tag(imported, "migration_evidence", "completed artifact manifest verified")
-    pathspec = run.data.tags.get("metaflow_run")
-    if parent is None and pathspec:
+    if pathspec:
         try:
-            retain_workflow(target, imported, pathspec)
-        except FileNotFoundError as error:
-            missing_file = Path(error.filename).name if error.filename else pathspec
-            target.set_tag(imported, "metaflow_evidence", f"Missing {missing_file} for {pathspec}")
+            retain_workflow(target, imported, pathspec, config=config)
+        except (FileNotFoundError, ValueError) as error:
+            missing_file = Path(error.filename).name if isinstance(error, FileNotFoundError) and error.filename else str(error)
+            target.set_tag(imported, "metaflow_evidence", missing_file)
+            target.set_tag(imported, "migration_verified", "false")
             target.set_terminated(imported, status="FAILED")
             raise
     elif parent is None:
@@ -128,7 +146,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
 
 
 def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: str, imported: str,
-                    completed: bool, forecast_run: str | None) -> None:
+                    completed: bool, forecast_run: str | None) -> bytes | None:
     with TemporaryDirectory() as temporary:
         local = Path(temporary) / "source"
         local.mkdir()
@@ -154,6 +172,8 @@ def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: st
             mismatches = sorted(path.as_posix() for path in expected.keys() | actual_files.keys()
                                 if expected.get(path) != actual_files.get(path))
             raise ValueError(f"Run {original} has mismatched copied artifacts: {', '.join(mismatches)}")
+        config = local / "run" / "config.json"
+        return config.read_bytes() if config.is_file() else None
 
 
 def _download_completed_artifacts(client: "MlflowClient", run_id: str, destination: str,
@@ -172,15 +192,34 @@ def _verify_completed_artifacts(directory: Path, forecast_run: str | None) -> No
     manifest = CompletedArtifacts.model_validate_json(manifest_path.read_bytes())
     if forecast_run is None or manifest.run_id != forecast_run:
         raise ValueError("Completed run artifact manifest disagrees with the tracked forecast run ID")
-    missing = REPRODUCTION_FILES - manifest.artifacts.keys()
+    pixi = manifest.environment_manager == "pixi"
+    runtime_files = PIXI_FILES if pixi else {"requirements-lock.txt"}
+    missing = (REPRODUCTION_FILES | runtime_files) - manifest.artifacts.keys()
     if missing:
         raise ValueError(f"Run {forecast_run} manifest omits required artifacts: {', '.join(sorted(missing))}")
+    locks: dict[str, str | None] = {"pixi.lock" if pixi else "requirements-lock.txt": manifest.lock_sha256}
+    if pixi or manifest.code_sha256 is not None:
+        locks["code.tar"] = manifest.code_sha256
+    if pixi:
+        locks["pyproject.toml"] = manifest.project_sha256
+    for name, expected in locks.items():
+        if manifest.artifacts[name] != expected:
+            raise ValueError(f"Run {forecast_run} manifest checksum disagrees for run/{name}")
+    models: dict[Path, set[str]] = {}
     for name, expected in manifest.artifacts.items():
         path = under(directory, name)
         if not path.is_file():
             raise FileNotFoundError(f"Run {forecast_run} lacks declared artifact run/{name}")
         if digest(path) != expected:
             raise ValueError(f"Run {forecast_run} checksum mismatch for run/{name}")
+        relative = path.relative_to(directory)
+        if len(relative.parts) == 3 and relative.parts[0] == "models":
+            models.setdefault(relative.parent, set()).add(relative.name)
+    if not models:
+        raise ValueError(f"Run {forecast_run} manifest has no saved model versions under run/models")
+    for folder, files in models.items():
+        if "reference.json" not in files or not any(name.endswith(".cbm") for name in files):
+            raise ValueError(f"Run {forecast_run} has incomplete saved model files in run/{folder.as_posix()}")
 
 
 def main() -> None:

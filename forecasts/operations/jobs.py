@@ -424,18 +424,37 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
 
     registration = registry.register_bundle(name, name, pointer.pin, bundle, example, authority.revision,
                                             reference=reference)
-    downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root, reference_pin)
-    output = root / "registered.json"
-    command = [sys.executable, "-m", "forecasts.daily", "--delivery-date", authority.fit_day.isoformat(),
-               "--run", str(downloaded), "--output", str(output), "--replay"]
-    if snapshot is not None:
-        command.extend(("--snapshot", str(snapshot)))
-    else:
-        command.extend(("--saved-reference", str(expected)))
-    _run_registered_replay(command, output, report)
+    report["registration"] = registration.model_dump(mode="json")
+    client = mlflow.MlflowClient()
+    version = str(registration.version)
+    phase = "registered bundle"
+    try:
+        downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root, reference_pin)
+        output = root / "registered.json"
+        command = [sys.executable, "-m", "forecasts.daily", "--delivery-date", authority.fit_day.isoformat(),
+                   "--run", str(downloaded), "--output", str(output), "--replay"]
+        if snapshot is not None:
+            command.extend(("--snapshot", str(snapshot)))
+        else:
+            command.extend(("--saved-reference", str(expected)))
+        phase = "registered replay"
+        _run_registered_replay(command, output, report)
 
-    config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
-    differences = compare(json.loads(expected.read_bytes()), json.loads(output.read_bytes()), config)
+        phase = "comparison"
+        config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
+        differences = compare(json.loads(expected.read_bytes()), json.loads(output.read_bytes()), config)
+    except Exception as error:
+        failure = report.setdefault("validation_failure", {"phase": phase})
+        failure["error_type"] = type(error).__name__
+        try:
+            client.set_model_version_tag(name, version, "release_validation_failure", json.dumps({
+                "attempt": report["attempt_path"], "fit_day": authority.fit_day.isoformat(),
+                "phase": failure["phase"], "error_type": type(error).__name__,
+            }))
+        except Exception as tracking_error:
+            failure["tracking_error"] = type(tracking_error).__name__
+            error.add_note(f"Could not link candidate validation failure: {tracking_error}")
+        raise
     evidence = {"fit_day": authority.fit_day.isoformat(), "max_absolute_difference": differences,
                 "absolute_tolerance": config.tolerance.absolute, "relative_tolerance": config.tolerance.relative,
                 "reason": reason or "scheduled refit", "previous_version": current.version if current else None,
@@ -447,10 +466,9 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
         next_delivery = _now().astimezone(BERLIN).date() + timedelta(days=1)
         if scheduled_fit_date(next_delivery) != authority.fit_day:
             raise ValueError(f"Fit {authority.fit_day} is no longer eligible for routine promotion")
-    mlflow.MlflowClient().set_model_version_tag(name, str(registration.version), "release_validation",
-                                               json.dumps(evidence))
+    client.set_model_version_tag(name, version, "release_validation", json.dumps(evidence))
     registry.promote(registration)
-    report.update(registration=registration.model_dump(mode="json"), release_validation=evidence)
+    report["release_validation"] = evidence
 
 
 def _build_reference(day: date, settings: Settings, snapshot: Path | None, bundle: Path,

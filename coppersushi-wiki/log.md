@@ -874,3 +874,7 @@ Recorded how [shared Kedro plugin and validation guidance](price-forecasting/for
 ## [2026-12-03] verification | Retained forecast failures
 
 [Research history](price-forecasting/forecast-infrastructure.md#research-history) records that failed runs preserve their available outputs. The regression retrieves them after deleting the original run directory and checks both successful and failed Metaflow archival.
+
+## [2026-12-03] verification | Portable registered forecast reference
+
+The [managed archive-reference trial](../forecasts/infra/aws/mlflow/README.md#trial-result) recovered the same numbered registration on retry and ran its bundled request after removing the local reference. All 960 prices reproduced exactly.

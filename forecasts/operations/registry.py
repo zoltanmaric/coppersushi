@@ -105,10 +105,16 @@ def register_bundle(name: str, experiment: str, fit: ObjectPin, bundle: Path,
 def registration_for_fit(name: str, fit: ObjectPin) -> Registration | None:
     """Find a previously registered version for an immutable fit."""
     pin = fit.model_dump_json()
-    for version in mlflow.MlflowClient().search_model_versions(f"name = '{name}'"):
-        if version.tags.get("fit_pin") == pin:
-            return Registration(name=name, version=int(version.version), fit=fit)
-    return None
+    client = mlflow.MlflowClient()
+    page_token = None
+    while True:
+        page = client.search_model_versions(f"name = '{name}'", page_token=page_token)
+        for version in page:
+            if version.tags.get("fit_pin") == pin:
+                return Registration(name=name, version=int(version.version), fit=fit)
+        page_token = page.token
+        if not page_token:
+            return None
 
 
 def approved(name: str) -> Registration | None:

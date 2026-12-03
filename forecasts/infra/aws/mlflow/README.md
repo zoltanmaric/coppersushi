@@ -73,6 +73,8 @@ Repeat registration to check that it returns the same version. The replay needs 
 
 On December 3, 2026, the Ireland App accepted the November fit with MLflow client 3.17.0 and AWS plugin 0.7.0. Repeating registration returned version 1. The trial alias resolved to version 1. A fresh process downloaded the registered model and reproduced all 960 prices exactly over 96 UTC quarters. Both the model and seasonal reference had a maximum absolute difference of 0 €/MWh.
 
+The archive-reference trial registered the December 4 fit in the isolated `de-lu-day-ahead-reference-review-e4eea3b2` collection. Repeat registration returned version 1. After removing the local reference file, the numbered model’s saved request reproduced both sets of prices exactly across all 96 quarters.
+
 ## Live release evidence
 
 The December 4 forecast used registry version 1. EventBridge started the PR-head workflow at 11:00:30 Berlin on December 3. The independent reader verified 96 quarters at 11:04:16, before the 11:15 deadline. Replaying the saved fit and input evidence reproduced all 960 model and reference prices exactly.
