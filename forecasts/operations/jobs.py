@@ -1,9 +1,11 @@
 """Run the forecast fit, issue, and independent S3 read steps."""
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -16,7 +18,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
 from forecasts import daily
 from forecasts.config import MODEL_METHOD, RunConfig, scheduled_fit_date
 from forecasts.inputs.snapshot import canonical, identity
-from forecasts.market import cutoff, quarters
+from forecasts.market import BERLIN, cutoff, quarters
 from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.monthly_fit import fit_bundle
@@ -334,19 +336,34 @@ def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredOb
     downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root)
     from forecasts.operations.compare import compare
 
-    def replay(directory: Path, filename: str) -> Report:
-        output = root / filename
-        if not daily.issue_day(authority.fit_day, snapshot, directory, output, replay=True,
-                               archive_bucket=settings.archive_bucket):
-            raise ValueError(f"Approval replay missed {authority.fit_day}: {output.read_text()}")
-        return json.loads(output.read_bytes())
+    expected = root / "expected.json"
+    if not daily.issue_day(authority.fit_day, snapshot, bundle, expected, replay=True,
+                           archive_bucket=settings.archive_bucket):
+        raise ValueError(f"Approval replay missed {authority.fit_day}: {expected.read_text()}")
+    output = root / "registered.json"
+    command = [sys.executable, "-m", "forecasts.daily", "--delivery-date", authority.fit_day.isoformat(),
+               "--run", str(downloaded), "--output", str(output), "--replay"]
+    if snapshot is not None:
+        command.extend(("--snapshot", str(snapshot)))
+    else:
+        assert settings.archive_bucket is not None
+        command.extend(("--archive-bucket", settings.archive_bucket))
+    subprocess.run(command, check=True)
 
     config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
-    differences = compare(replay(bundle, "expected.json"), replay(downloaded, "registered.json"), config)
+    differences = compare(json.loads(expected.read_bytes()), json.loads(output.read_bytes()), config)
+    evidence = {"fit_day": authority.fit_day.isoformat(), "max_absolute_difference": differences,
+                "absolute_tolerance": config.tolerance.absolute, "relative_tolerance": config.tolerance.relative}
+    if settings.replay is None:
+        # A retry started before rollover can finish after it. Only today's eligible
+        # month can change the live alias. Concurrent retries of that month share a fit.
+        next_delivery = _now().astimezone(BERLIN).date() + timedelta(days=1)
+        if scheduled_fit_date(next_delivery) != authority.fit_day:
+            raise ValueError(f"Fit {authority.fit_day} is no longer eligible for routine promotion")
     mlflow.MlflowClient().set_model_version_tag(name, str(registration.version), "release_validation",
-                                               json.dumps(differences))
+                                               json.dumps(evidence))
     registry.promote(registration)
-    report.update(registration=registration.model_dump(mode="json"), release_validation=differences)
+    report.update(registration=registration.model_dump(mode="json"), release_validation=evidence)
 
 
 def _selection_path(day: date) -> str:
