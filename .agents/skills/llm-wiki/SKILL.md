@@ -52,11 +52,17 @@ For each local source cited alongside a shared one, use a relative link inside
 a consumer note and a checkout-specific link in the reply: an Obsidian
 `open?path=` URI for the primary vault or an absolute file link in a linked
 worktree (an explicitly opened worktree vault can also use its Obsidian URI).
-Treat the installed shared vault as read-only. A shared finding belongs in
-a Zaprega change, and a consumer exception belongs in its owning local vault.
+Treat the installed shared vault as read-only.
 Verify claims against the original sources when the answer depends on their accuracy or date.
 
 ## Record
+
+Choose an owner for each finding. A finding that applies to another project
+using the same tool belongs in Zaprega. Check for an existing shared note
+before creating a digest. Link to it or record new shared evidence in an
+authorized Zaprega checkout. Keep the project's workflow, decision, or
+exception in its own wiki and link the shared explanation. Report where
+each finding went and flag shared findings that still need a Zaprega change.
 
 For a question about a project result, finish with the wiki citation. If
 the raw source is the only place that records the result, ingest it first.
@@ -73,7 +79,7 @@ If the wiki is new, create a topic page, link it from
 the vault’s `index.md`, and start `log.md` with the dated change in understanding.
 Leave the wiki alone when the work adds no knowledge.
 
-When reading a source produces durable knowledge, create or update its digest.
+When a source adds durable knowledge to its owning wiki, create or update its digest.
 In the digest, describe only the inspected source, its evidence and the
 limits of the observation. In the owning topic, link the digest where you
 use the finding. Before reporting a source-based update, follow that link
