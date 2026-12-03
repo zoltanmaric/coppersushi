@@ -47,3 +47,7 @@ pixi run --locked -e runtime python -m forecasts.operations.mlflow_trial \
 ```
 
 Repeat registration to check that it returns the same version. The replay needs only the registration record, pinned snapshot, configuration, oracle and a project checkout. The model bundle comes from MLflow.
+
+## Trial result
+
+On December 3, 2026, the Ireland App accepted the November fit with MLflow client 3.17.0 and AWS plugin 0.7.0. Repeating registration returned version 1. The trial alias resolved to version 1. A fresh process downloaded the registered model and reproduced all 960 prices exactly over 96 UTC quarters. Both the model and seasonal reference had a maximum absolute difference of 0 €/MWh.

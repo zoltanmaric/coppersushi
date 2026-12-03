@@ -83,7 +83,6 @@ resource "aws_sagemaker_mlflow_app" "forecast" {
   role_arn                = aws_iam_role.app.arn
   artifact_store_uri      = "s3://${aws_s3_bucket.artifacts.id}"
   model_registration_mode = "AutoModelRegistrationDisabled"
-  account_default_status  = "DISABLED"
 
   depends_on = [
     aws_iam_role_policy.artifacts,

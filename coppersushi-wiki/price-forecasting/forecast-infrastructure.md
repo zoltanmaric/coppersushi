@@ -22,7 +22,7 @@ Research evaluation and reproduction run locally. Monthly fitting and daily issu
 
 ## First-stage
 
-Researchers collect frozen training snapshots locally and store them in S3. For retrospective evaluation, Metaflow runs locally and MLflow stores models and reports locally. S3 is the only cloud service this workflow requires.
+Researchers collect frozen training snapshots and store them in S3. Keep approved fits, retained experiments, and the metadata and artifacts needed to understand or reproduce them accessible from another authorized machine. Local disk serves as workspace for caches, temporary intermediates and disposable runs. The [MLflow release spec](../../specs/forecast-mlflow.html) defines the adoption checks.
 
 The shared market archive has a separate, opt-in collection schedule. EventBridge Scheduler invokes one Lambda per publisher to preserve responses and validated editions in private S3. See the [market archive rollout runbook](../../coppersushi/infra/lambda/README.md#market-archive-collection).
 
@@ -32,7 +32,7 @@ The shared market archive has a separate, opt-in collection schedule. EventBridg
 | Metaflow | Local workflow execution, intermediate artifacts and run history |
 | MLflow | Parameters, scores, predictions, reports and trained models; link back to the Metaflow run |
 
-Metaflow's local metadata and artifacts stay on disk. Configure MLflow explicitly with a local SQLite tracking store and local artifact directory. These local records need preservation to reproduce a run; S3 input storage alone does not back them up. SQLite is internal experiment bookkeeping, not the input database. Keep generated files ignored by Git.
+The existing retrospective command uses local Metaflow and SQLite-backed MLflow. Its retained records need migration to meet the shared access requirement. The [managed App trial](../../forecasts/infra/aws/mlflow/README.md#repeat-the-compatibility-trial) registered the pinned November 2026 fit and replayed all 960 prices exactly from its numbered version in a fresh process. The live issuer still uses its S3 fit record.
 
 ## Inputs
 
