@@ -204,6 +204,36 @@ if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
         self.assertEqual(status['status'], 'verified')
         self.assertEqual((source / 'models/2026-01-01/prices.cbm').read_text(), 'models/2026-01-01/prices.cbm')
 
+    def test_pre_pixi_reproduction_uses_the_archived_requirements_and_cli(self) -> None:
+        lock = self.repo / 'forecasts/requirements-lock.txt'
+        lock.write_text('# Archived dependency lock')
+        legacy_replay = REPLAY.replace("    p.add_argument('--snapshot', type=Path)",
+                                       "    p.add_argument('--profile')\n    p.add_argument('--bucket')\n    p.add_argument('--region')")
+        (self.execution / 'run.py').write_text(f'def environment():\n    return {self.environment!r}\n\n{legacy_replay}')
+        subprocess.run(['git', '-C', str(self.repo), 'add', 'forecasts'], check=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Test',
+                        '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Pre-Pixi fixture'], check=True)
+        source, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)
+        manifest = json.loads((source / 'manifest.json').read_text())
+        for field in ('environment_manager', 'model_method', 'runtime_environment'):
+            manifest.pop(field)
+        manifest.update(environment=self.environment, lock_sha256=run.digest(lock),
+                        artifacts={'code.tar': run.digest(source / 'code.tar')})
+        (source / 'manifest.json').write_text(json.dumps(manifest))
+        recorded: list[Path] = []
+
+        def restore(code: Path, frozen: run.Report, env: dict[str, str]) -> list[str]:
+            self.assertEqual(frozen['lock_sha256'], run.digest(code / 'forecasts/requirements-lock.txt'))
+            recorded.append(code)
+            return [sys.executable]
+
+        with (patch.object(run, '_restore_legacy_runtime', side_effect=restore),
+              patch.object(run, '_restore_runtime', side_effect=AssertionError('unexpected Pixi installer'))):
+            destination = run.reproduce(source.name, 'fixture-profile', 'fixture-bucket')
+        self.assertEqual(recorded, [destination / 'code'])
+        result = json.loads((destination / 'result/verification.json').read_text())
+        self.assertTrue(result['scores_match'])
+
     def test_changed_frozen_definitions_are_rejected_before_install(self) -> None:
         directory, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)
         manifest = json.loads((directory / 'manifest.json').read_text())

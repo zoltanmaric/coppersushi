@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+from shutil import which
 import tempfile
 import subprocess
 import sys
@@ -214,7 +215,8 @@ def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None
         with tarfile.open(source / "code.tar") as archive:
             archive.extractall(code, filter="data")
         env = _code_environment(code)
-        command = _restore_runtime(code, manifest, env)
+        command = (_restore_runtime(code, manifest, env) if manifest.get("environment_manager") == "pixi"
+                   else _restore_legacy_runtime(code, manifest, env))
         if _probe_environment(command, code, env) != manifest["environment"]:
             raise ValueError("Restored dependency environment differs from the accepted run")
         attempt["status"] = "replaying"
@@ -315,6 +317,28 @@ def _restore_runtime(code: Path, manifest: Report, env: dict[str, str]) -> list[
             "--manifest-path", str(code / "pyproject.toml"), "--no-config", "python", "-s"]
 
 
+def _restore_legacy_runtime(code: Path, manifest: Report, env: dict[str, str]) -> list[str]:
+    """Build the requirements-locked environment used by archived pre-Pixi launchers."""
+    lock = code / "forecasts" / "requirements-lock.txt"
+    if not lock.is_file() or digest(lock) != manifest["lock_sha256"]:
+        raise ValueError("Frozen dependency definition differs: requirements-lock.txt")
+    recorded = manifest["environment"]["python"]
+    major_minor = ".".join(recorded.split(".")[:2])
+    interpreter = sys.executable if platform.python_version() == recorded else which(f"python{major_minor}")
+    if interpreter is None:
+        raise ValueError(f"Install Python {recorded} on the recorded platform to replay this archived run")
+    version = subprocess.check_output([interpreter, "-c", "import platform; print(platform.python_version())"],
+                                      cwd=code, env=env, text=True).strip()
+    if version != recorded:
+        raise ValueError(f"Archived run requires Python {recorded}, found {version}")
+    venv = code.parent / "venv"
+    subprocess.run([interpreter, "-m", "venv", str(venv)], cwd=code, env=env, check=True)
+    python = str(venv / "bin" / "python")
+    subprocess.run([python, "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple",
+                    "-r", str(lock)], cwd=code, env=env, check=True)
+    return [python]
+
+
 def _validate_definitions(code: Path, manifest: Report) -> None:
     definitions = {"pyproject.toml": "project_sha256", "pixi.lock": "lock_sha256"}
     for name, field in definitions.items():
@@ -332,7 +356,9 @@ def _code_environment(code: Path) -> dict[str, str]:
 
 def _probe_environment(command: list[str], code: Path, env: dict[str, str]) -> Report:
     module = _archived_module(code, "run")
-    probe = f"import json; from {module} import _environment; print(json.dumps(_environment()))"
+    probe = (f"import json; import {module} as runtime; "
+             "describe = getattr(runtime, '_environment', None) or runtime.environment; "
+             "print(json.dumps(describe()))")
     return json.loads(subprocess.check_output([*command, "-c", probe], cwd=code, env=env, text=True))
 
 

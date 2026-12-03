@@ -72,7 +72,7 @@ flowchart TB
     inputs --> issue["Daily Batch issuer · Kedro inference"]
     fit -->|Retain fitted bundle| models[("Fit evidence · S3")]
     fit -->|Register and approve| app["SageMaker MLflow App"]
-    app -->|Eligible champion and artifact location| issue
+    app -->|Current champion and artifact location| issue
     fit -->|Upload registry bundle| artifacts[("MLflow artifacts · S3")]
     artifacts -->|Download numbered bundle| issue
     issue -->|Pin first eligible version| pins[("Dated version selections · S3")]
