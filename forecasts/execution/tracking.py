@@ -1,10 +1,11 @@
-"""Store forecast execution provenance and review records in local MLflow."""
+"""Store forecast execution provenance and review records in MLflow."""
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING
@@ -18,6 +19,7 @@ from forecasts.provenance import digest
 
 if TYPE_CHECKING:
     from mlflow import MlflowClient
+    from mlflow.entities import Run
 
 
 APPROACHES = {
@@ -34,13 +36,33 @@ def record_execution(directory: Path, config: RunConfig) -> Iterator[str]:
     try:
         yield run_id
     except BaseException as error:
-        interrupted = isinstance(error, (KeyboardInterrupt, SystemExit)) or (
-            isinstance(error, subprocess.CalledProcessError) and error.returncode in (-2, -15, 130, 143))
-        client.set_tag(run_id, "failure_type", type(error).__name__)
-        client.set_terminated(run_id, status="KILLED" if interrupted else "FAILED")
+        try:
+            _record_failure(client, run_id, directory, error)
+        except Exception as tracking_error:
+            error.add_note(f"Could not record the failed MLflow outcome: {tracking_error}")
         raise
     else:
         client.set_terminated(run_id)
+
+
+def _record_failure(client: MlflowClient, run_id: str, directory: Path, error: BaseException) -> None:
+    interrupted = isinstance(error, (KeyboardInterrupt, SystemExit)) or (
+        isinstance(error, subprocess.CalledProcessError) and error.returncode in (-2, -15, 130, 143))
+    status = "KILLED" if interrupted else "FAILED"
+    try:
+        client.set_tag(run_id, "failure_type", type(error).__name__)
+        if isinstance(error, subprocess.CalledProcessError):
+            client.set_tag(run_id, "failure_exit_code", str(error.returncode))
+        if os.environ.get("FORECAST_MLFLOW_APP") is not None:
+            try:
+                client.log_artifacts(run_id, str(directory), artifact_path="run")
+            except Exception as upload_error:
+                error.add_note(f"Could not retain failed forecast artifacts: {upload_error}")
+                client.set_tag(run_id, "run_evidence", f"unavailable: {type(upload_error).__name__}")
+            else:
+                client.set_tag(run_id, "run_evidence", "retained")
+    finally:
+        client.set_terminated(run_id, status=status)
 
 
 def record_comparisons(directory: Path, config: RunConfig, report: Report, metaflow_run: str, mlflow_run: str) -> None:
@@ -86,23 +108,60 @@ def finish(directory: Path, mlflow_run: str, metaflow_run: str) -> Report:
 
 
 def tracking_client() -> MlflowClient:
-    """Open the local SQLite MLflow store and create its directory if needed."""
+    """Open the configured app, or a disposable local tracking store."""
+    import mlflow
+    from pydantic import TypeAdapter
+
+    from forecasts.operations.settings import MLflowApp
+
+    app = os.environ.get("FORECAST_MLFLOW_APP")
+    if app is not None:
+        uri = TypeAdapter(MLflowApp).validate_python(app)
+        mlflow.set_tracking_uri(uri)
+        return mlflow.MlflowClient(tracking_uri=uri)
+    return local_tracking_client()
+
+
+def local_tracking_client() -> MlflowClient:
+    """Open the local SQLite store for exploratory work or migration."""
     from mlflow import MlflowClient
+
     tracking = data_root() / "tracking"
     tracking.mkdir(parents=True, exist_ok=True)
     return MlflowClient(tracking_uri=f"sqlite:///{tracking / 'mlflow.db'}")
 
 
+def retained_run(client: MlflowClient, run_id: str) -> Run:
+    """Find a run by current ID or its retained legacy identifier."""
+    from mlflow.exceptions import MlflowException
+
+    try:
+        return client.get_run(run_id)
+    except MlflowException as error:
+        if error.error_code != "RESOURCE_DOES_NOT_EXIST" or not os.environ.get("FORECAST_MLFLOW_APP"):
+            raise
+        experiment = client.get_experiment_by_name("germany-luxembourg")
+        if experiment is None or len(run_id) != 32 or any(c not in "0123456789abcdef" for c in run_id):
+            raise
+        matches = client.search_runs([experiment.experiment_id], filter_string=(
+            f"tags.original_mlflow_run_id = '{run_id}' AND tags.migration_verified = 'true'"
+        ))
+        if len(matches) != 1:
+            raise
+        return matches[0]
+
+
 def _start_tracking(client: MlflowClient, directory: Path, config: RunConfig) -> str:
-    name = "germany-luxembourg-local"
+    shared = os.environ.get("FORECAST_MLFLOW_APP") is not None
+    name = "germany-luxembourg" if shared else "germany-luxembourg-local"
     experiment = client.get_experiment_by_name(name)
     experiment_id = experiment.experiment_id if experiment else client.create_experiment(
-        name, artifact_location=(data_root() / "tracking/artifacts").as_uri())
+        name, artifact_location=None if shared else (data_root() / "tracking/artifacts").as_uri())
     manifest = json.loads((directory / "manifest.json").read_text())
     label = "Exploratory prices/calendar baseline" if manifest["exploratory"] else "Prices/calendar baseline"
     run = client.create_run(experiment_id, tags={
         "mlflow.runName": f"{label} · {config.evaluation_start} to {config.end_exclusive} (exclusive)",
-        "mlflow.note.content": "Local monthly expanding evaluation. Acceptance is a separate review decision. Duration spans orchestration, input loading, evaluation and result recording.",
+        "mlflow.note.content": "Monthly expanding evaluation. Acceptance is a separate review decision. Duration spans orchestration, input loading, evaluation and result recording.",
         "record_type": "execution", "execution_role": "evaluation",
         "timing_semantics": "orchestration_and_computation",
         "snapshot_id": config.snapshot_id, "code_revision": manifest["code_revision"],

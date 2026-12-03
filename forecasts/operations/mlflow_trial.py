@@ -13,7 +13,7 @@ import mlflow
 
 
 from forecasts.config import RunConfig
-from forecasts.operations.artifacts import Artifacts, ObjectPin, under
+from forecasts.operations.artifacts import Artifacts, ObjectPin, release_lock, under
 from forecasts.operations.compare import compare
 from forecasts.operations.jobs import FitAuthority
 from forecasts.operations.registry import Registration, ReplayRequest, register_bundle
@@ -30,9 +30,10 @@ def register(fit: ObjectPin, snapshot: Path, day: date) -> Registration:
             path = under(bundle, relative)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(store.pinned(pin).data)
-        return register_bundle("de-lu-day-ahead-trial", "de-lu-day-ahead-compatibility", fit,
-                               bundle, ReplayRequest(delivery_date=day.isoformat(), snapshot=str(snapshot)),
-                               authority.revision)
+        with release_lock(store, "de-lu-day-ahead-trial"):
+            return register_bundle("de-lu-day-ahead-trial", "de-lu-day-ahead-compatibility", fit,
+                                   bundle, ReplayRequest(delivery_date=day.isoformat(), snapshot=str(snapshot)),
+                                   authority.revision)
 
 
 def main() -> None:

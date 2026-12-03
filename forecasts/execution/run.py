@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+from shutil import which
 import tempfile
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from typing import Any
 
 from forecasts.config import RunConfig
 from forecasts.execution import data_root
-from forecasts.execution.tracking import record_execution
+from forecasts.execution.tracking import record_execution, tracking_client
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.snapshot import canonical, load
 from forecasts.provenance import ROOT, digest
@@ -49,6 +50,8 @@ def main() -> None:
         p.add_argument("--region", default="eu-west-1")
     args = parser.parse_args()
     if args.command == "run":
+        if not args.exploratory and "FORECAST_MLFLOW_APP" not in os.environ:
+            parser.error("Set FORECAST_MLFLOW_APP for a retained run, or use --exploratory for local work")
         directory, _ = prepare(args.config, args.exploratory, proposal=args.proposal)
         print(f"Frozen run {directory.name}", flush=True)
         run_flow(directory, args.snapshot)
@@ -132,9 +135,46 @@ def run_flow(directory: Path, snapshot: Path) -> None:
         (directory / "manifest.json").write_bytes(canonical(manifest))
         with record_execution(directory, config) as mlflow_run:
             flow_module = _archived_module(code, "flow")
-            subprocess.run([*command, "-m", flow_module, "run", "--config", str(directory / "config.json"),
-                            "--snapshot", str(snapshot.resolve()), "--output", str(directory),
-                            "--mlflow-run", mlflow_run], cwd=code, env=env, check=True)
+            shared = env.get("FORECAST_MLFLOW_APP") is not None
+            with tempfile.TemporaryDirectory() as temporary:
+                run_id_file = Path(temporary) / "metaflow-run"
+                invocation = [*command, "-m", flow_module, "run", "--config", str(directory / "config.json"),
+                              "--snapshot", str(snapshot.resolve()), "--output", str(directory),
+                              "--mlflow-run", mlflow_run]
+                if shared:
+                    invocation += ["--run-id-file", str(run_id_file)]
+                def retain_evidence() -> None:
+                    if not shared:
+                        return
+                    from forecasts.execution.workflow_evidence import retain_workflow
+
+                    client = tracking_client()
+                    if not run_id_file.is_file():
+                        client.set_tag(mlflow_run, "metaflow_evidence", "workflow did not start")
+                        return
+                    pathspec = f"ForecastEvaluation/{run_id_file.read_text().strip()}"
+                    client.set_tag(mlflow_run, "metaflow_run", pathspec)
+                    try:
+                        retain_workflow(client, mlflow_run, pathspec, config=(directory / "config.json").read_bytes())
+                    except Exception as archival_error:
+                        try:
+                            client.set_tag(mlflow_run, "metaflow_evidence",
+                                           f"unavailable: {type(archival_error).__name__}")
+                        except Exception as tracking_error:
+                            archival_error.add_note(f"Could not record archival status: {tracking_error}")
+                        raise
+                    client.set_tag(mlflow_run, "metaflow_evidence", "retained")
+
+                try:
+                    subprocess.run(invocation, cwd=code, env=env, check=True)
+                except BaseException as error:
+                    try:
+                        retain_evidence()
+                    except Exception as archival_error:
+                        error.add_note(f"Could not retain workflow evidence: {archival_error}")
+                    raise
+                else:
+                    retain_evidence()
 
 
 def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None,
@@ -143,6 +183,10 @@ def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None
     if len(run_id) != 24 or any(c not in '0123456789abcdef' for c in run_id):
         raise ValueError("Expected a 24-character accepted run identifier")
     source = data_root() / "runs" / run_id
+    if not (source / "manifest.json").is_file() and os.environ.get("FORECAST_MLFLOW_APP"):
+        from forecasts.execution.migrate_tracking import restore_execution
+
+        restore_execution(tracking_client(), run_id, source)
     manifest = json.loads((source / "manifest.json").read_text())
     if manifest["exploratory"]:
         raise ValueError("Exploratory runs cannot satisfy accepted reproduction")
@@ -171,7 +215,8 @@ def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None
         with tarfile.open(source / "code.tar") as archive:
             archive.extractall(code, filter="data")
         env = _code_environment(code)
-        command = _restore_runtime(code, manifest, env)
+        command = (_restore_runtime(code, manifest, env) if manifest.get("environment_manager") == "pixi"
+                   else _restore_legacy_runtime(code, manifest, env))
         if _probe_environment(command, code, env) != manifest["environment"]:
             raise ValueError("Restored dependency environment differs from the accepted run")
         attempt["status"] = "replaying"
@@ -272,6 +317,28 @@ def _restore_runtime(code: Path, manifest: Report, env: dict[str, str]) -> list[
             "--manifest-path", str(code / "pyproject.toml"), "--no-config", "python", "-s"]
 
 
+def _restore_legacy_runtime(code: Path, manifest: Report, env: dict[str, str]) -> list[str]:
+    """Build the requirements-locked environment used by archived pre-Pixi launchers."""
+    lock = code / "forecasts" / "requirements-lock.txt"
+    if not lock.is_file() or digest(lock) != manifest["lock_sha256"]:
+        raise ValueError("Frozen dependency definition differs: requirements-lock.txt")
+    recorded = manifest["environment"]["python"]
+    major_minor = ".".join(recorded.split(".")[:2])
+    interpreter = sys.executable if platform.python_version() == recorded else which(f"python{major_minor}")
+    if interpreter is None:
+        raise ValueError(f"Install Python {recorded} on the recorded platform to replay this archived run")
+    version = subprocess.check_output([interpreter, "-c", "import platform; print(platform.python_version())"],
+                                      cwd=code, env=env, text=True).strip()
+    if version != recorded:
+        raise ValueError(f"Archived run requires Python {recorded}, found {version}")
+    venv = code.parent / "venv"
+    subprocess.run([interpreter, "-m", "venv", str(venv)], cwd=code, env=env, check=True)
+    python = str(venv / "bin" / "python")
+    subprocess.run([python, "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple",
+                    "-r", str(lock)], cwd=code, env=env, check=True)
+    return [python]
+
+
 def _validate_definitions(code: Path, manifest: Report) -> None:
     definitions = {"pyproject.toml": "project_sha256", "pixi.lock": "lock_sha256"}
     for name, field in definitions.items():
@@ -289,7 +356,9 @@ def _code_environment(code: Path) -> dict[str, str]:
 
 def _probe_environment(command: list[str], code: Path, env: dict[str, str]) -> Report:
     module = _archived_module(code, "run")
-    probe = f"import json; from {module} import _environment; print(json.dumps(_environment()))"
+    probe = (f"import json; import {module} as runtime; "
+             "describe = getattr(runtime, '_environment', None) or runtime.environment; "
+             "print(json.dumps(describe()))")
     return json.loads(subprocess.check_output([*command, "-c", probe], cwd=code, env=env, text=True))
 
 

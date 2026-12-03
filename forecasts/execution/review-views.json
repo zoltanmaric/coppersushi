@@ -1,6 +1,5 @@
 {
   "mlflow_version": "3.17.0",
-  "experiment_name": "germany-luxembourg-local",
   "default_view": "run-review",
   "views": {
     "run-review": {

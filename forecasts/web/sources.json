@@ -1,7 +1,7 @@
 {
   "contract": {
     "path": "coppersushi-wiki/price-forecasting/germany-luxembourg.md",
-    "sha256": "24dce5537228208f1e8cc9b9122f77aa1cfecb5fadecdd514ad7a5562600466b"
+    "sha256": "4bb8fe3c73ccf0528fe64b1f90f5de9ad9953e6a7ff3d14bea9e7e1c9ea3a541"
   },
   "evaluation": {
     "path": "coppersushi-wiki/price-forecasting/evaluation.md",
@@ -13,6 +13,6 @@
   },
   "infrastructure": {
     "path": "coppersushi-wiki/price-forecasting/forecast-infrastructure.md",
-    "sha256": "ec225b787f1662aae5b5262e5581aca8184744f37ee33d992af062547b17ca4c"
+    "sha256": "188af8d009ee921f9fc388214c7da63a403b02454d0be7140c486f8fd79e40af"
   }
 }

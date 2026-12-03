@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from mlflow.entities import RunTag
 
-from forecasts.execution.tracking import tracking_client
+from forecasts.execution.tracking import retained_run, tracking_client
 from forecasts.inputs.input_types import Report
 
 EvidenceStatus = Literal['accepted_baseline', 'invalid', 'superseded']
@@ -32,7 +32,8 @@ class Conclusion(TypedDict):
 def publish(run_id: str, conclusion: Conclusion, artifact_path: str) -> None:
     """Save a conclusion and update the same run’s visible notes."""
     client = tracking_client()
-    run = client.get_run(run_id)
+    run = retained_run(client, run_id)
+    run_id = run.info.run_id
     # Validate the synopsis before publishing either representation.
     sections = [f"**Result:** {conclusion['result']}",
                 f"**Limitation:** {conclusion['limitations']}",
@@ -60,7 +61,8 @@ def publish(run_id: str, conclusion: Conclusion, artifact_path: str) -> None:
 def read_review(mlflow_run_id: str, forecast_run_id: str) -> Report:
     """Freeze the current review for this exact forecast execution in an offline export."""
     client = tracking_client()
-    run = client.get_run(mlflow_run_id)
+    run = retained_run(client, mlflow_run_id)
+    mlflow_run_id = run.info.run_id
     tags = run.data.tags
     if tags.get('forecast_run') != forecast_run_id:
         raise ValueError('MLflow execution differs from the saved forecast run')

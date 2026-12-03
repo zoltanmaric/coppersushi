@@ -10,10 +10,28 @@ pixi run --locked -e runtime python -m forecasts.operations.read \
 jq '{delivery_date,mode,run_id,fit_receipt,availability,quarters:(.quarters|length)}' issue.json
 ```
 
-The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-256. It can be used from any authorized machine. To recover a live pin, inspect `METAFLOW_DEFAULT_PARAMETERS` in the first state of the numbered Step Functions version that issued the forecast. Keep prior release pins for earlier editions. The reader checks the dated object against the committed month pointer and the training manifest. A live result also needs a matching on-time first-read receipt. Each UTC quarter has five CatBoost prices and five seasonal reference prices.
+The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-256. It can be used from any authorized machine. To recover a live pin, inspect `METAFLOW_DEFAULT_PARAMETERS` in the first state of the numbered Step Functions version that issued the forecast. Keep prior release pins for earlier editions. The reader checks the dated object against its pinned fit and training manifest. The original release settings determine whether the fit comes from a numbered MLflow selection or the S3 month pointer. A live result also needs a matching on-time first-read receipt. Each UTC quarter has five CatBoost prices and five seasonal reference prices.
 
-With an MLflow App in the release settings, the monthly Batch job registers its verified bundle and checks the downloaded copy before assigning `champion`. The daily job resolves that alias and conditionally writes its numbered selection to `fits/selections/YYYY-MM-DD.json` before issuing. A retry or independent read uses that saved selection. The reader exposes it as `fit_receipt.registration`. Historical releases remain readable through their monthly S3 fit.
+With an MLflow App in the release settings, the monthly Batch job registers its verified bundle and checks the downloaded copy before assigning `champion`. The daily job resolves that alias and conditionally writes its numbered selection to `fits/selections/YYYY-MM-DD.json` before issuing. A retry or independent read uses that saved selection. The reader exposes it as `fit_receipt.registration`. A missing selection fails a registry-enabled read, witness or replay. S3-only editions use their monthly fit and original S3-only release pin.
 
+
+## Approve a training method
+
+For a live MLflow release, give `stage` an owner-authored JSON file using `--method-approval`. Include `config_sha256` for the exact config file, `image_digest` for the retained release image, `historical_comparison` and `staging_run` references, and the owner’s `decision`. Staging retains the approval in S3. Registration packages the frozen archive reference and a reusable example for the numbered version. A failed validation retains the issuer diagnostic in the dated attempt. Release binding and promotion check both hashes. A registry-enabled historical replay uses its own collection. To seed an empty live registry for a month with witnessed forecasts, or with a fit from an older image, include a `seed` with its exact `fit_receipt.fit` object pin, the witnessed `delivery_date` and the receipt’s `edition_sha256` in the same approval. The seed must match the month and configured inputs. The workflow compares the new issuer against that witnessed forecast using its frozen price evidence. The workflow replays and validates the numbered registration in the new release before assigning the alias.
+
+## Replace or roll back an approved fit
+
+Run the existing numbered monthly workflow with the original first-of-month trigger and `--replacement-reason REASON` on the retry command below. Batch builds the replacement with the same approved image and pinned release inputs. For example, a rerun can pick up corrected cutoff-eligible training evidence. The workflow retains a distinct candidate and validates its predictions before assigning the alias. Both approved fits remain eligible for that month. Retry the same release, trigger and reason to resume its retained candidate. Use a distinct reason for a new replacement.
+
+Run `python -m forecasts.operations.rollback_model --config-pin PIN --version NUMBER --reason REASON` for a previously validated version eligible for the next delivery date. The command records the old and new versions in MLflow. If the registry response is interrupted, retry with the same version, reason and release pin. The command confirms an applied decision by reading back the alias. The next unpinned issue resolves the alias. Retries reuse their saved selection. Previous-month fits expire at rollover.
+
+## Replay an issued forecast
+
+Run `python -m forecasts.operations.replay_issue --config-pin PIN --delivery-date YYYY-MM-DD` with that edition’s release pin and `--image-repository ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY`. Authenticate Docker to ECR using the deployment profile. The replay runs the original digest-pinned issuer with networking disabled. It verifies the original S3 edition and first-read receipt, retrieves the fitted bundle by immutable S3 pins and uses the exact price values and evidence stored in the edition. It reports maximum differences for model and reference prices.
+
+## Recover an interrupted registry write
+
+Registration, promotion and rollback share one conditional S3 lock per model collection. A retry while another job holds the lock records that reason. If a stopped job leaves a lock behind, verify the job has ended and inspect the registry for its numbered version and alias. Read the current ETag under `model-release-locks/` and clear just that lock with a conditional S3 delete before retrying. Model bundles, monthly pointers and issue evidence remain immutable.
 
 ## Trace or retry
 
@@ -64,7 +82,7 @@ pixi run --locked python -m forecasts.operations.deploy \
   --state "$forecast_state/terraform.tfstate" --config-pin "$CONFIG_PIN"
 ```
 
-For a live release, pass `--archive-bucket` and `--publication-time HH:MM` to staging in place of `--replay`. Deploy both workflows with the new pin, then prepare Scheduler's release variables.
+For a managed live release, follow [Bind and schedule a release](../infra/aws/README.md#bind-and-schedule-a-release). Its staging command supplies the market archive, publication time, MLflow App ARN and owner approval. Deploy both workflows with that pin, then prepare Scheduler’s release variables.
 
 ```sh
 pixi run --locked python -m forecasts.operations.prepare_release \
@@ -73,7 +91,7 @@ pixi run --locked python -m forecasts.operations.prepare_release \
 
 Release preparation checks the worker and witness roles and the image digest of every numbered Batch job definition. It publishes both verified Step Functions revisions as numbered versions. Use both values from `$RELEASE_VARS` in the [schedule rollout](../infra/aws/README.md#schedule-and-diagnose). A subsequent Metaflow deployment updates the unqualified workflows. Scheduler keeps using the selected versions.
 
-Bootstrap the active month with its approved training inputs and retain its pointer. Verify the reader before enabling the schedules. Each release needs a complete archive-first fit audit at the rollover cutoff.
+Check the App’s approved version and its pinned fit for the active month before enabling the schedules. Each release needs a complete archive-first fit audit at the rollover cutoff.
 
 To repeat the [November parity comparison](../../specs/forecast-aws.html), retrieve the replay with the reader above. Pass the frozen local forecast, its recorded SHA-256, the retrieved JSON and the original run settings to the comparator:
 

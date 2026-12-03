@@ -1,6 +1,6 @@
 # Forecast infrastructure
 
-This directory contains two independent Terraform roots. The commands below manage [input snapshot storage](../inputs/README.md). The [AWS operations root](aws/README.md) provisions private forecast artifacts, compute and release-bound schedules. Each root has its own state.
+This directory contains three independent Terraform roots. The commands below manage [input snapshot storage](../inputs/README.md). The [AWS operations root](aws/README.md) provisions private forecast artifacts, compute and release-bound schedules. The [MLflow root](aws/mlflow/README.md) provisions the managed App, its artifact bucket and scoped access. Each root has its own state.
 
 ## Snapshot storage
 

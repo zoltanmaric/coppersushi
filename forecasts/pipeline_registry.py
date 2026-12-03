@@ -3,6 +3,7 @@ from kedro.pipeline import Pipeline
 
 from forecasts.backtest.from_sources import create_pipeline as backtest_from_sources
 from forecasts.backtest.pipeline import create_pipeline as backtest
+from forecasts.evaluation.issued import create_pipeline as score_issued_forecast
 from forecasts.evaluation.pipeline import create_pipeline as evaluate_model_versions
 from forecasts.evaluation.trace import inspect_delivery_interval
 from forecasts.inference.pipeline import create_pipeline as inference
@@ -20,5 +21,6 @@ def register_pipelines() -> dict[str, Pipeline]:
         PipelineName.TRAINING.value: training(),
         PipelineName.INFERENCE.value: inference(),
         PipelineName.EVALUATE_MODEL_VERSIONS.value: evaluate_model_versions(),
+        PipelineName.SCORE_ISSUED_FORECAST.value: score_issued_forecast(),
         PipelineName.INSPECT_DELIVERY_INTERVAL.value: inspect_delivery_interval(),
     }
