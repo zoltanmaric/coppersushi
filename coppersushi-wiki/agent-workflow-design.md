@@ -6,6 +6,7 @@ Zaprega maintains the deployed pull-request skill and its supporting skills. Zap
 
 ## Key decisions
 
+- **Zaprega adoption follows upstream main.** A Copper Sushi update PR receives the normal CI suite before automated merge. [CI workflow and recovery](../.github/workflows/README.md#automatic-zaprega-updates).
 - **Separate entry points, with a required implementation handoff for large changes.**
   Design-time Goldfish runs when requested or offered and accepted. The
   [spec skill](../.agents/skills/spec/SKILL.md#engineering-handoff) requires a fresh

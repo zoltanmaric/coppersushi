@@ -1,0 +1,59 @@
+name: Merge checked Zaprega update
+
+on:
+  workflow_run:
+    workflows: [Copper Sushi tests]
+    types: [completed]
+    branches: [automation/zaprega-pin]
+
+concurrency:
+  group: update-zaprega
+  queue: max
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: read
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'zoltanmaric/coppersushi' &&
+      github.event.workflow_run.path == '.github/workflows/tests.yml' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      UPDATE_BRANCH: automation/zaprega-pin
+    steps:
+      - name: Squash the checked pull request head
+        run: |
+          number=$(gh api --paginate --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" \
+            -f per_page=100 --jq '.jobs[] | select(.conclusion == "success") | .name' \
+            | sed -nE 's/^Zaprega update merge checks \(#([0-9]+)\)$/\1/p')
+          if [[ -z "$number" ]]; then
+            echo "This attempt did not pass the full merge checks."
+            exit 0
+          fi
+
+          eligible=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" |
+            jq -r --arg sha "$TESTED_SHA" --arg branch "$UPDATE_BRANCH" \
+              --arg repository "$GITHUB_REPOSITORY" '
+                .state == "open" and .draft == false and .base.ref == "main" and
+                .head.ref == $branch and .head.repo.full_name == $repository and .head.sha == $sha
+              ')
+          if [[ "$eligible" != true ]]; then
+            echo "The tested head no longer has an eligible open pull request."
+            exit 0
+          fi
+
+          merged=$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" \
+            -f sha="$TESTED_SHA" -f merge_method=squash --jq '.merged')
+          [[ "$merged" == true ]]
