@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: c3f014757c8043af02e1afaafc1eb5ab490d927b
+  resolved_commit: cafded8cfa2cfe741a52fb0d73da9816cc4232a0
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -64,7 +64,7 @@ dependencies:
     .agents/skills/kedro/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/kedro/SKILL.md: sha256:5cda46e0c9f69456629f08b19741ab9bc164b3a9725e8de20fe363636e18a941
     .agents/skills/llm-wiki/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/llm-wiki/SKILL.md: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
+    .agents/skills/llm-wiki/SKILL.md: sha256:54edc2524bf0d2832df9dfe3be6c26c6aefa088fcfefee1f5cf4c5d5654b5f17
     .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/mermaid/SKILL.md: sha256:ea2cd15671405c0b0acf13fd8d16a16db774a40d41bd4a9280dbb9f49f208080
     .agents/skills/model-selection/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -87,7 +87,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:690ea40ddd6cb6b9ca9f0dcde185469ef2736e88ebcbcc328cb96c3c249f222e
+  content_hash: sha256:79631e3798eaae2be4418d4c8aed602726f6e64ea93243b5ef6da2f90aaae342
   package_targets:
   - claude
   - codex
@@ -260,7 +260,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:186da4dd337ae02360d4982ec1a41007c2c895ea40b5ae43dc005a1b65ff2238
+  content_hash: sha256:54edc2524bf0d2832df9dfe3be6c26c6aefa088fcfefee1f5cf4c5d5654b5f17
 - kind: project-relative
   target: codex
   value: .agents/skills/mermaid

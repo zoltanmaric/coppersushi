@@ -70,11 +70,11 @@ The Kedro backtest produces day-ahead features and scheduled model versions, the
 
 ### Plugins
 
-The [tracked backtest](../../forecasts/execution/README.md) records the input snapshot ID and Metaflow run ID. [Kedro-MLflow's catalog wrapper](https://github.com/zoltanmaric/zaprega/blob/c3f014757c8043af02e1afaafc1eb5ab490d927b/zaprega-wiki/knowledge/kedro/development.md#tracking-experiments-and-serving-results) logs catalog outputs on save. Replay also needs the revision of each input that was only read.
+The [tracked backtest](../../forecasts/execution/README.md) records the input snapshot ID and Metaflow run ID. [Kedro-MLflow's catalog wrapper](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/development.md#tracking-experiments-and-serving-results) logs catalog outputs on save. Replay also needs the revision of each input that was only read.
 
-The forecast deployment uses Metaflow on AWS and builds from the Pixi lock. The [deployment plugin guide](https://github.com/zoltanmaric/zaprega/blob/f3a9e026a6d9cb001a4f6bcec831ce6006110662/zaprega-wiki/knowledge/kedro/deployment.md#deployment-plugins) describes Kedro-Docker's dependency inputs and Azure ML's named jobs.
+The forecast deployment uses Metaflow on AWS and builds from the Pixi lock. The [deployment plugin guide](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/deployment.md#deployment-plugins) describes Kedro-Docker's dependency inputs and Azure ML's named jobs.
 
-[Kedro catalog validators](https://github.com/zoltanmaric/zaprega/blob/c3f014757c8043af02e1afaafc1eb5ab490d927b/zaprega-wiki/knowledge/kedro/catalog.md#enforcing-a-contract) can enforce Pandera schemas at load and save. The forecast reader also checks the configured snapshot ID against the manifest before feature construction.
+[Kedro catalog validators](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/catalog.md#enforcing-a-contract) can enforce Pandera schemas at load and save. The forecast reader also checks the configured snapshot ID against the manifest before feature construction.
 
 ### Research-history
 

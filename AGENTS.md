@@ -84,6 +84,12 @@ If a separate checkout cannot be created, report the blocked write. When
 you create one, tell the user its path and branch and link the changed file
 in that checkout.
 
+## Remove dangling Docker images
+
+When a local Docker task needs disk space, you may run `docker image prune --force` without asking the user first. This permission covers dangling image cleanup on the local Docker engine.
+
+[Rule provenance](../../zaprega-wiki/sources/rule-provenance.md#remove-dangling-docker-images)
+
 When naming or changing a domain concept, consult the component vocabulary linked from its README. Keep settled terms and relationships in the existing vocabulary. When they need a home, use an ONTOLOGY.md beside the component README and link it there. Give each concept a heading, define what one instance represents, and link to the owning contract for exact rules.
 
 Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
@@ -105,7 +111,8 @@ Don’t treat a concern, a leading question, or a request to check your work as 
 
 At the start of each conversation, use the llm-wiki skill to recall relevant project
 and shared knowledge before investigating or proposing work. Follow the
-repository and component instructions to locate the wiki that owns the task.
+repository and component instructions to locate the local wiki. Use the skill
+to choose an owner for each finding.
 
 Answer questions about project findings from the owning wiki. When a source
 reports a project result missing there, use the llm-wiki skill before replying:
