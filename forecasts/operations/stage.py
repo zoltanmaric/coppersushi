@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument("--archive-bucket")
     parser.add_argument("--replay")
     parser.add_argument("--publication-time")
+    parser.add_argument("--mlflow-app")
     args = parser.parse_args()
     store = Artifacts(boto3.client("s3"), args.bucket, None)
     manifest, _ = read_local(args.snapshot)
@@ -28,7 +29,8 @@ def main() -> None:
     cfg = store.retain(f"inputs/{hashlib.sha256(config).hexdigest()}/config.json", config)
     settings = Settings(bucket=args.bucket, snapshot_id=manifest["snapshot_id"], snapshot_files=files,
                         config=cfg, image_digest=args.image_digest, replay=args.replay,
-                        archive_bucket=args.archive_bucket, publication_time=args.publication_time)
+                        archive_bucket=args.archive_bucket, publication_time=args.publication_time,
+                        mlflow_app=args.mlflow_app)
     raw = settings.model_dump_json().encode()
     print(store.retain(f"inputs/{hashlib.sha256(raw).hexdigest()}/settings.json", raw).model_dump_json())
 

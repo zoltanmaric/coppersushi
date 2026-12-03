@@ -94,3 +94,35 @@ resource "aws_sagemaker_mlflow_app" "forecast" {
 output "tracking_uri" {
   value = aws_sagemaker_mlflow_app.forecast.arn
 }
+
+variable "forecast_worker_role_name" {
+  type        = string
+  default     = null
+  description = "Existing forecast Batch worker role that runs training and issuance."
+}
+
+resource "aws_iam_role_policy" "worker" {
+  count = var.forecast_worker_role_name == null ? 0 : 1
+  role  = var.forecast_worker_role_name
+  name  = "forecast-mlflow-app"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["sagemaker:CallMlflowAppApi"]
+        Resource = aws_sagemaker_mlflow_app.forecast.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket", "s3:GetBucketLocation"]
+        Resource = aws_s3_bucket.artifacts.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
+        Resource = "${aws_s3_bucket.artifacts.arn}/*"
+      }
+    ]
+  })
+}

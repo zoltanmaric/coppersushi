@@ -82,6 +82,24 @@ class TestOperations(TestCase):
         clock.start()
         self.addCleanup(clock.stop)
 
+    def test_registry_selection_pins_the_issued_version_across_alias_changes(self) -> None:
+        from forecasts.operations import registry
+
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        fit = self.store.get(jobs.fit_record_path(self.day)).pin
+        original = registry.Registration(name=settings.registry_model(), version=1, fit=fit)
+        with patch.object(registry, "approved", return_value=original) as fetch:
+            self.assertEqual(jobs._issue_registration(self.store, settings, self.day), original)
+            fetch.assert_called_once_with(settings.registry_model())
+        self._publish_issue()
+        with patch.object(registry, "approved", side_effect=RuntimeError("App unavailable")) as fetch:
+            self.assertEqual(jobs._issue_registration(self.store, settings, self.day), original)
+            witnessed = jobs.witness(settings, self.day, self.trace)
+            self.assertEqual(witnessed["fit_receipt"]["registration"], original.model_dump(mode="json"))
+            fetch.assert_not_called()
+
     def test_witness_rejects_forecast_naming_another_model_version(self) -> None:
         key = f"issues/{self.day}.json"
         _, fit, _ = jobs._resolve_fit(self.store, self.settings, self.day.replace(day=1))
