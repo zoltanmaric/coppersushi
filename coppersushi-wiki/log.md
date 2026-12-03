@@ -853,4 +853,4 @@ The [baseline receipt](../forecasts/reports/evaluation.json) now identifies the 
 
 ## [2026-12-03] ingest | Kedro plugins in forecast workflows
 
-Recorded where [Kedro plugins](price-forecasting/forecast-infrastructure.md#plugins) fit the forecast stack, including the limits of save-time logging for replay.
+Recorded how [shared Kedro plugin and validation guidance](price-forecasting/forecast-infrastructure.md#plugins) applies to the forecast stack and how the [lineage examples](price-forecasting.md#inspecting-price-features) relate to interval replay.

@@ -28,3 +28,5 @@ See [Forecast terms and relationships](../forecasts/ONTOLOGY.md#forecast-model-v
 ## Inspecting price features
 
 The forecast project exposes training, inference, backtest and evaluation of saved model versions as named Kedro pipelines. Its [default backtest graph](../forecasts/WORKFLOWS.md) runs the full evaluation from the verified snapshot through scoring. The evaluation CLI and the tracked Metaflow runner execute that graph. Each issued row records its model version. Scoring and interval inspection check that identity against the published bundle. The inspector follows the forecast through the saved features, price revisions, training examples and evaluation price actual. Historical SMARD publication timing is assumed.
+
+The [shared Kedro lineage examples](https://github.com/zoltanmaric/zaprega/blob/e0c4ae93506a428d2d7e325468960b6df80864dc/zaprega-wiki/knowledge/kedro/index.md#inspecting-a-value-in-kedro-viz) show column dependencies and run events. The forecast inspector follows a specific delivery interval using the saved input revisions and model identity.

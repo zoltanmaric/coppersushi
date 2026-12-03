@@ -70,11 +70,11 @@ The Kedro backtest produces day-ahead features and scheduled model versions, the
 
 ### Plugins
 
-A project-only extension can register a hook in `settings.py` or expose a command in `cli.py`. A shared Python package can declare `kedro.hooks` or `kedro.project_commands` entry points in `pyproject.toml`. See [Kedro extension choices](https://github.com/zoltanmaric/zaprega/blob/71a8a069bad84a294e0d2235dc74b0bc53089e6d/zaprega-wiki/knowledge/kedro/development.md#choosing-an-extension) and the [Kedro 1.8.0 entry point groups](https://github.com/kedro-org/kedro/blob/1.8.0/kedro/framework/cli/utils.py#L34-L42).
+Forecast replay records the exact input snapshot revision and parent Metaflow run. [Kedro-MLflow's catalog wrapper](https://github.com/zoltanmaric/zaprega/blob/71a8a069bad84a294e0d2235dc74b0bc53089e6d/zaprega-wiki/knowledge/kedro/development.md#tracking-experiments-and-serving-results) can log datasets when saved.
 
-- [Kedro-MLflow](../literature/kedro-mlflow-datasets.md) can log a catalog output on save. Forecast replay also needs the exact revision of each input snapshot and the link to the parent Metaflow run. Those belong in the explicit run record.
-- [Kedro-Docker 0.7.0](../literature/kedro-docker-release.md) can select pipelines when it builds an image. Its generated dependency install covers uv and requirements files. The forecast image uses the Pixi lock, so the generated template would need a different dependency install.
-- [Kedro AzureML Pipeline](../literature/kedro-azureml-pipeline-package.md) shows how a plugin can turn named jobs into cloud submissions while leaving the Kedro graph in charge of dependencies. Its execution target is Azure ML. The forecast deployment uses Metaflow on AWS.
+The forecast deployment uses Metaflow on AWS and builds from the Pixi lock. The [deployment plugin guide](https://github.com/zoltanmaric/zaprega/blob/e0c4ae93506a428d2d7e325468960b6df80864dc/zaprega-wiki/knowledge/kedro/deployment.md#deployment-plugins) describes Kedro-Docker's dependency inputs and Azure ML's named jobs.
+
+[Kedro catalog validators](https://github.com/zoltanmaric/zaprega/blob/71a8a069bad84a294e0d2235dc74b0bc53089e6d/zaprega-wiki/knowledge/kedro/catalog.md#enforcing-a-contract) can enforce Pandera schemas at load and save. The forecast reader also checks the configured snapshot ID against the manifest before feature construction.
 
 ### Research-history
 
