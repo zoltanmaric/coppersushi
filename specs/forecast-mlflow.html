@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared forecast model registry · Copper Sushi</title>
+<link rel="stylesheet" href="../theme/article.css">
+<link rel="stylesheet" href="forecast-mlflow.css">
+</head><body>
+<header><a class="brand" href="#overview">COPPER SUSHI <span>/ FORECASTS</span></a><span class="status">DESIGN FOR REVIEW</span></header>
+<main><div class="intro" id="overview">
+<p class="eyebrow">GERMANY–LUXEMBOURG · MODEL RELEASES</p>
+<h1>One registry for the<br><em>approved forecast model.</em></h1>
+<p class="dek">Use one SageMaker MLflow App to track research, register fitted models and identify the fit approved for daily issuance. A researcher on a fresh machine should be able to explain and replay an issued forecast after the training machine is gone.</p>
+</div>
+
+<section><h2>Follow one release</h2>
+<p>Suppose version 41 is approved and the monthly job fits version 42. The numbers below are illustrative.</p>
+<figure class="release-flow" aria-label="Monthly model release and daily forecast flow">
+<div class="flow-node"><strong>Fit and register version 42</strong><span>Kedro fits the model. The SageMaker MLflow App registers it and stores the bundle in private S3.</span></div>
+<span class="flow-arrow" aria-hidden="true">↓</span>
+<div class="flow-node flow-decision"><strong>Does version 42 pass the release checks?</strong><span>Verify the configuration, cutoff-eligible training data and a forecast from the saved bundle.</span></div>
+<ul class="flow-branches">
+<li>
+<div class="flow-edge"><span aria-hidden="true">↓</span> Pass</div>
+<div class="flow-node"><strong>Set <code>champion</code> to 42</strong><span>Save the validation evidence in MLflow.</span></div>
+<span class="flow-arrow" aria-hidden="true">↓</span>
+<div class="flow-node"><strong>Issue with version 42</strong><span>The daily AWS job reads the alias once, then pins the fit and exact daily inputs in the forecast record.</span></div>
+</li>
+<li>
+<div class="flow-edge"><span aria-hidden="true">↓</span> Fail</div>
+<div class="flow-node"><strong><code>champion</code> stays at 41</strong><span>Record the failure and retry the refit.</span></div>
+<span class="flow-arrow" aria-hidden="true">↓</span>
+<div class="flow-node"><strong>Record a missed issue if no fit is eligible</strong><span>At launch, the previous month's fit expires at rollover.</span></div>
+</li>
+</ul>
+<figcaption>Replay follows the version and inputs saved with each forecast, even after <code>champion</code> moves.</figcaption>
+</figure></section>
+<section id="terminology"><h2>Terms for the forecast ontology</h2>
+<p>Use these terms in the release workflow and extend the <a target="_blank" rel="noopener" href="../forecasts/ONTOLOGY.md">forecast ontology</a> when implementing it.</p>
+<dl>
+<dt><strong>Training pipeline and configuration</strong></dt>
+<dd>The versioned training steps and effective settings that define how to fit the forecast model. A <strong>routine refit</strong> runs the approved pipeline and configuration at a later cutoff. Each execution is a <strong>training run</strong>.</dd>
+<dt><strong>Forecast model version</strong></dt>
+<dd>The saved fit from one training window, including the price models and seasonal reference. Its existing <code>model_version_id</code> and fingerprint identify it across storage systems.</dd>
+<dt><strong>Registered model · model version in MLflow</strong></dt>
+<dd>The registered model is the named collection <code>de-lu-day-ahead</code>. Registering a fit adds a numbered model version to that collection. Record the registered name and number alongside the forecast’s <code>model_version_id</code>.</dd>
+<dt><strong>Candidate</strong></dt>
+<dd>A registered version proposed for approval. Registration makes the fit available for validation.</dd>
+<dt><strong>Approved model · <code>champion</code> alias</strong></dt>
+<dd>Use <strong>approved model</strong> for the version authorized for daily issuance. In MLflow, <code>champion</code> is the movable alias that resolves to its registry number. The existing row-level <code>selected_model</code> identifies which prediction method supplied that row.</dd>
+<dt><strong>Promotion · rollback</strong></dt>
+<dd>Promotion records the release decision and assigns <code>champion</code> to the approved candidate. Rollback records a decision to return the alias to a previously approved version. Each issued forecast retains its original version pin.</dd>
+</dl></section>
+<section><h2>Three events, three decisions</h2>
+<h3>Change the training pipeline or its configuration</h3>
+<p>Compare the proposed and approved methods across all eligible historical monthly rollovers. Use matched delivery quarters, inputs available by 11:00 Berlin and the same truth. Review pooled and monthly weighted interval score (WIS), coverage of the 50% and 95% intervals, and a live staging run before the forecast owner approves the new pipeline and configuration.</p>
+<h3>Refit on an expanding window</h3>
+<p>Automatically promote a registered fit when it uses the approved configuration, its required training data are complete and cutoff-eligible, and a fresh issuer process loads the verified bundle and reproduces the reference request within tolerance. A changed configuration enters method review. Missing data, an unreadable bundle or an invalid forecast holds the release.</p>
+<p>Monitor each fit’s WIS and interval coverage as delivery prices arrive. November prices used to train the December fit cannot also measure its out-of-sample quality. Launch with the numerical WIS veto disabled. Before adopting one, replay the proposed rule across historical rollovers using only evidence available at each decision, identify the releases it would have held, and score the forecasts actually delivered under each policy. Freeze the threshold and verify it on fresh dates.</p>
+<h3>Issue with new market data</h3>
+<p>Resolve the eligible approved fit once per issue and persist the selection for retries. If the monthly refit fails, record the cause and retry training. At launch, a missing eligible fit means a missed edition.</p>
+<p>Test a one-delivery-day exception by skipping the refit at each historical rollover. Run the preceding fit on day one with fresh eligible inputs. Report on-time, missed and carryover editions across every expected date. Show paired WIS and interval coverage for each rollover day where forecasts can be compared with the scheduled fit and seasonal reference. Enable carryover only after the replay supports it and the exception is approved. Each use requires a verified prior bundle and complete daily inputs. Record the failed refit, delivery date and older version served. The exception expires after that delivery day.</p></section>
+<section><h2>What each system owns</h2>
+<p><strong>SageMaker MLflow App</strong> hosts the shared tracking API, UI, run metadata and Model Registry. MLflow assigns each candidate a numbered version and owns the active alias. <strong>Private, versioned S3</strong> holds the model files, evaluation artifacts, manifests and forecast editions. <strong>Kedro</strong> builds and evaluates fits. <strong>Metaflow and AWS Batch</strong> continue to run the scheduled jobs. SageMaker’s role here is hosting MLflow. <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/sagemaker/latest/dg/mlflow-app-setup.html">AWS managed app</a> · <a target="_blank" rel="noopener" href="https://mlflow.org/docs/latest/ml/model-registry/workflow/">MLflow registry operations</a></p>
+<details open><summary>Register the artifact the issuer actually reads</summary>
+<p>The training graph already emits <code>published_model_version</code>. Preserve its domain <code>model_version_id</code> and full fingerprint. The registry number identifies the registration; the fingerprint identifies the fit. Bind both to the MLflow run ID, Metaflow execution when applicable, training window, exact input revisions, effective settings, source revision and locked runtime.</p>
+<p>Log the existing fit bundle as one loadable MLflow model, including its quantile models, seasonal reference, configuration, input/output signature, example request and manifest of file hashes. Reuse the production loader. Register its logged model URI with <code>mlflow.register_model</code> under the stable name. Resolve and verify the numbered version in a fresh issuer process before promotion. Preserve the existing S3 version pins for files used by issued forecasts. <a target="_blank" rel="noopener" href="../forecasts/training/pipeline.py">Training graph</a> · <a target="_blank" rel="noopener" href="../forecasts/ONTOLOGY.md">Forecast identities</a></p></details>
+<details><summary>Promotion and rollback</summary>
+<p>The operator approves method changes. The monthly job handles routine promotions under the approved policy. Both use the same MLflow operation: save the reason and validation evidence with the run, then set <code>champion</code> to the verified numbered version. After an interrupted response, read the alias to see which version is active. To roll back, select an eligible earlier version and record why. Issued editions retain their original pins. <a target="_blank" rel="noopener" href="../forecasts/operations/README.md">Issue and retry contracts</a></p></details>
+<details><summary>Durable research and the transition from local stores</summary>
+<p>Track accepted research and informative failures centrally, including metrics, predictions, reports, motivating proposal, decision and reproducible code and environment references. Preserve required Metaflow artifacts and run metadata remotely or export them with the retained run. Verify links from a second machine. Local caches and disposable debugging runs can expire.</p>
+<p>Inventory existing local MLflow and Metaflow histories alongside S3 fit receipts. Import retained records with their original identifiers and dates, map any new IDs, and check artifact counts and hashes. Report missing evidence per run. Seed the first approved alias from an explicitly identified fit after matching its historical outputs. Keep historical editions readable by their original S3 pins. Switch the live issuer only after a parallel replay resolves the same fit and prices. The dated month record remains provenance for its fit; the alias owns approval.</p></details>
+<details><summary>Provisioning and access</summary>
+<p>Use the forecast infrastructure deployment to provision the app, private artifact storage and scoped access. Connect the operator’s laptop and the scheduled Batch jobs to the same app with their AWS credentials. The daily job reads the approved version and its artifacts. Check the region, managed app version, AWS plugin and project’s pinned MLflow client together before rollout. Measure cold-start latency against the 11:15 Berlin delivery deadline and document incremental cost and recovery of registry metadata as well as S3 files. <a target="_blank" rel="noopener" href="../forecasts/infra/aws/README.md">Infrastructure owner</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/sagemaker/latest/dg/mlflow-track-experiments.html">AWS client integration</a></p></details>
+</section>
+<section><h2>Acceptance from a clean machine</h2>
+<ol>
+<li>Update the forecast ontology with the <a href="#terminology">agreed terms</a>. Use one issued forecast to verify that its training run, fit identity, MLflow registration, approval and row-level prediction method can each be identified.</li>
+<li>Find a retained research run and an informative failure through the app. Follow their evidence after making the original local stores unavailable. Reconcile each pre-migration run against the inventory.</li>
+<li>Register a candidate from the monthly job. Load the numbered version from a second machine and reproduce the reference request within its recorded tolerance. Retry registration after an interrupted response and recover the same candidate.</li>
+<li>Exercise a valid routine refit and each hard failure. Verify the decision, reason and affected dates. Confirm that delayed quality scores attach to the issued version and that a changed pipeline requires historical comparison and staging review.</li>
+<li>Simulate a failed rollover. Verify a dated miss under the initial policy. Test the proposed exception with complete inputs, a missing daily input and a second missed refit day. Only the first delivery day with complete inputs and a verified prior bundle qualifies under an approved exception.</li>
+<li>Move the alias to an eligible earlier version and verify it by reading it back. Replay an edition issued before rollback and one issued under the older S3-only format.</li>
+<li>Witness a scheduled issue and independent read by 11:15 Berlin. Inspect one quarter for its model version, exact input editions and both sets of quantiles. Exercise a registry outage and month rollover and verify that the dated result identifies any missed issue.</li>
+</ol><p>The first implementation milestone is a managed-app compatibility trial with one existing bundle, one registration, and one clean-machine replay.</p>
+<p><a target="_blank" rel="noopener" href="../coppersushi-wiki/forecasting-system-design.md">Forecast release principles</a> · <a target="_blank" rel="noopener" href="../forecasts/execution/README.md">Research execution</a> · <a target="_blank" rel="noopener" href="../forecasts/README.md">Forecast workflows</a></p></section>
+</main></body></html>
