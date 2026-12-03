@@ -15,6 +15,7 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 | Backtest | [backtest/pipeline.py](backtest/pipeline.py) | Point-in-time features, trained model versions, forecasts and scores |
 | Backtest from sources | [backtest/from_sources.py](backtest/from_sources.py) | A new verified snapshot bound to a backtest |
 | Evaluate saved model versions | [evaluation/pipeline.py](evaluation/pipeline.py) | Forecasts and scores from a saved backtest’s features and model versions |
+| Score an issued forecast | [evaluation/issued.py](evaluation/issued.py) | Model and reference scores against a frozen truth snapshot |
 | Inspect a delivery interval | [evaluation/trace.py](evaluation/trace.py) | One quarter traced to the source revisions and model version used |
 
 ```mermaid
@@ -54,7 +55,7 @@ The product root holds the public commands and three shared contracts: [run sett
 
 ## AWS operations
 
-Every delivery day in a month uses the same [forecast model version](ONTOLOGY.md#forecast-model-version). Each morning at 11:00 Berlin time, the daily job loads the model version for tomorrow’s delivery month and uses the latest eligible price history to produce five estimates per quarter-hour for each method.
+Each morning at 11:00 Berlin time, the daily job uses the approved [forecast model version](ONTOLOGY.md#forecast-model-version) for tomorrow’s delivery month. It saves the numbered version for that delivery date and reuses it on retries. A same-month replacement or rollback affects dates whose selection is still open. Inference uses the latest eligible price history and produces five estimates per quarter-hour for each method.
 
 On November 29, the daily job uses the November model version for November 30. On November 30 at 11:00, both jobs start. Training builds the December model version using inputs eligible at the cutoff. The daily job waits for that version, then forecasts December 1. If the forecast and its validated read receipt are unavailable when the clock reaches 11:15, December 1 is a missed issue.
 
@@ -62,40 +63,27 @@ EventBridge Scheduler starts three Berlin-time executions. Metaflow defines the 
 
 ```mermaid
 flowchart TB
-    inputs["Pinned snapshot + market archive"] --> fit["Monthly model training"]
-    fit -->|Bundle and month pointer| models[("Model versions · S3")]
-    subgraph daily["Daily issue workflow"]
-        issue["Issue for delivery date · inference pipeline"] -->|On success| witness["Witness · separate reader role"]
-    end
-    models -->|Delivery month’s bundle| issue
-    archive["Eligible archive prices"] --> issue
-    issue -->|Write edition| editions[("Dated editions · S3")]
-    editions -->|Read back and validate| witness
-    witness -->|Write first-read receipt| receipts[("Receipts · S3")]
-    deadline["Separate deadline schedule"] -->|Start check-only execution| check["Overdue check"]
-    check -->|Read expected day| reader["Forecast reader"]
-    caller["Researcher"] -->|Request delivery date| reader
-    editions --> reader
-    receipts --> reader
-    models --> reader
-    fit -->|Register verified fit| review
-    review -->|Resolve approved model| issue
-    reader -->|Optional verified daily editions and first-read times| exporter["Observatory exporter"]
-    scheduler["EventBridge Scheduler"] -->|Optional schedule state and workflow version| exporter
-    savedRun[("Saved backtest run · local")] -->|Verified results and run source revision| exporter
-    review[("SageMaker MLflow App")] -->|Latest review for the saved run| exporter
-    registry["Named forecast pipelines · Kedro"] -->|Graph topology matched to saved run revision| exporter
-    exporter -->|Write offline pages, graphs and data| files["Export directory"]
-    files -->|Open in browser| viewer["Forecast Observatory"]
+    inputs["Pinned inputs and eligible prices"] --> fit["Monthly Batch fit"]
+    inputs --> issue["Daily Batch issuer · Kedro inference"]
+    fit -->|Retain fitted bundle| models[("Fit evidence · S3")]
+    fit -->|Register and approve| app["SageMaker MLflow App"]
+    app -->|Eligible champion / numbered bundle| issue
+    issue -->|Pin first eligible version| pins[("Dated version selections · S3")]
+    pins -->|Reuse pinned version| issue
+    models -->|Bundle for S3-only releases| issue
+    issue -->|Write forecast| editions[("Dated editions · S3")]
+    editions -->|Verify publication| witness["Independent Batch reader"]
+    pins -->|Verify selected version| witness
+    witness -->|Record first successful read| receipts[("First-read receipts · S3")]
+    click app "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/mlflow/README.md"
     click fit "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
-    click reader "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
-    click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/README.md"
+    click witness "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
 ```
 
 - **Daily issue.** The producer writes the edition. Its next workflow step reads the edition back using the witness role and records when it first passed validation. The authenticated reader returns a live forecast only after it verifies the fit, edition and matching on-time receipt.
 - **Missed issue.** Even if the producer never starts, the deadline schedule starts a separate execution of the daily workflow in check-only mode. It calls the same reader. A missing or late artifact fails the check and leaves a dated attempt for the operator. If Scheduler cannot start the check itself, inspect its dead-letter queue.
 
-[Retrieve, trace and retry a forecast](operations/README.md) · [AWS infrastructure](infra/aws/README.md)
+[Retrieve, trace and retry a forecast](operations/README.md) · [AWS infrastructure](infra/aws/README.md) · [Export to the Forecast Observatory](web/README.md#daily-aws-editions)
 
 ## On-demand day-ahead forecast
 

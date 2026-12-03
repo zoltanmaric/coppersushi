@@ -1,18 +1,26 @@
 """Measure an issued forecast against a pinned snapshot of realised prices."""
 
 import argparse
-from datetime import date, datetime
+import json
+from datetime import date
 from pathlib import Path
 from typing import cast
 
 import mlflow
+from kedro.io import DataCatalog, MemoryDataset
+from kedro.runner import SequentialRunner
+from pydantic import TypeAdapter
 
-from forecasts.evaluation.scoring import metrics
-from forecasts.inputs.prices import latest_versions, read_prices
+from forecasts.daily import QuarterForecast
+from forecasts.inputs.input_types import SnapshotId
+from forecasts.inputs.prices import read_prices
 from forecasts.inputs.snapshot import read_local
 from forecasts.operations.flow_inputs import settings_from_pin
 from forecasts.operations.jobs import read
+from forecasts.operations.registry import Registration
 from forecasts.operations.settings import Settings
+from forecasts.pipeline_names import PipelineName
+from forecasts.pipeline_registry import register_pipelines
 
 
 def record_quality(settings: Settings, day: date, snapshot: Path) -> str:
@@ -20,16 +28,18 @@ def record_quality(settings: Settings, day: date, snapshot: Path) -> str:
     if settings.mlflow_app is None:
         raise ValueError("Quality tracking requires a registry-enabled release")
     edition = read(settings, day)
-    registration = edition["fit_receipt"]["registration"]
+    registration = Registration.model_validate(edition["fit_receipt"]["registration"])
     manifest, tables = read_local(snapshot)
-    actuals = latest_versions(read_prices(tables["prices"]))
-    outcomes = dict(zip(actuals["valid_utc"], actuals["price_eur_mwh"], strict=True))
-    quarters = edition["quarters"]
-    truth = [outcomes.get(datetime.fromisoformat(row["delivery_utc"])) for row in quarters]
-    missing = [row["delivery_utc"] for row, value in zip(quarters, truth, strict=True) if value is None]
-    if missing:
-        raise ValueError(f"{day}: truth snapshot {manifest['snapshot_id']} lacks {len(missing)} outcomes, first {missing[0]}")
-    values = cast(list[float], truth)
+    snapshot_id = SnapshotId(manifest["snapshot_id"])
+    quarters = TypeAdapter(list[QuarterForecast]).validate_json(json.dumps(edition["quarters"]))
+    catalog = DataCatalog({
+        "issued_forecast_quarters": MemoryDataset(data=quarters, copy_mode="assign"),
+        "issued_delivery_date": MemoryDataset(data=day),
+        "truth_snapshot_id": MemoryDataset(data=snapshot_id),
+        "truth_price_revisions": MemoryDataset(data=read_prices(tables["prices"]), copy_mode="assign"),
+    })
+    outputs = SequentialRunner().run(register_pipelines()[PipelineName.SCORE_ISSUED_FORECAST], catalog)
+    scores = cast(dict[str, float | int], outputs["issued_forecast_scores"].load())
     mlflow.set_tracking_uri(settings.mlflow_app)
     client = mlflow.MlflowClient()
     experiment = client.get_experiment_by_name("forecast-issued-quality")
@@ -37,16 +47,15 @@ def record_quality(settings: Settings, day: date, snapshot: Path) -> str:
     run = client.create_run(experiment_id, tags={
         "delivery_date": str(day),
         "forecast_model_version_id": edition["model_version_id"],
-        "registered_model": registration["name"],
-        "registry_version": str(registration["version"]),
-        "truth_snapshot_id": manifest["snapshot_id"],
+        "registered_model": registration.name,
+        "registry_version": str(registration.version),
+        "truth_snapshot_id": snapshot_id,
         "forecast_mode": edition["mode"],
     })
     run_id = run.info.run_id
     try:
-        for method in ("prices", "reference"):
-            for name, result in metrics(values, [row[method] for row in quarters], [day] * len(quarters)).items():
-                client.log_metric(run_id, f"{method}.{name}", result)
+        for name, result in scores.items():
+            client.log_metric(run_id, name, result)
         client.log_dict(run_id, edition["fit_receipt"], "fit-receipt.json")
         client.log_dict(run_id, manifest, "truth-manifest.json")
     except BaseException:

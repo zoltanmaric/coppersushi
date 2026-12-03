@@ -2,23 +2,33 @@
 
 The SageMaker MLflow App tracks forecast runs and model versions. Its dedicated private S3 bucket retains artifact versions. The compatibility trial registers a historical fit in the `de-lu-day-ahead-trial` collection and replays its numbered version through the same issuer used by Batch.
 
+### Registry and issuance
+
 ```mermaid
-flowchart LR
-    source[("Forecast operations S3")] -->|"Pinned historical fit and snapshot"| trial["Compatibility trial"]
-    trial -->|"Log bundle and register version"| app["SageMaker MLflow App"]
+flowchart TB
+    monthly["Monthly Batch fit"] -->|"Lock registry writes"| source[("Forecast operations · S3")]
+    source -->|"Pinned method approval"| monthly
+    monthly -->|"Register and approve"| app["SageMaker MLflow App"]
     app -->|"Persist model artifacts"| artifacts[("Private versioned S3")]
-    app -->|"Load numbered model"| replay["Forecast issuer in a fresh process"]
-    source -->|"Pinned snapshot"| replay
-    monthly["Monthly Batch fit"] -->|"Claim or release registry write lock"| source
-    source -->|"Read owner method approval"| monthly
-    monthly -->|"Register, verify and approve"| app
     app -->|"Resolve champion and load numbered bundle"| daily["Daily Batch issuer"]
     daily -->|"Retain version selection and forecast"| source
     source -->|"Read pinned selection and forecast"| witness["Independent Batch reader"]
-    replay -->|"Compare forecasts on identical quarters"| oracle["Saved November 24 forecast"]
 ```
 
-[Forecast operations on AWS](../README.md) · [Trial entry point](../../../operations/mlflow_trial.py) · [Design](../../../../specs/forecast-mlflow.html)
+### Compatibility trial
+
+```mermaid
+flowchart TB
+    source[("Forecast operations · S3")] -->|"Pinned historical fit"| trial["Trial registration"]
+    trial -->|"Register trial version"| app["SageMaker MLflow App"]
+    app -->|"Load numbered model"| replay["Forecast issuer in a fresh process"]
+    source -->|"Pinned snapshot"| replay
+    replay -->|"Reproduced quantiles"| compare["Compare identical delivery quarters"]
+    oracle["Saved November 24 forecast"] -->|"Expected quantiles"| compare
+    compare -->|"Maximum difference by method"| result["Trial result"]
+```
+
+[Forecast overview](../../../README.md) · [Forecast operations on AWS](../README.md) · [Trial entry point](../../../operations/mlflow_trial.py) · [Design](../../../../specs/forecast-mlflow.html)
 
 ## Provision
 

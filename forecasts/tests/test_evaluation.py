@@ -26,7 +26,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pyarrow as pa
@@ -85,9 +85,51 @@ class EvaluationTests(unittest.TestCase):
         graphs = register_pipelines()
         self.assertEqual(set(graphs), {
             "__default__", "backtest", "backtest_from_sources", "training", "inference",
-            "evaluate_model_versions", "inspect_delivery_interval",
+            "evaluate_model_versions", "inspect_delivery_interval", "score_issued_forecast",
         })
         self.assertIs(graphs[PipelineName.DEFAULT], graphs[PipelineName.BACKTEST])
+
+    def test_issued_scoring_uses_latest_truth_and_rejects_missing_quarters(self) -> None:
+        from forecasts.execution.issued_quality import record_quality
+        from forecasts.operations.settings import Settings
+
+        day = date(2026, 3, 29)
+        snapshot_id = "a" * 64
+        prices = history(day, day + timedelta(days=1))["prices"]
+        for row in prices:
+            row["price_eur_mwh"] = 10.0
+        edition = {
+            "fit_receipt": {"registration": {"name": "de-lu", "version": 1, "fit": {
+                "bucket": "forecasts", "key": "fit.json", "version_id": "v1", "sha256": "b" * 64,
+            }}},
+            "model_version_id": "fit-1", "mode": "live",
+            "quarters": [{"delivery_utc": row["valid_utc"].isoformat(), "prices": [10.0] * 5,
+                          "reference": [0.0] * 5} for row in prices],
+        }
+        revised = dict(prices[0], price_eur_mwh=20.0, version_id="revised",
+                       source_update_utc=cutoff(day) + timedelta(days=1))
+        complete = pa.Table.from_pylist([*prices, revised], schema=SCHEMAS["prices"])
+        incomplete = pa.Table.from_pylist(prices[1:], schema=SCHEMAS["prices"])
+        settings = Mock(spec=Settings, mlflow_app="http://tracking.invalid")
+        snapshot = Path("snapshot")
+        manifest = {"snapshot_id": snapshot_id}
+        with (patch("forecasts.execution.issued_quality.read", return_value=edition),
+              patch("forecasts.execution.issued_quality.read_local", side_effect=[
+                  (manifest, {"prices": complete}), (manifest, {"prices": incomplete}),
+              ]) as read_snapshot,
+              patch("forecasts.execution.issued_quality.mlflow") as mlflow):
+            client = mlflow.MlflowClient.return_value
+            client.create_run.return_value.info.run_id = "scored"
+            self.assertEqual(record_quality(settings, day, snapshot), "scored")
+            read_snapshot.assert_called_with(snapshot)
+            scores = {call.args[1]: call.args[2] for call in client.log_metric.call_args_list}
+            self.assertEqual(scores["prices.rows"], 92)
+            self.assertAlmostEqual(scores["prices.median_mae"], 10 / 92)
+            self.assertAlmostEqual(scores["reference.median_mae"], 10 + 10 / 92)
+            self.assertEqual(client.create_run.call_args.kwargs["tags"]["truth_snapshot_id"], snapshot_id)
+            with self.assertRaisesRegex(ValueError, f"truth snapshot {snapshot_id} lacks 1 outcomes, first"):
+                record_quality(settings, day, snapshot)
+            client.create_run.assert_called_once()
 
     def test_delivery_date_at_configuration_boundary(self) -> None:
         from forecasts.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS

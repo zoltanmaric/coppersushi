@@ -24,6 +24,10 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 
 Training publishes the model and seasonal reference for each window. A selective run that fits models must recompute the required training partitions from the verified prices and features. Saved partitions remain available for inspection. Evaluation selects **scheduled_model_versions** once for the requested period. Forecasting and scoring read that same selection. Its Viz preview reads the selected IDs and serving dates from `scheduled_model_versions.json` in the evaluation output. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_delivery_interval` pipeline records a new execution.
 
+## Score an issued forecast
+
+Select `score_issued_forecast` in Kedro-Viz. Follow the witnessed edition and the selected truth snapshot into `issued_quarters_with_actuals`, then follow that matched result into `issued_forecast_scores`. Use the [issued scoring command](execution/README.md#tracked-forecast-execution) to supply those inputs and publish the scores.
+
 ## Evaluate saved model versions
 
 From `forecasts/`, select a source backtest and a fresh output directory. You can rerun an evaluation there with the same settings and source model manifest. For an older evaluation without `evaluation_source.json`, use a fresh directory for new results. Set `FORECAST_SNAPSHOT` to the verified snapshot named in the source config.

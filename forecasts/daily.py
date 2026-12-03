@@ -372,7 +372,7 @@ type _QuantileValues = Annotated[list[FiniteFloat], Field(min_length=len(QUANTIL
 type _SelectedPrice = Annotated[PublishedPrice | DerivedPrice, Field(discriminator="kind")]
 
 
-class _QuarterForecast(BaseModel):
+class QuarterForecast(BaseModel):
     """Model and reference quantiles for one physical delivery quarter."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
@@ -419,7 +419,7 @@ class _Edition(BaseModel):
     pixi_lock_sha256: _Digest
     quantiles: list[FiniteFloat]
     method: str
-    quarters: list[_QuarterForecast]
+    quarters: list[QuarterForecast]
 
     @model_validator(mode="after")
     def check_edition(self) -> "_Edition":

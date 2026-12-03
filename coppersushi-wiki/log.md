@@ -866,3 +866,7 @@ The [forecast MLflow runbook](../forecasts/infra/aws/mlflow/README.md#live-relea
 ## [2026-12-03] ingest | Kedro plugins in forecast workflows
 
 Recorded how [shared Kedro plugin and validation guidance](price-forecasting/forecast-infrastructure.md#plugins) applies to the forecast stack and how the [lineage examples](price-forecasting.md#inspecting-price-features) relate to interval replay.
+
+## [2026-12-03] update | Dated forecast fit selection and issued scores
+
+[DE–LU operation](price-forecasting/germany-luxembourg.md#operation) records how a same-month replacement affects future issues. The [issued scoring workflow](../forecasts/WORKFLOWS.md#score-an-issued-forecast) exposes the truth join and scoring in Kedro-Viz.
