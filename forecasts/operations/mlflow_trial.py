@@ -5,7 +5,7 @@ from datetime import date
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import Any, Literal
 
 import boto3
 import mlflow
@@ -33,7 +33,8 @@ class ReplayModel(PythonModel):
     def load_context(self, context: PythonModelContext) -> None:
         self.bundle = Path(context.artifacts["bundle"])
 
-    def predict(self, model_input: list[ReplayRequest]) -> list[str]:
+    def predict(self, context: PythonModelContext, model_input: list[ReplayRequest],
+                params: dict[str, Any] | None = None) -> list[str]:
         editions = []
         with TemporaryDirectory() as temporary:
             output = Path(temporary) / "edition.json"
@@ -67,7 +68,7 @@ def register(fit: ObjectPin, snapshot: Path, day: date) -> Registration:
         client.create_registered_model(name)
     for version in client.search_model_versions(f"name = '{name}'"):
         if version.tags.get("fit_sha256") == fit.sha256:
-            return Registration(version=version.version, fit=fit)
+            return Registration(version=int(version.version), fit=fit)
 
     with TemporaryDirectory() as temporary:
         bundle = Path(temporary)
@@ -83,7 +84,7 @@ def register(fit: ObjectPin, snapshot: Path, day: date) -> Registration:
                 input_example=[ReplayRequest(delivery_date=day.isoformat(), snapshot=str(snapshot)).model_dump()],
             )
             version = mlflow.register_model(model.model_uri, name, tags={"fit_sha256": fit.sha256})
-    return Registration(version=version.version, fit=fit)
+    return Registration(version=int(version.version), fit=fit)
 
 
 def main() -> None:
