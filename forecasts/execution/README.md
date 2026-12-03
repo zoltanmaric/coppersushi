@@ -10,6 +10,8 @@ Retained runs require `FORECAST_MLFLOW_APP` set to the [managed tracking URI](..
 
 Migrate selected legacy executions with `python -m forecasts.execution.migrate_tracking ORIGINAL_MLFLOW_RUN_ID ...`. Set `FORECAST_DATA_ROOT` to the original store during migration. The command keeps original run IDs and timestamps, copies comparisons and artifacts, and verifies checksums before recording successful migration. Missing Metaflow evidence remains visible on the imported run.
 
+When realised prices are available in a verified snapshot, use `python -m forecasts.execution.issued_quality --config-pin PIN --delivery-date YYYY-MM-DD --truth-snapshot SNAPSHOT` to record weighted interval score, median error, 50% and 95% interval coverage and interval widths. Each score is linked to the saved issued model version and truth snapshot.
+
 ## Run and reproduce
 
 Run from a clean checkout at the repository root with a committed research proposal.

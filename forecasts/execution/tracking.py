@@ -19,6 +19,7 @@ from forecasts.provenance import digest
 
 if TYPE_CHECKING:
     from mlflow import MlflowClient
+    from mlflow.entities import Run
 
 
 APPROACHES = {
@@ -108,6 +109,26 @@ def local_tracking_client() -> MlflowClient:
     tracking = data_root() / "tracking"
     tracking.mkdir(parents=True, exist_ok=True)
     return MlflowClient(tracking_uri=f"sqlite:///{tracking / 'mlflow.db'}")
+
+
+def retained_run(client: MlflowClient, run_id: str) -> Run:
+    """Find a run by current ID or its retained legacy identifier."""
+    from mlflow.exceptions import MlflowException
+
+    try:
+        return client.get_run(run_id)
+    except MlflowException as error:
+        if error.error_code != "RESOURCE_DOES_NOT_EXIST" or not os.environ.get("FORECAST_MLFLOW_APP"):
+            raise
+        experiment = client.get_experiment_by_name("germany-luxembourg")
+        if experiment is None or len(run_id) != 32 or any(c not in "0123456789abcdef" for c in run_id):
+            raise
+        matches = client.search_runs([experiment.experiment_id], filter_string=(
+            f"tags.original_mlflow_run_id = '{run_id}' AND tags.migration_verified = 'true'"
+        ))
+        if len(matches) != 1:
+            raise
+        return matches[0]
 
 
 def _start_tracking(client: MlflowClient, directory: Path, config: RunConfig) -> str:
