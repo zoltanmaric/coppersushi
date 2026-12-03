@@ -3,6 +3,7 @@
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import mlflow
 from mlflow.artifacts import download_artifacts
@@ -27,7 +28,8 @@ class ReplayModel(PythonModel):
     def load_context(self, context: PythonModelContext) -> None:
         self.bundle = Path(context.artifacts["bundle"])
 
-    def predict(self, model_input: list[ReplayRequest]) -> list[str]:
+    def predict(self, context: PythonModelContext, model_input: list[ReplayRequest],
+                params: dict[str, Any] | None = None) -> list[str]:
         editions = []
         with TemporaryDirectory() as temporary:
             output = Path(temporary) / "edition.json"
@@ -64,7 +66,7 @@ def register_bundle(name: str, experiment: str, fit: ObjectPin, bundle: Path,
     pin = fit.model_dump_json()
     for version in client.search_model_versions(f"name = '{name}'"):
         if version.tags.get("fit_pin") == pin:
-            return Registration(name=name, version=version.version, fit=fit)
+            return Registration(name=name, version=int(version.version), fit=fit)
 
     mlflow.set_experiment(experiment)
     with mlflow.start_run(tags={"fit_sha256": fit.sha256, "source_revision": revision}):
@@ -75,7 +77,7 @@ def register_bundle(name: str, experiment: str, fit: ObjectPin, bundle: Path,
             pip_requirements=[],
         )
         version = mlflow.register_model(model.model_uri, name, tags={"fit_pin": pin, "fit_sha256": fit.sha256})
-    return Registration(name=name, version=version.version, fit=fit)
+    return Registration(name=name, version=int(version.version), fit=fit)
 
 
 def approved(name: str) -> Registration | None:
@@ -91,7 +93,7 @@ def approved(name: str) -> Registration | None:
     if version_number is None:
         return None
     version = client.get_model_version(name, str(version_number))
-    return Registration(name=name, version=version.version, fit=ObjectPin.model_validate_json(version.tags["fit_pin"]))
+    return Registration(name=name, version=int(version.version), fit=ObjectPin.model_validate_json(version.tags["fit_pin"]))
 
 
 def promote(registration: Registration) -> None:
