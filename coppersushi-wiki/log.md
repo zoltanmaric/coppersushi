@@ -851,6 +851,10 @@ The [forecast workflows](../forecasts/WORKFLOWS.md) share delivery interval and 
 
 The [baseline receipt](../forecasts/reports/evaluation.json) now identifies the tracked Kedro backtest. With the same snapshot and settings, all 26,204 delivery quarters matched for raw and final CatBoost quantiles, seasonal reference quantiles, and realised prices. The overall and monthly scores and the paired comparison also matched exactly.
 
+## [2026-12-03] verification | Managed MLflow fit replay
+
+The [forecast storage design](price-forecasting/forecast-infrastructure.md#first-stage) records the durable access requirement and the exact November 24 replay from the managed MLflow App.
+
 ## [2026-12-03] ingest | Kedro plugins in forecast workflows
 
 Recorded how [shared Kedro plugin and validation guidance](price-forecasting/forecast-infrastructure.md#plugins) applies to the forecast stack and how the [lineage examples](price-forecasting.md#inspecting-price-features) relate to interval replay.

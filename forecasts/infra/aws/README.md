@@ -21,7 +21,7 @@ flowchart LR
     click terraform "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/main.tf"
 ```
 
-[Release preparation](../../operations/prepare_release.py) · [Terraform root](main.tf)
+[Release preparation](../../operations/prepare_release.py) · [Terraform root](main.tf) · [MLflow App and compatibility trial](mlflow/README.md)
 
 ## Manage the existing deployment
 

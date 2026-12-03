@@ -1,0 +1,53 @@
+# Forecast MLflow App
+
+The SageMaker MLflow App tracks forecast runs and model versions. Its dedicated private S3 bucket retains artifact versions. The compatibility trial registers a historical fit in the `de-lu-day-ahead-trial` collection and replays its numbered version through the same issuer used by Batch.
+
+```mermaid
+flowchart LR
+    source[("Forecast operations S3")] -->|"Pinned historical fit and snapshot"| trial["Compatibility trial"]
+    trial -->|"Log bundle and register version"| app["SageMaker MLflow App"]
+    app -->|"Persist model artifacts"| artifacts[("Private versioned S3")]
+    app -->|"Load numbered model"| replay["Forecast issuer in a fresh process"]
+    source -->|"Pinned snapshot"| replay
+    replay -->|"Compare forecasts on identical quarters"| oracle["Saved November 24 forecast"]
+```
+
+[Forecast operations on AWS](../README.md) · [Trial entry point](../../../operations/mlflow_trial.py) · [Design](../../../../specs/forecast-mlflow.html)
+
+## Provision
+
+Use the AWS profile and shared state directory from the [AWS forecast runbook](../README.md#manage-the-existing-deployment). The app uses a separate state file, `mlflow.tfstate`.
+
+```sh
+forecast_state="$(forecasts/operations/state-dir.sh)"
+pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow init
+pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow plan \
+  -state="$forecast_state/mlflow.tfstate" -out="$forecast_state/mlflow.tfplan"
+pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow show "$forecast_state/mlflow.tfplan"
+pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow apply \
+  -state="$forecast_state/mlflow.tfstate" "$forecast_state/mlflow.tfplan"
+tracking_uri=$(pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow output \
+  -state="$forecast_state/mlflow.tfstate" -raw tracking_uri)
+```
+
+## Repeat the compatibility trial
+
+Use the locked forecast runtime with the [AWS MLflow authentication plugin](https://docs.aws.amazon.com/sagemaker/latest/dg/mlflow-track-experiments.html). The AWS profile must work with boto3. If the AWS CLI can authenticate but boto3 cannot, configure a profile with `credential_process` invoking `aws configure export-credentials --format process` for the working profile.
+
+Use `replays/release-parity/fits/2026-11.json` in the operations bucket. Save its bucket, key, version ID and SHA-256 as an object pin. Materialize the exact `snapshot_files` and bundle `config.json` listed by the fit, checking their version IDs and checksums. Use the independent oracle and checksum from the [forecast replay record](../../../../specs/forecast-aws.html).
+
+```sh
+pixi run --locked -e runtime python -m forecasts.operations.mlflow_trial \
+  --tracking-uri "$tracking_uri" --snapshot "$snapshot" --delivery-date 2026-11-24 \
+  --result "$registration" register --fit-pin "$fit_pin"
+pixi run --locked -e runtime python -m forecasts.operations.mlflow_trial \
+  --tracking-uri "$tracking_uri" --snapshot "$snapshot" --delivery-date 2026-11-24 \
+  --result "$verification" replay --registration "$registration" --config "$config" \
+  --oracle "$oracle" --oracle-sha256 "$oracle_sha256"
+```
+
+Repeat registration to check that it returns the same version. The replay needs only the registration record, pinned snapshot, configuration, oracle and a project checkout. The model bundle comes from MLflow.
+
+## Trial result
+
+On December 3, 2026, the Ireland App accepted the November fit with MLflow client 3.17.0 and AWS plugin 0.7.0. Repeating registration returned version 1. The trial alias resolved to version 1. A fresh process downloaded the registered model and reproduced all 960 prices exactly over 96 UTC quarters. Both the model and seasonal reference had a maximum absolute difference of 0 €/MWh.
