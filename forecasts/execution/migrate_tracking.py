@@ -102,8 +102,8 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
         try:
             retain_workflow(target, imported, pathspec)
         except FileNotFoundError as error:
-            missing = Path(error.filename).name if error.filename else pathspec
-            target.set_tag(imported, "metaflow_evidence", f"Missing {missing} for {pathspec}")
+            missing_file = Path(error.filename).name if error.filename else pathspec
+            target.set_tag(imported, "metaflow_evidence", f"Missing {missing_file} for {pathspec}")
             target.set_terminated(imported, status="FAILED")
             raise
     elif parent is None:

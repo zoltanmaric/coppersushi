@@ -36,7 +36,10 @@ def rollback(settings: Settings, version: PositiveInt, reason: str, *, replay_da
         raise ValueError("Supply the delivery date for a replay rollback")
     day = replay_day if replay_day is not None else now.date() + timedelta(days=1)
     _resolve_fit(_store(settings), settings, scheduled_fit_date(day), pin=selected.fit)
-    with mlflow.start_run(experiment_id=client.get_experiment_by_name(name).experiment_id,
+    experiment = client.get_experiment_by_name(name)
+    if experiment is None:
+        raise ValueError(f"No release experiment exists for {name}")
+    with mlflow.start_run(experiment_id=experiment.experiment_id,
                           run_name="Model rollback", tags={"source_version": str(current.version),
                                                           "target_version": str(version)}):
         mlflow.log_dict({"reason": reason, "decided_at": now.isoformat(),
