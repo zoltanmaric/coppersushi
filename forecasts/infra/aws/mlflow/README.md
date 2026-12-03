@@ -9,6 +9,10 @@ flowchart LR
     app -->|"Persist model artifacts"| artifacts[("Private versioned S3")]
     app -->|"Load numbered model"| replay["Forecast issuer in a fresh process"]
     source -->|"Pinned snapshot"| replay
+    monthly["Monthly Batch fit"] -->|"Register, verify and approve"| app
+    app -->|"Resolve champion and load numbered bundle"| daily["Daily Batch issuer"]
+    daily -->|"Retain version selection and forecast"| source
+    source -->|"Read pinned selection and forecast"| witness["Independent Batch reader"]
     replay -->|"Compare forecasts on identical quarters"| oracle["Saved November 24 forecast"]
 ```
 
@@ -29,6 +33,8 @@ pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow apply \
 tracking_uri=$(pixi run --locked terraform -chdir=forecasts/infra/aws/mlflow output \
   -state="$forecast_state/mlflow.tfstate" -raw tracking_uri)
 ```
+
+To grant the forecast Batch worker access, include `-var="forecast_worker_role_name=ROLE_NAME"` when planning. Obtain the role name from the existing forecast stack’s `batch_task_role_arn` output. Stage forecast settings with `--mlflow-app "$tracking_uri"` to enable registration and alias resolution. Replay settings use their own registered model name.
 
 ## Repeat the compatibility trial
 

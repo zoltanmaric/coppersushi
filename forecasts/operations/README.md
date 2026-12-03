@@ -12,6 +12,9 @@ jq '{delivery_date,mode,run_id,fit_receipt,availability,quarters:(.quarters|leng
 
 The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-256. It can be used from any authorized machine. To recover a live pin, inspect `METAFLOW_DEFAULT_PARAMETERS` in the first state of the numbered Step Functions version that issued the forecast. Keep prior release pins for earlier editions. The reader checks the dated object against the committed month pointer and the training manifest. A live result also needs a matching on-time first-read receipt. Each UTC quarter has five CatBoost prices and five seasonal reference prices.
 
+With an MLflow App in the release settings, the monthly Batch job registers its verified bundle and checks the downloaded copy before assigning `champion`. The daily job resolves that alias and conditionally writes its numbered selection to `fits/selections/YYYY-MM-DD.json` before issuing. A retry or independent read uses that saved selection. The reader exposes it as `fit_receipt.registration`. Historical releases remain readable through their monthly S3 fit.
+
+
 ## Trace or retry
 
 1. Follow `fit_receipt.fit` to the exact S3 version of the fit record. First-day fits use `fits/YYYY-MM.json`; every other fit date uses `fits/YYYY-MM-DD.json`. Its `files` map pins the model, seasonal reference, configuration and archive selection audit. The pointer records the training execution, code, image digest and input versions. The edition carries the daily lag evidence.

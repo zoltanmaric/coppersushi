@@ -336,6 +336,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/7b/98/32e9d3087facc5836472ccf5b37ae0af086c7802a2bafbc931294834ac25/botocore_stubs-1.43.123-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7e/cd/fe58041e9011f307c490e3e17dd48cc516448f7c698a3f2d9d9d65d7e6a8/networkx-3.7-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/7f/06/25404306d4d12a0c3d97f3d66a631ef63132ff75b97210b2cb84b82b61f3/sagemaker_mlflow-0.7.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/90/8211f3248363dd8c1348933e6654ff174c0799048487f840100e5cad942a/kedro_datasets-10.0.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/9c/34f6962f9b9e9c71f6e5ed806e0d0ff03c9d1b0b2340088a0cf4bce09b18/flask-3.1.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl
@@ -560,6 +561,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/7b/98/32e9d3087facc5836472ccf5b37ae0af086c7802a2bafbc931294834ac25/botocore_stubs-1.43.123-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7e/cd/fe58041e9011f307c490e3e17dd48cc516448f7c698a3f2d9d9d65d7e6a8/networkx-3.7-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/7f/06/25404306d4d12a0c3d97f3d66a631ef63132ff75b97210b2cb84b82b61f3/sagemaker_mlflow-0.7.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/90/8211f3248363dd8c1348933e6654ff174c0799048487f840100e5cad942a/kedro_datasets-10.0.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/9c/34f6962f9b9e9c71f6e5ed806e0d0ff03c9d1b0b2340088a0cf4bce09b18/flask-3.1.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl
@@ -836,6 +838,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/75/23/529140fe1aab80fc6992f93a706deec709140a6397439139a054e1515c45/docker-7.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/7f/06/25404306d4d12a0c3d97f3d66a631ef63132ff75b97210b2cb84b82b61f3/sagemaker_mlflow-0.7.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/90/8211f3248363dd8c1348933e6654ff174c0799048487f840100e5cad942a/kedro_datasets-10.0.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/9c/34f6962f9b9e9c71f6e5ed806e0d0ff03c9d1b0b2340088a0cf4bce09b18/flask-3.1.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl
@@ -987,6 +990,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/75/23/529140fe1aab80fc6992f93a706deec709140a6397439139a054e1515c45/docker-7.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/7f/06/25404306d4d12a0c3d97f3d66a631ef63132ff75b97210b2cb84b82b61f3/sagemaker_mlflow-0.7.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/90/8211f3248363dd8c1348933e6654ff174c0799048487f840100e5cad942a/kedro_datasets-10.0.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/7f/9c/34f6962f9b9e9c71f6e5ed806e0d0ff03c9d1b0b2340088a0cf4bce09b18/flask-3.1.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl
@@ -1791,6 +1795,7 @@ packages:
   - catboost==1.2.10 ; extra == 'forecast'
   - metaflow==2.19.39 ; extra == 'forecast'
   - mlflow==3.17.0 ; extra == 'forecast'
+  - sagemaker-mlflow==0.7.0 ; extra == 'forecast'
   - pypsa==1.2.4 ; extra == 'build'
   - kedro-viz==12.6.0 ; extra == 'dev'
   - scoringrules==0.11.0 ; extra == 'dev'
@@ -3606,6 +3611,29 @@ packages:
   - pytest-mpl ; extra == 'test-extras'
   - pytest-randomly ; extra == 'test-extras'
   requires_python: '>=3.12,!=3.14.1'
+- pypi: https://files.pythonhosted.org/packages/7f/06/25404306d4d12a0c3d97f3d66a631ef63132ff75b97210b2cb84b82b61f3/sagemaker_mlflow-0.7.0-py3-none-any.whl
+  name: sagemaker-mlflow
+  version: 0.7.0
+  sha256: 795036d844e9cd574da5c96b69fa82486c5349bb0ab9f86fd03de0a03eef7ecb
+  requires_dist:
+  - boto3>=1.34
+  - mlflow-skinny>=2.8
+  - mlflow>=2.8 ; extra == 'full'
+  - mlflow[auth]>=3.16.0 ; extra == 'auth'
+  - boto3 ; extra == 'test'
+  - coverage>=5.2,<6.2 ; extra == 'test'
+  - mlflow-skinny ; extra == 'test'
+  - pytest ; extra == 'test'
+  - pytest-cov ; extra == 'test'
+  - pytest-rerunfailures ; extra == 'test'
+  - pytest-timeout ; extra == 'test'
+  - pytest-xdist ; extra == 'test'
+  - moto ; extra == 'test'
+  - mlflow ; extra == 'test-prerelease'
+  - packaging ; extra == 'test-prerelease'
+  - pytest ; extra == 'test-prerelease'
+  - moto ; extra == 'test-prerelease'
+  requires_python: '>=3.8'
 - pypi: https://files.pythonhosted.org/packages/7f/90/8211f3248363dd8c1348933e6654ff174c0799048487f840100e5cad942a/kedro_datasets-10.0.0-py3-none-any.whl
   name: kedro-datasets
   version: 10.0.0

@@ -10,6 +10,9 @@ from forecasts.operations.artifacts import Nonempty, ObjectPin, Sha256
 type ImageDigest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
+type MLflowApp = Annotated[str, StringConstraints(pattern=r"^arn:aws[a-z-]*:sagemaker:[a-z0-9-]+:[0-9]{12}:mlflow-app/[a-zA-Z0-9-]+$")]
+
+
 class Settings(BaseModel):
     """Fixed AWS execution inputs supplied to the workflow and authorized reader."""
 
@@ -20,6 +23,7 @@ class Settings(BaseModel):
     snapshot_files: dict[str, ObjectPin]
     config: ObjectPin
     image_digest: ImageDigest
+    mlflow_app: MLflowApp | None = None
     replay: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")] | None = None
     publication_time: Annotated[str, StringConstraints(pattern=r"^(?:1[1-9]|2[0-3]):[0-5][0-9]$")] | None = None
 
@@ -35,6 +39,10 @@ class Settings(BaseModel):
         if self.replay is None and self.archive_bucket is None:
             raise ValueError("Production requires the market archive")
         return self
+
+    def registry_model(self) -> str:
+        """Isolate historical replay promotions from the live model alias."""
+        return "de-lu-day-ahead" if self.replay is None else f"de-lu-day-ahead-replay-{self.replay}"
 
     def deadline(self, delivery_day: date) -> datetime:
         """Resolve the explicit preceding-day Berlin publication SLA to UTC."""

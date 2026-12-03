@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
-from typing import Annotated, Any
+from typing import Annotated, Any, TYPE_CHECKING
 from uuid import uuid4
 
 import boto3
@@ -23,6 +23,9 @@ from forecasts.monthly_fit import fit_bundle
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256, StoredObject, sha256, under
 from forecasts.operations.settings import ImageDigest, Settings
 from forecasts.provenance import checkout_identity
+
+if TYPE_CHECKING:
+    from forecasts.operations.registry import Registration
 
 type Trace = Mapping[str, Any]
 type Report = dict[str, Any]
@@ -80,6 +83,8 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
                 raise
         else:
             report.update(_fit_report(pointer, authority))
+            if settings.mlflow_app is not None:
+                _approve_monthly_fit(store, settings, pointer, authority, Path(temporary), report)
             return report
 
         root = Path(temporary)
@@ -119,6 +124,8 @@ def fit(settings: Settings, fit_day: date, trace: Trace) -> Report:
         store.create(fit_record_path(fit_day), canonical(authority.model_dump(mode="json", exclude={"model_version_id"})))
         winner, accepted, _ = _resolve_fit(store, settings, fit_day)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
+        if settings.mlflow_app is not None:
+            _approve_monthly_fit(store, settings, winner, accepted, root, report)
         return report
 
 
@@ -133,14 +140,16 @@ def issue(settings: Settings, delivery_day: date, trace: Trace) -> Report:
         if live and _now() >= deadline:
             raise ValueError(f"Publication deadline already elapsed for {delivery_day}: {deadline.isoformat()}")
         fit_day = scheduled_fit_date(delivery_day)
-        pointer, authority, manifest = _resolve_fit(store, settings, fit_day)
-        report.update(_fit_report(pointer, authority))
         root = Path(temporary)
-        bundle = root / "bundle"
-        for name, pin in authority.files.items():
-            path = under(bundle, name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(manifest.data if name == "manifest.json" else store.pinned(pin).data)
+        if settings.mlflow_app is None:
+            pointer, authority, _ = _resolve_fit(store, settings, fit_day)
+            bundle = _materialize_fit(store, authority, root / "bundle")
+        else:
+            registration = _issue_registration(store, settings, delivery_day)
+            pointer, authority, _ = _resolve_fit(store, settings, fit_day, pin=registration.fit)
+            bundle = _registered_bundle(settings.mlflow_app, registration, authority, root)
+            report["registration"] = registration.model_dump(mode="json")
+        report.update(_fit_report(pointer, authority))
         snapshot = _snapshot(store, settings, root / "snapshot") if settings.archive_bucket is None else None
         output = root / "edition.json"
         try:
@@ -247,8 +256,12 @@ def _snapshot(store: Artifacts, settings: Settings, directory: Path) -> Path:
     return directory
 
 
-def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[StoredObject, FitAuthority, StoredObject]:
-    pointer = store.get(fit_record_path(fit_day))
+def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date, *,
+                 pin: ObjectPin | None = None) -> tuple[StoredObject, FitAuthority, StoredObject]:
+    key = store.key(fit_record_path(fit_day))
+    if pin is not None and (pin.bucket != settings.bucket or pin.key != key):
+        raise ValueError(f"Registered fit is outside the configured authority for {fit_day}")
+    pointer = store.get(fit_record_path(fit_day)) if pin is None else store.pinned(pin)
     authority = FitAuthority.model_validate_json(pointer.data)
     if (authority.fit_day != fit_day or authority.fit_cutoff != cutoff(fit_day)
             or authority.snapshot_id != settings.snapshot_id or authority.snapshot_files != settings.snapshot_files
@@ -266,6 +279,115 @@ def _resolve_fit(store: Artifacts, settings: Settings, fit_day: date) -> tuple[S
     if authority.model_version_id is not None and authority.model_version_id != data.model_version_id:
         raise ValueError(f"Fit pointer and model version disagree for {fit_day}")
     return pointer, authority.model_copy(update={"model_version_id": data.model_version_id}), manifest
+
+
+def _materialize_fit(store: Artifacts, authority: FitAuthority, directory: Path) -> Path:
+    for name, pin in authority.files.items():
+        path = under(directory, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(store.pinned(pin).data)
+    return directory
+
+
+def _registered_bundle(app: str, registration: "Registration", authority: FitAuthority, root: Path) -> Path:
+    import mlflow
+    from forecasts.operations import registry
+
+    mlflow.set_tracking_uri(app)
+    destination = root / "registry"
+    destination.mkdir()
+    bundle = registry.download(registration, destination)
+    for name, pin in authority.files.items():
+        if sha256(under(bundle, name).read_bytes()) != pin.sha256:
+            raise ValueError(f"Registered fit artifact differs from its pin: {name}")
+    return bundle
+
+
+def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredObject,
+                         authority: FitAuthority, root: Path, report: Report) -> None:
+    import mlflow
+    from forecasts.operations import registry
+
+    assert settings.mlflow_app is not None
+    mlflow.set_tracking_uri(settings.mlflow_app)
+    name = settings.registry_model()
+    try:
+        current = registry.approved(name)
+    except mlflow.exceptions.MlflowException as error:
+        if error.error_code != "RESOURCE_DOES_NOT_EXIST":
+            raise
+    else:
+        if current.fit == pointer.pin:
+            report["registration"] = current.model_dump(mode="json")
+            return
+        current_fit = FitAuthority.model_validate_json(store.pinned(current.fit).data)
+        if current_fit.fit_day >= authority.fit_day:
+            raise ValueError(f"Won't replace approval for {current_fit.fit_day} with {authority.fit_day}")
+
+    snapshot = None
+    if settings.archive_bucket is None:
+        snapshot = root / "snapshot"
+        if not snapshot.exists():
+            _snapshot(store, settings, snapshot)
+    bundle = _materialize_fit(store, authority, root / "approved-source")
+    registration = registry.register_bundle(name, name, pointer.pin, bundle, None, authority.revision)
+    downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root)
+    from forecasts.operations.compare import compare
+
+    def replay(directory: Path, filename: str) -> Report:
+        output = root / filename
+        if not daily.issue_day(authority.fit_day, snapshot, directory, output, replay=True,
+                               archive_bucket=settings.archive_bucket):
+            raise ValueError(f"Approval replay missed {authority.fit_day}: {output.read_text()}")
+        return json.loads(output.read_bytes())
+
+    config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
+    differences = compare(replay(bundle, "expected.json"), replay(downloaded, "registered.json"), config)
+    mlflow.MlflowClient().set_model_version_tag(name, str(registration.version), "release_validation",
+                                               json.dumps(differences))
+    registry.promote(registration)
+    report.update(registration=registration.model_dump(mode="json"), release_validation=differences)
+
+
+def _selection_path(day: date) -> str:
+    return f"fits/selections/{day.isoformat()}.json"
+
+
+def _read_registration(store: Artifacts, day: date) -> "Registration | None":
+    from forecasts.operations.registry import Registration
+
+    try:
+        selected = store.get(_selection_path(day))
+    except MissingArtifact:
+        return None
+    return Registration.model_validate_json(selected.data)
+
+
+def _issue_registration(store: Artifacts, settings: Settings, day: date) -> "Registration":
+    import mlflow
+    from forecasts.operations import registry
+
+    existing = _read_registration(store, day)
+    if existing is not None:
+        return existing
+    assert settings.mlflow_app is not None
+    mlflow.set_tracking_uri(settings.mlflow_app)
+    fit_day = scheduled_fit_date(day)
+    missing = MissingArtifact(settings.bucket, store.key(fit_record_path(fit_day)), None)
+    try:
+        selected = registry.approved(settings.registry_model())
+    except mlflow.exceptions.MlflowException as error:
+        if error.error_code == "RESOURCE_DOES_NOT_EXIST":
+            raise missing from error
+        raise
+    if selected.fit.key != store.key(fit_record_path(fit_day)):
+        raise missing
+    _resolve_fit(store, settings, fit_day, pin=selected.fit)
+    store.create(_selection_path(day), selected.model_dump_json().encode())
+    winner = _read_registration(store, day)
+    if winner is None:
+        raise ValueError(f"Model selection for {day} is missing after publication")
+    return winner
 
 
 def _manifest(raw: bytes, fit_day: date, run_id: str, settings: Settings,
@@ -331,10 +453,15 @@ def _validate_edition(raw: bytes, settings: Settings, day: date, fit: FitAuthori
 def _read_candidate(store: Artifacts, settings: Settings, day: date) -> tuple[StoredObject, daily.IssuedEdition | daily.ReconstructedEdition, Report]:
     # Resolve the fit before the final GET so processing the forecast and its receipt can
     # begin as soon as the response body has been consumed.
-    pointer, fit, _ = _resolve_fit(store, settings, scheduled_fit_date(day))
+    registration = _read_registration(store, day) if settings.mlflow_app is not None else None
+    pointer, fit, _ = _resolve_fit(store, settings, scheduled_fit_date(day),
+                                   pin=registration.fit if registration is not None else None)
     candidate = store.get(_issue_path(day))
     edition = _validate_edition(candidate.data, settings, day, fit)
-    return candidate, edition, _fit_report(pointer, fit)
+    report = _fit_report(pointer, fit)
+    if registration is not None:
+        report["registration"] = registration.model_dump(mode="json")
+    return candidate, edition, report
 
 
 def _validate_remote(settings: Settings, day: date, edition: daily.IssuedEdition | daily.ReconstructedEdition, issue_object: StoredObject,
