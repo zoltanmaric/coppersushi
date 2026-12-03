@@ -20,6 +20,18 @@ class ParityTests(unittest.TestCase):
                       quarters=[dict(delivery_utc=ts.isoformat(), prices=[0.0]*5, reference=[0.0]*5)
                                 for ts in quarters(day, day + timedelta(days=1))])
         self.assertEqual(compare(oracle, oracle, config), {"prices": 0, "reference": 0})
+        utc_wire = copy.deepcopy(oracle)
+        utc_wire["input_cutoff"] = "2026-11-23T10:00:00+00:00"
+        for row in utc_wire["quarters"]:
+            row["delivery_utc"] = row["delivery_utc"].replace("+00:00", "Z")
+        self.assertEqual(compare(oracle, utc_wire, config), {"prices": 0, "reference": 0})
+        archived = copy.deepcopy(oracle)
+        del archived["snapshot_id"]
+        archived["input_manifest"] = {"prices": ["revision"]}
+        self.assertEqual(compare(archived, archived, config), {"prices": 0, "reference": 0})
+        changed = archived | {"input_manifest": {"prices": ["other-revision"]}}
+        with self.assertRaisesRegex(ValueError, "Archive input evidence"):
+            compare(archived, changed, config)
         for field in ("prices", "reference"):
             for column in range(5):
                 with self.subTest(method=field, column=column):
