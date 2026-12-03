@@ -78,9 +78,19 @@ def register_bundle(name: str, experiment: str, fit: ObjectPin, bundle: Path,
     return Registration(name=name, version=version.version, fit=fit)
 
 
-def approved(name: str) -> Registration:
+def approved(name: str) -> Registration | None:
     """Resolve the current MLflow alias together with its immutable S3 fit record."""
-    version = mlflow.MlflowClient().get_model_version_by_alias(name, "champion")
+    client = mlflow.MlflowClient()
+    try:
+        model = client.get_registered_model(name)
+    except mlflow.exceptions.MlflowException as error:
+        if error.error_code == "RESOURCE_DOES_NOT_EXIST":
+            return None
+        raise
+    version_number = model.aliases.get("champion")
+    if version_number is None:
+        return None
+    version = client.get_model_version(name, str(version_number))
     return Registration(name=name, version=version.version, fit=ObjectPin.model_validate_json(version.tags["fit_pin"]))
 
 

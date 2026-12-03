@@ -313,12 +313,8 @@ def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredOb
     assert settings.mlflow_app is not None
     mlflow.set_tracking_uri(settings.mlflow_app)
     name = settings.registry_model()
-    try:
-        current = registry.approved(name)
-    except mlflow.exceptions.MlflowException as error:
-        if error.error_code != "RESOURCE_DOES_NOT_EXIST":
-            raise
-    else:
+    current = registry.approved(name)
+    if current is not None:
         if current.fit == pointer.pin:
             report["registration"] = current.model_dump(mode="json")
             return
@@ -391,13 +387,8 @@ def _issue_registration(store: Artifacts, settings: Settings, day: date) -> "Reg
     mlflow.set_tracking_uri(settings.mlflow_app)
     fit_day = scheduled_fit_date(day)
     missing = MissingArtifact(settings.bucket, store.key(fit_record_path(fit_day)), None)
-    try:
-        selected = registry.approved(settings.registry_model())
-    except mlflow.exceptions.MlflowException as error:
-        if error.error_code == "RESOURCE_DOES_NOT_EXIST":
-            raise missing from error
-        raise
-    if selected.fit.key != store.key(fit_record_path(fit_day)):
+    selected = registry.approved(settings.registry_model())
+    if selected is None or selected.fit.key != store.key(fit_record_path(fit_day)):
         raise missing
     _resolve_fit(store, settings, fit_day, pin=selected.fit)
     store.create(_selection_path(day), selected.model_dump_json().encode())
