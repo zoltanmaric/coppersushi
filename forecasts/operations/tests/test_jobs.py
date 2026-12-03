@@ -154,6 +154,8 @@ class TestOperations(TestCase):
 
         approval = MethodApproval(config_sha256="e" * 64, image_digest=self.settings.image_digest,
                                   historical_comparison="comparison", staging_run="rehearsal", decision="approved")
+        with self.assertRaisesRegex(ValueError, "approved"):
+            MethodApproval.model_validate(approval.model_dump() | {"decision": "rejected"})
         raw = approval.model_dump_json().encode()
         settings = self.settings.model_copy(update={
             "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
@@ -178,15 +180,19 @@ class TestOperations(TestCase):
         del manifest["run_id"]
         manifest["artifacts"][model_file] = sha256(files[model_file])
         files["manifest.json"] = canonical(dict(manifest, run_id=identity(manifest)[:24]))
-        with (TemporaryDirectory() as temporary,
-              patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
-              patch.object(jobs, "_approve_monthly_fit") as approve):
-            bundle = Path(temporary)
+        def train(day, snapshot, config, bundle, **kwargs):
+            self.assertEqual((day, config), (self.day, self.config))
             for name, content in files.items():
                 path = bundle / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
-            report = jobs.fit(settings, self.day, self.trace, replacement=bundle, reason="corrected training evidence")
+            return identity(manifest)[:24]
+
+        with (patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
+              patch.object(jobs, "_snapshot", return_value=Path("pinned-snapshot")),
+              patch.object(jobs, "fit_bundle", side_effect=train),
+              patch.object(jobs, "_approve_monthly_fit") as approve):
+            report = jobs.fit(settings, self.day, self.trace, reason="corrected training evidence")
             self.assertEqual(approve.call_args.kwargs["reason"], "corrected training evidence")
         replacement = ObjectPin.model_validate(report["fit"])
         _, selected, _ = jobs._resolve_fit(self.store, settings, self.day, pin=replacement)

@@ -1,5 +1,7 @@
 """Owner authorization for a training method deployed by the scheduler."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 from forecasts.operations.artifacts import Artifacts, Nonempty, ObjectPin, Sha256
@@ -14,7 +16,7 @@ class MethodApproval(BaseModel):
     image_digest: ImageDigest
     historical_comparison: Nonempty
     staging_run: Nonempty
-    decision: Nonempty
+    decision: Literal["approved"]
 
 
 def require_method_approval(store: Artifacts, settings: Settings, config: ObjectPin,

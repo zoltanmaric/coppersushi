@@ -9,12 +9,11 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from forecasts.config import RunConfig, scheduled_fit_date
-from forecasts.daily import IssuedEdition, ReconstructedEdition
-from forecasts.operations.artifacts import ObjectPin
-from forecasts.operations.compare import compare
+from pydantic import TypeAdapter
+
 from forecasts.operations.flow_inputs import settings_from_pin
-from forecasts.operations.jobs import _materialize_fit, _resolve_fit, _store, read
+from forecasts.operations.jobs import (FitAuthority, ReadReceipt, _eligible_fit_key, _issue_path, _materialize_fit,
+                                        _read_registration, _receipt_path, _store, fit_record_path)
 from forecasts.operations.settings import Settings
 
 
@@ -22,27 +21,42 @@ def replay_issued(settings: Settings, day: date, image_repository: str) -> dict[
     """Recover the issued version and replay the recorded forecast inputs."""
     if re.fullmatch(r"[a-z0-9][a-z0-9./_-]+", image_repository) is None:
         raise ValueError("Supply the forecast ECR repository without a tag or digest")
-    result = read(settings, day)
-    fields = IssuedEdition.model_fields
-    saved = IssuedEdition.model_validate_json(json.dumps({key: value for key, value in result.items() if key in fields}))
+    if settings.replay is not None:
+        raise ValueError("Replay requires the release pin of a witnessed live issue")
     store = _store(settings)
-    _, fit, _ = _resolve_fit(store, settings, scheduled_fit_date(day),
-                            pin=ObjectPin.model_validate(result["fit_receipt"]["fit"]))
+    edition = store.get(_issue_path(day))
+    receipt_object = store.get(_receipt_path(day))
+    receipt = ReadReceipt.model_validate_json(receipt_object.data)
+    if (receipt.date != day or receipt.edition_version_id != edition.pin.version_id
+            or receipt.edition_sha256 != edition.pin.sha256 or receipt.published_at != edition.published_at
+            or not edition.published_at <= receipt.observed_at < settings.deadline(day)
+            or receipt_object.published_at >= settings.deadline(day)):
+        raise ValueError(f"Witness receipt does not verify the saved issue for {day}")
+    fit_day = date.fromisoformat(json.loads(edition.data)["fit_month"])
+    registration = _read_registration(store, day)
+    if registration is None:
+        pointer = store.get(fit_record_path(fit_day))
+    else:
+        pin = registration.fit
+        if pin.bucket != store.bucket or not _eligible_fit_key(store, fit_day, pin.key):
+            raise ValueError(f"Selected fit is outside the configured authority for {fit_day}")
+        pointer = store.pinned(pin)
+    fit = FitAuthority.model_validate_json(pointer.data)
+    if (fit.fit_day != fit_day
+            or any(pin.bucket != store.bucket or pin.key != store.key(f"bundles/{fit.run_id}/{name}")
+                   for name, pin in fit.files.items())):
+        raise ValueError(f"Fit record disagrees with saved issue for {day}")
     with TemporaryDirectory() as temporary:
         root = Path(temporary)
-        bundle = _materialize_fit(store, fit, root / "bundle")
-        (root / "issued.json").write_text(saved.model_dump_json())
-        shutil.copyfile(Path(__file__).with_name("replay_in_image.py"), root / "replay_in_image.py")
+        _materialize_fit(store, fit, root / "bundle")
+        (root / "issued.json").write_bytes(edition.data)
+        for helper in ("replay_in_image.py", "compare.py"):
+            shutil.copyfile(Path(__file__).with_name(helper), root / helper)
         image = f"{image_repository}@{settings.image_digest}"
         subprocess.run(["docker", "run", "--rm", "--network=none", "--platform=linux/amd64",
                         "--mount", f"type=bind,source={root.resolve()},target=/replay",
                         "--entrypoint", "python", image, "/replay/replay_in_image.py"], check=True)
-        reproduced = ReconstructedEdition.model_validate_json((root / "replay.json").read_bytes())
-        for field in ("prediction_revision", "source_sha256", "pixi_lock_sha256"):
-            if getattr(reproduced, field) != getattr(saved, field):
-                raise ValueError(f"Replay image differs from the original issuer for {field}")
-        config = RunConfig.from_dict(json.loads((bundle / "config.json").read_bytes()))
-        return compare(saved.model_dump(mode="json"), reproduced.model_dump(mode="json"), config)
+        return TypeAdapter(dict[str, float]).validate_json((root / "verification.json").read_bytes())
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ For a live MLflow release, give `stage` an owner-authored JSON file using `--met
 
 ## Replace or roll back an approved fit
 
-Use an approved release to build and verify a distinct bundle for the same fit month. For example, re-fit with corrected cutoff-eligible training evidence under the approved configuration. From the clean checkout matching that release image, run `python -m forecasts.operations.replace_fit --config-pin PIN --fit-day YYYY-MM-01 --bundle DIRECTORY --image-repository ECR_NAME --reason REASON`. The command retains the candidate and validates its predictions before assigning the alias. Both approved fits remain eligible for that month.
+Run the existing numbered monthly workflow with the original first-of-month trigger and `--replacement-reason REASON` on the retry command below. Batch builds the replacement with the same approved image and pinned release inputs. For example, a rerun can pick up corrected cutoff-eligible training evidence. The workflow retains a distinct candidate and validates its predictions before assigning the alias. Both approved fits remain eligible for that month.
 
 Run `python -m forecasts.operations.rollback_model --config-pin PIN --version NUMBER --reason REASON` for a previously validated version eligible for the next delivery date. The command records the old and new versions in MLflow. The next unpinned issue resolves the alias. Retries reuse their saved selection. Previous-month fits expire at rollover.
 

@@ -77,12 +77,10 @@ class ApprovalPending(ValueError):
     """No eligible model is approved for the requested delivery month."""
 
 
-def fit(settings: Settings, fit_day: date, trace: Trace, *,
-        replacement: Path | None = None, reason: str | None = None) -> Report:
-    """Fit with pinned inputs and create the immutable delivery-month pointer last."""
-    if (replacement is None) != (reason is None) or (replacement is not None and
-            (settings.mlflow_app is None or not reason or not reason.strip())):
-        raise ValueError("A replacement requires a verified bundle, registry and operator reason")
+def fit(settings: Settings, fit_day: date, trace: Trace, *, reason: str | None = None) -> Report:
+    """Fit from pinned inputs and retain the standard or replacement fit record."""
+    if reason is not None and (settings.mlflow_app is None or not reason.strip()):
+        raise ValueError("A replacement requires a registry and operator reason")
     store = _store(settings)
     with _attempt(store, settings, fit_day, "fit", trace) as report, TemporaryDirectory() as temporary:
         if fit_day != scheduled_fit_date(fit_day):
@@ -90,7 +88,7 @@ def fit(settings: Settings, fit_day: date, trace: Trace, *,
         if settings.replay is None and _now() < cutoff(fit_day):
             raise ValueError(f"Production fit cutoff has not arrived for {fit_day}")
         root = Path(temporary)
-        if replacement is None:
+        if reason is None:
             try:
                 pointer, authority, _ = _resolve_fit(store, settings, fit_day)
             except MissingArtifact as error:
@@ -105,23 +103,18 @@ def fit(settings: Settings, fit_day: date, trace: Trace, *,
         config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
         if config.snapshot_id != settings.snapshot_id:
             raise ValueError("Pinned run configuration names a different snapshot")
-        if replacement is None:
-            snapshot = _snapshot(store, settings, root / "snapshot")
-            bundle = root / "bundle"
-            coverage = root / "coverage" if settings.archive_bucket is not None else None
-            try:
-                run_id = fit_bundle(fit_day, snapshot, config, bundle, archive_bucket=settings.archive_bucket,
-                                    coverage_output=coverage)
-            finally:
-                if coverage is not None and coverage.exists():
-                    for path in coverage.iterdir():
-                        pin = store.retain(f"{report['attempt_path']}/{path.name}", path.read_bytes())
-                        report.setdefault("coverage", {})[path.name] = pin.model_dump(mode="json")
-            raw = (bundle / "manifest.json").read_bytes()
-        else:
-            bundle = replacement
-            raw = (bundle / "manifest.json").read_bytes()
-            run_id = MonthlyFitManifest.model_validate_json(raw).run_id
+        snapshot = _snapshot(store, settings, root / "snapshot")
+        bundle = root / "bundle"
+        coverage = root / "coverage" if settings.archive_bucket is not None else None
+        try:
+            run_id = fit_bundle(fit_day, snapshot, config, bundle, archive_bucket=settings.archive_bucket,
+                                coverage_output=coverage)
+        finally:
+            if coverage is not None and coverage.exists():
+                for path in coverage.iterdir():
+                    pin = store.retain(f"{report['attempt_path']}/{path.name}", path.read_bytes())
+                    report.setdefault("coverage", {})[path.name] = pin.model_dump(mode="json")
+        raw = (bundle / "manifest.json").read_bytes()
         manifest = _manifest(raw, fit_day, run_id, settings, expected_config=config)
         if manifest.code_revision != report["revision"]:
             raise ValueError("New fit manifest disagrees with the source revision")
@@ -140,9 +133,9 @@ def fit(settings: Settings, fit_day: date, trace: Trace, *,
                                  snapshot_id=settings.snapshot_id, snapshot_files=settings.snapshot_files,
                                  config=settings.config, archive_bucket=settings.archive_bucket, files=files, trace=dict(trace))
         # The immutable pointer is also consumed by earlier release images.
-        key = fit_record_path(fit_day) if replacement is None else _candidate_path(fit_day, run_id)
+        key = fit_record_path(fit_day) if reason is None else _candidate_path(fit_day, run_id)
         payload = canonical(authority.model_dump(mode="json", exclude={"model_version_id"}))
-        if replacement is None:
+        if reason is None:
             store.create(key, payload)
             fit_pin = None
         else:

@@ -27,13 +27,17 @@ def _default_config_pin(defaults: str) -> ObjectPin:
 
 
 def deployed_config_pin(definition: dict[str, Any]) -> ObjectPin:
-    """Read the deployed configuration pin from the Metaflow start task environment."""
+    return _default_config_pin(deployed_parameter_defaults(definition))
+
+
+def deployed_parameter_defaults(definition: dict[str, Any]) -> str:
+    """Read parameter defaults from the numbered workflow's start task."""
     start = definition["States"]["start"]
     environment = start["Parameters"]["ContainerOverrides"]["Environment"]
     defaults = [value["Value"] for value in environment if value["Name"] == "METAFLOW_DEFAULT_PARAMETERS"]
     if len(defaults) != 1:
         raise ValueError("Expected exactly one Metaflow default parameter environment")
-    return _default_config_pin(defaults[0])
+    return str(defaults[0])
 
 
 def execution_settings(value: str, *, scheduled_live: str) -> Settings:
