@@ -63,7 +63,11 @@ supported answers while they cover the proposed revision.
 
 ## Review findings
 
-For pipeline changes, use the Kedro skill to follow a representative record through the executable graph. Where the path forks, trace the downstream consumers.
+When a diagram, component boundary, store or data path changes, compare the affected root and component Mermaid diagrams before and after the reviewed change. Give both revisions and the diagram links to delegated reviewers. Ask whether the diagrams match the implementation, including owners, stores and arrow directions.
+
+For pipeline changes, give delegated reviewers the affected Kedro-Viz graphs at the reviewed revision and the baseline when comparing topology. Ask whether the executable graph covers the changed operation. Use the Kedro skill to trace a representative record through its downstream readers, including forks.
+
+Record separate Mermaid and Kedro verdicts when applicable. State whether each check used diagram source, generated graph data or a rendered view, and name any unavailable evidence.
 
 For each test, identify the user-visible failure or invariant it protects.
 Question fixtures that duplicate production logic and assertions that only freeze implementation details.
