@@ -862,3 +862,7 @@ The [forecast storage design](price-forecasting/forecast-infrastructure.md#first
 ## [2026-12-03] verification | First scheduled MLflow-backed forecast
 
 The [forecast MLflow runbook](../forecasts/infra/aws/mlflow/README.md#live-release-evidence) records the on-time December 4 witness and exact replay from the saved model selection and prices.
+
+## [2026-12-03] ingest | Kedro plugins in forecast workflows
+
+Recorded how [shared Kedro plugin and validation guidance](price-forecasting/forecast-infrastructure.md#plugins) applies to the forecast stack and how the [lineage examples](price-forecasting.md#inspecting-price-features) relate to interval replay.

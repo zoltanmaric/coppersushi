@@ -34,7 +34,7 @@ The shared market archive has a separate, opt-in collection schedule. EventBridg
 
 Retained research runs use the SageMaker MLflow App. It holds run and comparison metadata, model and evaluation artifacts, and the Metaflow evidence needed for reproduction. A clean checkout can restore a retained execution by its forecast run ID. The [research runbook](../../forecasts/execution/README.md) describes migration and recovery.
 
-Routine refits register a numbered version and advance the `champion` alias after checking the saved fit against the approved configuration, cutoff-eligible data and a fresh issuer. The issuer pins its selected version before predicting. A missed rollover stops issuance when no version is eligible for the delivery month. Weighted interval score and coverage are recorded after a truth snapshot is available. The [forecast operations runbook](../../forecasts/operations/README.md) owns rollback and replay.
+Routine refits register a numbered version and advance the `champion` alias after checking the saved fit against the approved configuration, cutoff-eligible data and a fresh issuer. The issuer pins its selected version before predicting. A missed rollover stops issuance when no version is eligible for the delivery month. Weighted interval score and coverage are recorded after a truth snapshot is available. The [forecast operations runbook](../../forecasts/operations/README.md) owns method approvals, same-month replacement and rollback, and replay using the original image.
 
 ## Inputs
 
@@ -69,6 +69,14 @@ For an archive read directly through S3, an object-created notification carries 
 ## Iteration
 
 The Kedro backtest produces day-ahead features and scheduled model versions, then evaluates them. The [standalone evaluator](../../forecasts/WORKFLOWS.md#evaluate-saved-model-versions) reads those saved artifacts to forecast and score the requested period. Standalone training and inference read prices from the same verified snapshot as the backtest. The configured snapshot ID must match the saved manifest before prices enter feature construction. Metaflow orchestrates the fresh backtest in a tracked run. Its tracking step writes comparisons and artifacts to MLflow. The reproduction runner verifies saved artifacts and invokes the archived code in a separate attempt directory. Small fixtures permit local checks without provider access. Accepted reproducible runs archive the committed repository and its Pixi definitions, then install the locked `runtime` environment from that archive. The Pixi forecast feature supplies the locked runtime and development environments. The Copper Sushi publisher has its own dependencies. Record that revision, environment, configuration, seed and snapshot identifier. Exploratory runs with uncommitted code are marked as such and do not satisfy the reproduction guarantee; patch capture and replay are outside the first iteration. MLflow links to the Metaflow run; Metaflow records the MLflow run identifier. Reuse the platform's artifact and retry mechanisms.
+
+### Plugins
+
+The [tracked backtest](../../forecasts/execution/README.md) records the input snapshot ID and Metaflow run ID. [Kedro-MLflow's catalog wrapper](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/development.md#tracking-experiments-and-serving-results) logs catalog outputs on save. Replay also needs the revision of each input that was only read.
+
+The forecast deployment uses Metaflow on AWS and builds from the Pixi lock. The [deployment plugin guide](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/deployment.md#deployment-plugins) describes Kedro-Docker's dependency inputs and Azure ML's named jobs.
+
+[Kedro catalog validators](https://github.com/zoltanmaric/zaprega/blob/cafded8cfa2cfe741a52fb0d73da9816cc4232a0/zaprega-wiki/knowledge/kedro/catalog.md#enforcing-a-contract) can enforce Pandera schemas at load and save. The forecast reader also checks the configured snapshot ID against the manifest before feature construction.
 
 ### Research-history
 
