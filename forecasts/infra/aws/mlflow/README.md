@@ -77,7 +77,7 @@ The archive-reference trial registered the December 4 fit in the isolated `de-lu
 
 ## Live release evidence
 
-The December 4 forecast used registry version 1. EventBridge started the PR-head workflow at 11:00:30 Berlin on December 3. The independent reader verified 96 quarters at 11:04:16, before the 11:15 deadline. Replaying the saved fit and input evidence reproduced all 960 model and reference prices exactly.
+The December 4 forecast used registry version 1. EventBridge started daily workflow version 6 at 11:00:30 Berlin on December 3. That workflow used source revision [`496e5b6e`](https://github.com/zoltanmaric/coppersushi/commit/496e5b6e). The independent reader verified 96 quarters at 11:04:16, before the 11:15 deadline. Replaying the saved fit and input evidence reproduced all 960 model and reference prices exactly.
 
 ## Recover access and approval
 

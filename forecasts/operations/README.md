@@ -82,7 +82,7 @@ pixi run --locked python -m forecasts.operations.deploy \
   --state "$forecast_state/terraform.tfstate" --config-pin "$CONFIG_PIN"
 ```
 
-For a live release, pass `--archive-bucket` and `--publication-time HH:MM` to staging in place of `--replay`. Deploy both workflows with the new pin, then prepare Scheduler's release variables.
+For a managed live release, follow [Bind and schedule a release](../infra/aws/README.md#bind-and-schedule-a-release). Its staging command supplies the market archive, publication time, MLflow App ARN and owner approval. Deploy both workflows with that pin, then prepare Scheduler’s release variables.
 
 ```sh
 pixi run --locked python -m forecasts.operations.prepare_release \
@@ -91,7 +91,7 @@ pixi run --locked python -m forecasts.operations.prepare_release \
 
 Release preparation checks the worker and witness roles and the image digest of every numbered Batch job definition. It publishes both verified Step Functions revisions as numbered versions. Use both values from `$RELEASE_VARS` in the [schedule rollout](../infra/aws/README.md#schedule-and-diagnose). A subsequent Metaflow deployment updates the unqualified workflows. Scheduler keeps using the selected versions.
 
-Bootstrap the active month with its approved training inputs and retain its pointer. Verify the reader before enabling the schedules. Each release needs a complete archive-first fit audit at the rollover cutoff.
+Check the App’s approved version and its pinned fit for the active month before enabling the schedules. Each release needs a complete archive-first fit audit at the rollover cutoff.
 
 To repeat the [November parity comparison](../../specs/forecast-aws.html), retrieve the replay with the reader above. Pass the frozen local forecast, its recorded SHA-256, the retrieved JSON and the original run settings to the comparator:
 

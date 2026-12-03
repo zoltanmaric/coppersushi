@@ -76,13 +76,14 @@ Review and apply this saved plan as above. The initial plan provisions a new pri
 
 Use a full published forecast source revision and the matching image digest. A source archive must contain both workflow entry points. Use an existing image for release validation, or build from that full revision with `forecasts/operations/build-image.sh "$REPOSITORY:$REVISION" "$REVISION"`. Resolve the digest from ECR after publishing an image.
 
-To stage a release, supply the approved snapshot, model configuration and publication time. The deploy command verifies the pinned ECR image and uses its embedded Git revision to load the workflows. The release command inspects the Batch job definitions and publishes the verified workflow revisions. These commands use the locked default environment, which includes Terraform.
+To stage a managed live release, supply the approved snapshot, model configuration, publication time and App ARN. Set `MLFLOW_APP` from the [MLflow Terraform output](mlflow/README.md#provision). Set `METHOD_APPROVAL` to the [owner approval file](../../operations/README.md#approve-a-training-method) for this exact configuration and image. The deploy command verifies the pinned ECR image and uses its embedded Git revision to load the workflows. The release command inspects the Batch job definitions and publishes the verified workflow revisions. These commands use the locked default environment, which includes Terraform.
 
 ```sh
 pixi run --locked python -m forecasts.operations.stage \
   --bucket "$OPERATIONS_BUCKET" --snapshot "$SNAPSHOT" --config "$CONFIG" \
   --image-digest "$DIGEST" --archive-bucket "$MARKET_ARCHIVE_BUCKET" \
-  --publication-time "$PUBLICATION_TIME" > "$CONFIG_PIN"
+  --publication-time "$PUBLICATION_TIME" --mlflow-app "$MLFLOW_APP" \
+  --method-approval "$METHOD_APPROVAL" > "$CONFIG_PIN"
 pixi run --locked python -m forecasts.operations.deploy \
   --state "$forecast_state/terraform.tfstate" --config-pin "$CONFIG_PIN"
 PIN_SHA=$(jq -er '.sha256' "$CONFIG_PIN")
@@ -95,28 +96,33 @@ For first binding or release replacement, add `-var-file="$RELEASE_VARS" -var="s
 
 ## Schedule and diagnose
 
-Before enabling, check the fit for the next scheduled delivery month. If it already exists, its snapshot, snapshot object versions, archive and configuration must match the new pin. This read-only check compares the input fields the daily job checks. Set `FIT_MONTH` to the next scheduled delivery month in `YYYY-MM` form. The first-day authority uses the same key across releases.
+Before enabling a managed release, check the next delivery month against the current `champion` and its exact S3 fit. This uses the same fit validation as the daily job. Set `FIT_MONTH` to the Berlin delivery month in `YYYY-MM` form.
 
 ```sh
-(
-  set -eu
-  : "${FIT_MONTH:?Set the next scheduled delivery month in YYYY-MM form}"
-  verify_dir=$(mktemp -d)
-  trap 'rm -rf "$verify_dir"' EXIT
-  bucket=$(jq -er '.live_config_pin.bucket' "$RELEASE_VARS")
-  key=$(jq -er '.live_config_pin.key' "$RELEASE_VARS")
-  version=$(jq -er '.live_config_pin.version_id' "$RELEASE_VARS")
-  aws s3api get-object --bucket "$bucket" --key "$key" \
-    --version-id "$version" "$verify_dir/settings.json" >/dev/null
-  aws s3api get-object --bucket "$bucket" --key "fits/${FIT_MONTH}.json" \
-    "$verify_dir/fit.json" >/dev/null
-  jq -e --slurpfile settings "$verify_dir/settings.json" \
-    'def fit_inputs: {snapshot_id, snapshot_files, archive_bucket, config};
-     fit_inputs == ($settings[0] | fit_inputs)' "$verify_dir/fit.json"
-)
+pixi run --locked -e runtime python - "$CONFIG_PIN" "${FIT_MONTH:?Set the next delivery month}" <<'PY'
+from datetime import date
+from pathlib import Path
+import sys
+
+import mlflow
+from forecasts.operations.flow_inputs import settings_from_pin
+from forecasts.operations.jobs import _resolve_fit, _store
+from forecasts.operations.registry import approved
+
+pin, fit_month = sys.argv[1:]
+settings = settings_from_pin(Path(pin).read_text(), scheduled_live="yes")
+if settings.mlflow_app is None:
+    raise SystemExit("The staged release has no managed MLflow App")
+mlflow.set_tracking_uri(settings.mlflow_app)
+registration = approved(settings.registry_model())
+if registration is None:
+    raise SystemExit("The registry has no champion")
+_resolve_fit(_store(settings), settings, date.fromisoformat(f"{fit_month}-01"), pin=registration.fit)
+print(registration.model_dump_json())
+PY
 ```
 
-If an existing fit has different inputs, retain its release through that month's last issue. Switch the input pin in time for the next month's training and first issue. A missing fit is expected only when the next delivery is the first of the month and the monthly trigger will create it at that day's issue cutoff. In that case, verify archive coverage and confirm both triggers target the same release before enabling. Investigate other read failures before enabling.
+For a mid-month recovery into an empty App, [approve and validate a seed fit](../../operations/README.md#approve-a-training-method) before enabling. At a scheduled rollover, the next month’s fit is created at the first issue cutoff. Verify archive coverage and confirm both jobs target the same release. If an existing fit has different inputs, retain its release through the last issue of that month and activate the new inputs at the next rollover.
 
 [Retrieve, trace and retry a forecast](../../operations/README.md).
 
