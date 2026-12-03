@@ -19,6 +19,22 @@
 <li><strong>Validate → approve 42</strong>The release workflow checks the saved artifact, records its decision and moves the MLflow alias <code>champion</code> from 41 to 42.</li>
 <li><strong>Issue → pin 42</strong>The daily job resolves the alias once, verifies the fit, then saves the numbered version and exact input editions with the forecast. Yesterday’s issue still replays with 41.</li>
 </ol></section>
+<section id="terminology"><h2>Terms for the forecast ontology</h2>
+<p>Use these terms in the release workflow and extend the <a target="_blank" rel="noopener" href="../forecasts/ONTOLOGY.md">forecast ontology</a> when implementing it.</p>
+<dl>
+<dt><strong>Training pipeline and configuration</strong></dt>
+<dd>The versioned training steps and effective settings that define how to fit the forecast model. A <strong>routine refit</strong> runs the approved pipeline and configuration at a later cutoff. Each execution is a <strong>training run</strong>.</dd>
+<dt><strong>Forecast model version</strong></dt>
+<dd>The saved fit from one training window, including the price models and seasonal reference. Its existing <code>model_version_id</code> and fingerprint identify it across storage systems.</dd>
+<dt><strong>Registered model · model version in MLflow</strong></dt>
+<dd>The registered model is the named collection <code>de-lu-day-ahead</code>. Registering a fit adds a numbered model version to that collection. Record the registered name and number alongside the forecast’s <code>model_version_id</code>.</dd>
+<dt><strong>Candidate</strong></dt>
+<dd>A registered version proposed for approval. Registration makes the fit available for validation.</dd>
+<dt><strong>Approved model · <code>champion</code> alias</strong></dt>
+<dd>Use <strong>approved model</strong> for the version authorized for daily issuance. In MLflow, <code>champion</code> is the movable alias that resolves to its registry number. The existing row-level <code>selected_model</code> identifies which prediction method supplied that row.</dd>
+<dt><strong>Promotion · rollback</strong></dt>
+<dd>Promotion records the release decision and assigns <code>champion</code> to the approved candidate. Rollback records a decision to return the alias to a previously approved version. Each issued forecast retains its original version pin.</dd>
+</dl></section>
 <section><h2>Three events, three decisions</h2>
 <h3>Change the training pipeline or its configuration</h3>
 <p>Changing features, hyperparameters, the window rule or the refit cadence changes the forecasting method. Compare the proposed and approved methods across historical refit dates, using the same issue cutoffs, eligible inputs, delivery intervals and truth. Review predictive quality and quantile calibration. The forecast owner approves the pipeline revision, effective settings and routine release criteria before activation.</p>
@@ -42,6 +58,7 @@
 </section>
 <section><h2>Acceptance from a clean machine</h2>
 <ol>
+<li>Update the forecast ontology with the <a href="#terminology">agreed terms</a>. Use one issued forecast to verify that its training run, fit identity, MLflow registration, approval and row-level prediction method can each be identified.</li>
 <li>Find a retained research run and an informative failure through the app. Follow their evidence after making the original local stores unavailable. Reconcile each pre-migration run against the inventory.</li>
 <li>Register a candidate from the monthly job. Load the numbered version from a second machine and reproduce the reference request within its recorded tolerance. Retry registration after an interrupted response and recover the same candidate.</li>
 <li>Exercise a passing routine refit, a fit with missing inputs, and a material quality regression. Only the passing fit advances. A changed pipeline requires the reviewed historical comparison. The operator can retrieve the reason and affected dates for each rejection.</li>
