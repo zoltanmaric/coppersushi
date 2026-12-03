@@ -144,3 +144,31 @@ if __name__ == "__main__":
         exported = archive.extractfile(f"{pathspec}/parameters/config.json")
         assert exported is not None and exported.read() == config
     assert migrate(source, target, run_id) == imported
+
+
+def test_reimport_recovers_partial_outputs_even_with_tracked_config(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORECAST_DATA_ROOT", str(tmp_path))
+    source = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'source.db'}")
+    target = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'target.db'}")
+    experiment = source.create_experiment(EXPERIMENT, artifact_location=(tmp_path / "source").as_uri())
+    target.create_experiment(EXPERIMENT, artifact_location=(tmp_path / "target").as_uri())
+    forecast_run = "c" * 24
+    original = source.create_run(experiment, tags={"record_type": "execution", "forecast_run": forecast_run})
+    run_id = original.info.run_id
+    config = '{"fixture":true}'
+    source.log_text(run_id, config, "run/config.json")
+    source.set_terminated(run_id, status="KILLED")
+    imported = migrate(source, target, run_id)
+    assert {item.path for item in target.list_artifacts(imported, "run")} == {"run/config.json"}
+
+    local = tmp_path / "runs" / forecast_run
+    local.mkdir(parents=True)
+    (local / "manifest.json").write_text(json.dumps({"run_id": forecast_run}))
+    (local / "config.json").write_text(config)
+    (local / "partial.parquet").write_bytes(b"partial output")
+    assert migrate(source, target, run_id) == imported
+    rmtree(local)
+    assert Path(target.download_artifacts(imported, "run/partial.parquet")).read_bytes() == b"partial output"
+    assert target.get_run(imported).info.status == "KILLED"
+    assert migrate(source, target, run_id) == imported

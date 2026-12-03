@@ -66,6 +66,10 @@ class VersionedS3:
         version, raw, timestamp = hits[0]
         return {"VersionId": version, "Body": BytesIO(raw), "LastModified": timestamp}
 
+    def list_objects_v2(self, *, Bucket: str, Prefix: str, MaxKeys: int) -> dict[str, list[dict[str, str]]]:
+        keys = sorted(key for bucket, key in self.objects if bucket == Bucket and key.startswith(Prefix))
+        return {"Contents": [{"Key": key} for key in keys[:MaxKeys]]}
+
     def stage(self, bucket: str, key: str, data: bytes) -> ObjectPin:
         versions = self.objects.setdefault((bucket, key), [])
         version = str(len(versions) + 1)
@@ -254,14 +258,14 @@ class TestOperations(TestCase):
         name = self.settings.registry_model()
         registration = registry.Registration(name=name, version=1, fit=fit)
 
-        def release(seed: SeedApproval | None) -> jobs.Settings:
-            approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=image,
+        def release(seed: SeedApproval | None, release_image: str = image) -> jobs.Settings:
+            approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=release_image,
                                       historical_comparison="comparison", staging_run="rehearsal",
                                       decision="approved", seed=seed)
             raw = approval.model_dump_json().encode()
             return self.settings.model_copy(update={
                 "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
-                "image_digest": image,
+                "image_digest": release_image,
                 "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
             })
 
@@ -281,6 +285,8 @@ class TestOperations(TestCase):
               patch.object(registry, "promote") as promote):
             with self.assertRaisesRegex(ValueError, "exact owner-approved seed"):
                 jobs.fit(release(None), self.day, self.trace)
+            with self.assertRaisesRegex(ValueError, "empty registry with witnessed forecasts"):
+                jobs.fit(release(None, release_image=self.settings.image_digest), self.day, self.trace)
             register.assert_not_called()
             with self.assertRaisesRegex(ValueError, "Witnessed seed edition digest disagrees"):
                 jobs.fit(release(seed.model_copy(update={"edition_sha256": "c" * 64})), self.day, self.trace)

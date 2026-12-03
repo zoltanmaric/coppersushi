@@ -93,6 +93,8 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
     completed = parent is None and run.info.status == "FINISHED"
     pathspec = run.data.tags.get("metaflow_run") if parent is None else None
     forecast_run = tags.get("forecast_run")
+    failed_source = _failed_run_directory(forecast_run) if parent is None and not completed else None
+    exported = False
     if previous:
         imported = previous[0].info.run_id
         if previous[0].data.tags.get("migration_verified") == "true":
@@ -108,7 +110,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
                 else:
                     if exported:
                         return imported
-            elif exported:
+            elif exported and failed_source is None:
                 return imported
     else:
         imported = target.create_run(experiment, start_time=run.info.start_time, tags=tags).info.run_id
@@ -127,7 +129,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
                 target.log_batch(imported, metrics=missing)
     try:
         config = _copy_artifacts(source, target, original, imported, completed, forecast_run,
-                                 recover_local_failure=parent is None and not completed)
+                                 failed_source=failed_source, allow_retained_files=parent is None and not completed)
     except (FileNotFoundError, ValueError) as error:
         target.set_tag(imported, "migration_evidence", str(error))
         target.set_tag(imported, "migration_verified", "false")
@@ -135,7 +137,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
         raise
     if completed:
         target.set_tag(imported, "migration_evidence", "completed artifact manifest verified")
-    if pathspec:
+    if pathspec and not exported:
         try:
             retain_workflow(target, imported, pathspec, config=config)
         except (FileNotFoundError, ValueError) as error:
@@ -144,7 +146,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
             target.set_tag(imported, "migration_verified", "false")
             target.set_terminated(imported, status="FAILED")
             raise
-    elif parent is None:
+    elif parent is None and not pathspec:
         target.set_tag(imported, "metaflow_evidence", "no Metaflow run recorded in source")
     target.set_terminated(imported, status=run.info.status, end_time=run.info.end_time)
     target.set_tag(imported, "migration_verified", "true")
@@ -152,7 +154,8 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
 
 
 def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: str, imported: str,
-                    completed: bool, forecast_run: str | None, *, recover_local_failure: bool) -> bytes | None:
+                    completed: bool, forecast_run: str | None, *, failed_source: Path | None,
+                    allow_retained_files: bool) -> bytes | None:
     with TemporaryDirectory() as temporary:
         local = Path(temporary) / "source"
         local.mkdir()
@@ -163,8 +166,8 @@ def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: st
             source.download_artifacts(original, item.path, str(local))
         if completed:
             _verify_completed_artifacts(local / "run", forecast_run)
-        if recover_local_failure and not (local / "run/config.json").is_file():
-            _recover_failed_files(local / "run", forecast_run)
+        if failed_source is not None:
+            _recover_failed_files(failed_source, local / "run")
         copied = sorted(local.iterdir())
         for path in copied:
             if path.is_dir():
@@ -177,25 +180,27 @@ def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: st
             _verify_completed_artifacts(remote / "run", forecast_run)
         expected = {p.relative_to(local): digest(p) for p in local.rglob("*") if p.is_file()}
         actual_files = {p.relative_to(remote): digest(p) for p in remote.rglob("*") if p.is_file()}
-        if expected != actual_files:
-            mismatches = sorted(path.as_posix() for path in expected.keys() | actual_files.keys()
-                                if expected.get(path) != actual_files.get(path))
+        names = expected.keys() if allow_retained_files else expected.keys() | actual_files.keys()
+        mismatches = sorted(path.as_posix() for path in names if expected.get(path) != actual_files.get(path))
+        if mismatches:
             raise ValueError(f"Run {original} has mismatched copied artifacts: {', '.join(mismatches)}")
         config = local / "run" / "config.json"
         return config.read_bytes() if config.is_file() else None
 
 
-def _recover_failed_files(destination: Path, forecast_run: str | None) -> None:
-    """Recover a legacy failed execution's files from its original named run directory."""
+def _failed_run_directory(forecast_run: str | None) -> Path | None:
     if forecast_run is None:
-        return
+        return None
     run_id = TypeAdapter(RunId).validate_python(forecast_run)
     source = data_root() / "runs" / run_id
+    return source if (source / "manifest.json").is_file() else None
+
+
+def _recover_failed_files(source: Path, destination: Path) -> None:
+    """Merge a legacy failure's named local output with its tracked artifacts."""
     manifest = source / "manifest.json"
-    if not manifest.is_file():
-        return
-    if json.loads(manifest.read_bytes())["run_id"] != run_id:
-        raise ValueError(f"Local recovery manifest disagrees with forecast run {run_id}")
+    if json.loads(manifest.read_bytes()).get("run_id") != source.name:
+        raise ValueError(f"Local recovery manifest disagrees with forecast run {source.name}")
     for path in sorted(source.rglob("*")):
         if not path.is_file():
             continue

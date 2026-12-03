@@ -412,6 +412,11 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
     seed = approved_seed(store, settings) if current is None and settings.replay is None else None
     if seed is not None and seed.fit != pointer.pin:
         seed = None
+    if current is None and seed is None and settings.replay is None:
+        prefix = store.key(f"receipts/{authority.fit_day:%Y-%m}-")
+        witnessed = store.s3.list_objects_v2(Bucket=store.bucket, Prefix=prefix, MaxKeys=1)
+        if witnessed.get("Contents"):
+            raise ValueError("An empty registry with witnessed forecasts requires an owner-approved seed")
     reference_day = seed.delivery_date if seed is not None else authority.fit_day
     snapshot = None
     if settings.archive_bucket is None:
