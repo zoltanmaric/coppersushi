@@ -180,7 +180,7 @@ class TestOperations(TestCase):
         del manifest["run_id"]
         manifest["artifacts"][model_file] = sha256(files[model_file])
         files["manifest.json"] = canonical(dict(manifest, run_id=identity(manifest)[:24]))
-        def train(day, snapshot, config, bundle, **kwargs):
+        def train(day: date, snapshot: Path, config: RunConfig, bundle: Path, **kwargs: Any) -> str:
             self.assertEqual((day, config), (self.day, self.config))
             for name, content in files.items():
                 path = bundle / name
