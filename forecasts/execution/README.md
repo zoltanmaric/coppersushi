@@ -6,6 +6,10 @@
 
 Resuming the backtest step runs feature construction, training and evaluation again. Use direct Metaflow resume only for debugging in a disposable tracking store. Resuming at tracking reuses the saved report and the original MLflow parent run. It creates new comparison runs, so a retry after partial logging can duplicate comparisons. A parent already marked failed keeps that status even if the retry succeeds. For a result you intend to retain, start a fresh tracked run through the forecast launcher.
 
+Retained runs require `FORECAST_MLFLOW_APP` set to the [managed tracking URI](../infra/aws/mlflow/README.md). MLflow retains the run files, comparison scores, and the Metaflow run with its referenced artifacts. Use `--exploratory` for disposable local tracking. A clean checkout can restore a retained execution by its forecast run ID.
+
+Migrate selected legacy executions with `python -m forecasts.execution.migrate_tracking ORIGINAL_MLFLOW_RUN_ID ...`. Set `FORECAST_DATA_ROOT` to the original store during migration. The command keeps original run IDs and timestamps, copies comparisons and artifacts, and verifies checksums before recording successful migration. Missing Metaflow evidence remains visible on the imported run.
+
 ## Run and reproduce
 
 Run from a clean checkout at the repository root with a committed research proposal.

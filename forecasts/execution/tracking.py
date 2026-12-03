@@ -1,10 +1,11 @@
-"""Store forecast execution provenance and review records in local MLflow."""
+"""Store forecast execution provenance and review records in MLflow."""
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING
@@ -86,23 +87,40 @@ def finish(directory: Path, mlflow_run: str, metaflow_run: str) -> Report:
 
 
 def tracking_client() -> MlflowClient:
-    """Open the local SQLite MLflow store and create its directory if needed."""
+    """Open the configured app, or a disposable local tracking store."""
+    import mlflow
+    from pydantic import TypeAdapter
+
+    from forecasts.operations.settings import MLflowApp
+
+    app = os.environ.get("FORECAST_MLFLOW_APP")
+    if app is not None:
+        uri = TypeAdapter(MLflowApp).validate_python(app)
+        mlflow.set_tracking_uri(uri)
+        return mlflow.MlflowClient(tracking_uri=uri)
+    return local_tracking_client()
+
+
+def local_tracking_client() -> MlflowClient:
+    """Open the local SQLite store for exploratory work or migration."""
     from mlflow import MlflowClient
+
     tracking = data_root() / "tracking"
     tracking.mkdir(parents=True, exist_ok=True)
     return MlflowClient(tracking_uri=f"sqlite:///{tracking / 'mlflow.db'}")
 
 
 def _start_tracking(client: MlflowClient, directory: Path, config: RunConfig) -> str:
-    name = "germany-luxembourg-local"
+    shared = os.environ.get("FORECAST_MLFLOW_APP") is not None
+    name = "germany-luxembourg" if shared else "germany-luxembourg-local"
     experiment = client.get_experiment_by_name(name)
     experiment_id = experiment.experiment_id if experiment else client.create_experiment(
-        name, artifact_location=(data_root() / "tracking/artifacts").as_uri())
+        name, artifact_location=None if shared else (data_root() / "tracking/artifacts").as_uri())
     manifest = json.loads((directory / "manifest.json").read_text())
     label = "Exploratory prices/calendar baseline" if manifest["exploratory"] else "Prices/calendar baseline"
     run = client.create_run(experiment_id, tags={
         "mlflow.runName": f"{label} · {config.evaluation_start} to {config.end_exclusive} (exclusive)",
-        "mlflow.note.content": "Local monthly expanding evaluation. Acceptance is a separate review decision. Duration spans orchestration, input loading, evaluation and result recording.",
+        "mlflow.note.content": "Monthly expanding evaluation. Acceptance is a separate review decision. Duration spans orchestration, input loading, evaluation and result recording.",
         "record_type": "execution", "execution_role": "evaluation",
         "timing_semantics": "orchestration_and_computation",
         "snapshot_id": config.snapshot_id, "code_revision": manifest["code_revision"],

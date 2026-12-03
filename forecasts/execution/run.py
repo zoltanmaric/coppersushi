@@ -21,7 +21,7 @@ from typing import Any
 
 from forecasts.config import RunConfig
 from forecasts.execution import data_root
-from forecasts.execution.tracking import record_execution
+from forecasts.execution.tracking import record_execution, tracking_client
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.snapshot import canonical, load
 from forecasts.provenance import ROOT, digest
@@ -49,6 +49,8 @@ def main() -> None:
         p.add_argument("--region", default="eu-west-1")
     args = parser.parse_args()
     if args.command == "run":
+        if not args.exploratory and "FORECAST_MLFLOW_APP" not in os.environ:
+            parser.error("Set FORECAST_MLFLOW_APP for a retained run, or use --exploratory for local work")
         directory, _ = prepare(args.config, args.exploratory, proposal=args.proposal)
         print(f"Frozen run {directory.name}", flush=True)
         run_flow(directory, args.snapshot)
@@ -132,9 +134,26 @@ def run_flow(directory: Path, snapshot: Path) -> None:
         (directory / "manifest.json").write_bytes(canonical(manifest))
         with record_execution(directory, config) as mlflow_run:
             flow_module = _archived_module(code, "flow")
-            subprocess.run([*command, "-m", flow_module, "run", "--config", str(directory / "config.json"),
-                            "--snapshot", str(snapshot.resolve()), "--output", str(directory),
-                            "--mlflow-run", mlflow_run], cwd=code, env=env, check=True)
+            shared = env.get("FORECAST_MLFLOW_APP") is not None
+            with tempfile.TemporaryDirectory() as temporary:
+                run_id_file = Path(temporary) / "metaflow-run"
+                invocation = [*command, "-m", flow_module, "run", "--config", str(directory / "config.json"),
+                              "--snapshot", str(snapshot.resolve()), "--output", str(directory),
+                              "--mlflow-run", mlflow_run]
+                if shared:
+                    invocation += ["--run-id-file", str(run_id_file)]
+                try:
+                    subprocess.run(invocation, cwd=code, env=env, check=True)
+                finally:
+                    if shared:
+                        from forecasts.execution.workflow_evidence import retain_workflow
+
+                        client = tracking_client()
+                        if run_id_file.is_file():
+                            retain_workflow(client, mlflow_run,
+                                            f"ForecastEvaluation/{run_id_file.read_text().strip()}")
+                        else:
+                            client.set_tag(mlflow_run, "metaflow_evidence", "workflow did not start")
 
 
 def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None,
@@ -143,6 +162,10 @@ def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None
     if len(run_id) != 24 or any(c not in '0123456789abcdef' for c in run_id):
         raise ValueError("Expected a 24-character accepted run identifier")
     source = data_root() / "runs" / run_id
+    if not (source / "manifest.json").is_file() and os.environ.get("FORECAST_MLFLOW_APP"):
+        from forecasts.execution.migrate_tracking import restore_execution
+
+        restore_execution(tracking_client(), run_id, source)
     manifest = json.loads((source / "manifest.json").read_text())
     if manifest["exploratory"]:
         raise ValueError("Exploratory runs cannot satisfy accepted reproduction")
