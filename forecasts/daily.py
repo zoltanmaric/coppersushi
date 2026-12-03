@@ -44,6 +44,7 @@ def main() -> None:
     parser.add_argument("--delivery-date", type=date.fromisoformat)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--snapshot", type=Path, help="Frozen historical snapshot; requires --replay")
+    source.add_argument("--saved-reference", type=Path, help="Frozen archive-backed reference edition; requires --replay")
     source.add_argument("--archive-bucket", help="Private market archive; defaults to COPPERSUSHI_CACHE_BUCKET")
     parser.add_argument("--run", type=Path, help="Saved monthly fits and their manifest")
     parser.add_argument("--output", type=Path)
@@ -52,7 +53,7 @@ def main() -> None:
     parser.add_argument("--replay", action="store_true", help="Reconstruct at the historical cutoff")
     args = parser.parse_args()
     if args.read:
-        if any((args.delivery_date, args.snapshot, args.archive_bucket, args.run, args.output, args.replay)):
+        if any((args.delivery_date, args.snapshot, args.saved_reference, args.archive_bucket, args.run, args.output, args.replay)):
             parser.error("--read accepts only the edition path and optional --publication-deadline")
         print(json.dumps(read_edition(args.read, publication_deadline=args.publication_deadline), allow_nan=False))
         return
@@ -60,14 +61,17 @@ def main() -> None:
         parser.error("Issuance requires --delivery-date, --run and --output")
     if args.replay and args.publication_deadline is not None:
         parser.error("--publication-deadline applies to live editions")
-    if args.snapshot and not args.replay:
-        parser.error("--snapshot requires --replay")
-    bucket = None if args.snapshot else args.archive_bucket or os.environ.get("COPPERSUSHI_CACHE_BUCKET")
-    if not (args.snapshot or bucket):
-        parser.error("Set --archive-bucket or COPPERSUSHI_CACHE_BUCKET, or explicitly replay a snapshot")
+    if (args.snapshot or args.saved_reference) and not args.replay:
+        parser.error("--snapshot and --saved-reference require --replay")
+    bucket = (None if args.snapshot or args.saved_reference
+              else args.archive_bucket or os.environ.get("COPPERSUSHI_CACHE_BUCKET"))
+    if not (args.snapshot or args.saved_reference or bucket):
+        parser.error("Set --archive-bucket or COPPERSUSHI_CACHE_BUCKET, or supply replay inputs")
+    saved = ReconstructedEdition.model_validate_json(args.saved_reference.read_bytes()) if args.saved_reference else None
     try:
         issued = issue_day(args.delivery_date, args.snapshot, args.run, args.output,
-                           replay=args.replay, archive_bucket=bucket, publication_deadline=args.publication_deadline)
+                           replay=args.replay, archive_bucket=bucket, publication_deadline=args.publication_deadline,
+                           saved_issue=saved)
     except RequiredPricesUnavailable as error:
         print(json.dumps({"status": "retryable", "reason": str(error), "input_manifest": error.input_manifest}),
               file=sys.stderr)
@@ -86,7 +90,7 @@ class RequiredPricesUnavailable(ValueError):
 
 def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, replay: bool,
               archive_bucket: str | None = None, publication_deadline: datetime | None = None,
-              saved_issue: "IssuedEdition | None" = None) -> bool:
+              saved_issue: "IssuedEdition | ReconstructedEdition | None" = None) -> bool:
     """Publish one local edition, selecting live inputs no later than 11:00 Berlin.
 
     The optional live publication deadline permits the file to finish later that day.
@@ -100,8 +104,9 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
     if sum(value is not None for value in (snapshot, archive_bucket, saved_issue)) != 1:
         raise ValueError("Choose exactly one issue input: market archive, snapshot or saved issue")
     if saved_issue is not None and (not replay or saved_issue.delivery_date != day
-                                    or saved_issue.input_cutoff != information_cutoff):
-        raise ValueError("A saved issue must match the delivery date and historical cutoff")
+                                    or saved_issue.input_cutoff != information_cutoff
+                                    or saved_issue.input_manifest is None):
+        raise ValueError("A saved archive edition must match the delivery date and historical cutoff")
     if snapshot is not None and not replay:
         raise ValueError("Live issuance requires the market archive")
     if archive_bucket and replay and started < information_cutoff:
@@ -174,6 +179,7 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
 
     if saved_issue is not None:
         saved = saved_issue.input_manifest
+        assert saved is not None
         reader = SelectedHistory(day, saved.cutoff, list(saved.prices))
         input_evidence = {"input_manifest": saved.model_dump(mode="json")}
     elif archive_bucket is not None:

@@ -17,11 +17,11 @@ With an MLflow App in the release settings, the monthly Batch job registers its 
 
 ## Approve a training method
 
-For a live MLflow release, give `stage` an owner-authored JSON file using `--method-approval`. Include `config_sha256` for the exact config file, `image_digest` for the retained release image, `historical_comparison` and `staging_run` references, and the owner’s `decision`. Staging retains the approval in S3. Release binding and promotion check both hashes. A registry-enabled historical replay uses its own collection.
+For a live MLflow release, give `stage` an owner-authored JSON file using `--method-approval`. Include `config_sha256` for the exact config file, `image_digest` for the retained release image, `historical_comparison` and `staging_run` references, and the owner’s `decision`. Staging retains the approval in S3. Registration packages the frozen archive reference and a reusable example for the numbered version. A failed validation retains the issuer diagnostic in the dated attempt. Release binding and promotion check both hashes. A registry-enabled historical replay uses its own collection.
 
 ## Replace or roll back an approved fit
 
-Run the existing numbered monthly workflow with the original first-of-month trigger and `--replacement-reason REASON` on the retry command below. Batch builds the replacement with the same approved image and pinned release inputs. For example, a rerun can pick up corrected cutoff-eligible training evidence. The workflow retains a distinct candidate and validates its predictions before assigning the alias. Both approved fits remain eligible for that month.
+Run the existing numbered monthly workflow with the original first-of-month trigger and `--replacement-reason REASON` on the retry command below. Batch builds the replacement with the same approved image and pinned release inputs. For example, a rerun can pick up corrected cutoff-eligible training evidence. The workflow retains a distinct candidate and validates its predictions before assigning the alias. Both approved fits remain eligible for that month. Retry the same release, trigger and reason to resume its retained candidate. Use a distinct reason for a new replacement.
 
 Run `python -m forecasts.operations.rollback_model --config-pin PIN --version NUMBER --reason REASON` for a previously validated version eligible for the next delivery date. The command records the old and new versions in MLflow. The next unpinned issue resolves the alias. Retries reuse their saved selection. Previous-month fits expire at rollover.
 

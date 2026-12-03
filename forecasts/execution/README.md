@@ -8,7 +8,7 @@ Resuming the backtest step runs feature construction, training and evaluation ag
 
 Retained runs require `FORECAST_MLFLOW_APP` set to the [managed tracking URI](../infra/aws/mlflow/README.md). MLflow retains the run files, comparison scores, and the Metaflow run with its referenced artifacts. Use `--exploratory` for disposable local tracking. A clean checkout can restore a completed execution by its forecast run ID. For a failed retained execution, inspect the available artifacts under `run/`, the Metaflow archive under `metaflow/` and the evidence status tags in the App.
 
-Migrate selected legacy executions with `python -m forecasts.execution.migrate_tracking ORIGINAL_MLFLOW_RUN_ID ...`. Set `FORECAST_DATA_ROOT` to the original store during migration. The command keeps original run IDs and timestamps, copies comparisons and artifacts, and verifies checksums before recording successful migration. Missing Metaflow evidence remains visible on the imported run.
+Migrate selected legacy executions with `python -m forecasts.execution.migrate_tracking ORIGINAL_MLFLOW_RUN_ID ...`. Set `FORECAST_DATA_ROOT` to the original store during migration. The command keeps original run IDs and timestamps, copies comparisons and artifacts, and verifies completed runs against their original file manifest. Missing or corrupt files and missing Metaflow evidence remain visible on the failed import. Restore the named files and retry the same import.
 
 ## Run and reproduce
 

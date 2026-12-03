@@ -5,6 +5,7 @@ from decimal import Decimal
 import hashlib
 from io import BytesIO
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -224,6 +225,71 @@ class TestOperations(TestCase):
                 jobs._approve_monthly_fit(self.store, settings, pointer, fit, Path(temporary), {})
             register.assert_not_called()
 
+    def test_failed_registered_replay_retains_child_price_diagnostic(self) -> None:
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "registered.json"
+            missing = {"delivery_date": str(self.day), "reason": "required_prices_unavailable_at_cutoff",
+                       "input_manifest": {"prices": [{"interval": "2026-11-30T00:00:00+00:00", "kind": "missing"}]}}
+            output.write_bytes(canonical(missing))
+            command = ["issuer"]
+            error = subprocess.CalledProcessError(1, command, stderr="issuer trace")
+            with (patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
+                  patch.object(jobs.subprocess, "run", side_effect=error),
+                  self.assertRaises(subprocess.CalledProcessError)):
+                with jobs._attempt(self.store, self.settings, self.day, "fit", self.trace) as report:
+                    jobs._run_registered_replay(command, output, report)
+        result = json.loads(self.store.get(f"{report['attempt_path']}/result.json").data)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["validation_failure"]["edition"], missing)
+        self.assertEqual(result["validation_failure"]["stderr"], "issuer trace")
+
+    def test_registered_archive_reference_is_portable_and_has_an_example(self) -> None:
+        import mlflow
+
+        fit_pin = self.store.get(jobs.fit_record_path(self.day)).pin
+        original_tracking = mlflow.get_tracking_uri()
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mlflow.set_tracking_uri(f"sqlite:///{root / 'registry.db'}")
+            self.addCleanup(mlflow.set_tracking_uri, original_tracking)
+            client = mlflow.MlflowClient()
+            client.create_experiment("reference", artifact_location=(root / "artifacts").as_uri())
+            bundle = root / "bundle"
+            bundle.mkdir()
+            (bundle / "model").write_text("frozen bundle")
+            reference = root / "reference.json"
+            archive = self._edition()
+            archive.update(status="reconstructed", mode="reconstruction", issued_at=None,
+                           deadline=archive["input_cutoff"])
+            reference.write_bytes(canonical(archive))
+            expected = sha256(reference.read_bytes())
+            example = registry.ReplayRequest(delivery_date=self.day.isoformat(), registered_reference=True)
+
+            def issue(day: date, snapshot: Path | None, run: Path, output: Path, *,
+                      replay: bool, saved_issue: daily.ReconstructedEdition) -> bool:
+                self.assertIsNone(snapshot)
+                self.assertTrue(replay)
+                self.assertEqual(saved_issue.delivery_date, day)
+                self.assertEqual((run / "model").read_text(), "frozen bundle")
+                daily._write_edition(output, saved_issue.model_dump(mode="json"))
+                return True
+
+            with patch.object(registry, "issue_day", side_effect=issue):
+                model = registry.register_bundle("reference", "reference", fit_pin, bundle, example, "a" * 40,
+                                                 reference=reference)
+                self.assertEqual(registry.register_bundle("reference", "reference", fit_pin, bundle, example, "a" * 40,
+                                                          reference=reference), model)
+                reference.unlink()
+                destination = root / "download"
+                destination.mkdir()
+                loaded_bundle = registry.download(model, destination, reference_sha256=expected)
+                self.assertEqual((loaded_bundle / "model").read_text(), "frozen bundle")
+                loaded = mlflow.pyfunc.load_model(f"models:/{model.name}/{model.version}")
+                examples = loaded.metadata.load_input_example()
+                self.assertEqual(examples, [{"delivery_date": self.day.isoformat(), "registered_reference": True}])
+                self.assertEqual(len([*loaded.predict(examples, params=None)]), 1)
+                self.assertEqual(loaded.metadata.signature.outputs.inputs[0].type.name, "string")
+
     def test_replacement_retains_two_distinct_fits_for_same_month(self) -> None:
         settings = self.settings.model_copy(update={
             "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
@@ -246,10 +312,17 @@ class TestOperations(TestCase):
 
         with (patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
               patch.object(jobs, "_snapshot", return_value=Path("pinned-snapshot")),
-              patch.object(jobs, "fit_bundle", side_effect=train),
-              patch.object(jobs, "_approve_monthly_fit") as approve):
-            report = jobs.fit(settings, self.day, self.trace, reason="corrected training evidence")
-            self.assertEqual(approve.call_args.kwargs["reason"], "corrected training evidence")
+              patch.object(jobs, "fit_bundle", side_effect=train) as train_once,
+              patch.object(jobs, "_approve_monthly_fit",
+                           side_effect=[RuntimeError("registration response lost"), None]) as approve):
+            reason = "corrected training evidence"
+            with self.assertRaisesRegex(RuntimeError, "registration response lost"):
+                jobs.fit(settings, self.day, self.trace, reason=reason)
+            first_pin = approve.call_args.args[2].pin
+            report = jobs.fit(settings, self.day, self.trace, reason=reason)
+            self.assertEqual(approve.call_args.kwargs["reason"], reason)
+            self.assertEqual(approve.call_args.args[2].pin, first_pin)
+            train_once.assert_called_once()
         replacement = ObjectPin.model_validate(report["fit"])
         _, selected, _ = jobs._resolve_fit(self.store, settings, self.day, pin=replacement)
         self.assertNotEqual(selected.model_version_id, original_fit.model_version_id)

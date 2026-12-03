@@ -32,7 +32,8 @@ flowchart TD
     snapshot -->|Eligible price history| inference
     editions[("Witnessed editions · S3")] --> issuedScore["Score issued forecast"]
     snapshot -->|Realised price revisions| issuedScore
-    issuedScore -->|Scores and evidence links| tracking["SageMaker MLflow App"]
+    issuedScore -->|Scores and version tags| tracking["SageMaker MLflow App"]
+    issuedScore -->|Evidence files| mlflowFiles[("MLflow artifacts · private S3")]
     click issuedScore "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md#issued-forecasts"
     click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#backtest-with-a-new-snapshot"

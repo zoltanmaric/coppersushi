@@ -6,9 +6,11 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from mlflow.entities import Metric
+from pydantic import BaseModel
 
 from forecasts.execution.tracking import local_tracking_client, tracking_client
 from forecasts.execution.workflow_evidence import retain_workflow
+from forecasts.operations.artifacts import Sha256, under
 from forecasts.provenance import digest
 
 if TYPE_CHECKING:
@@ -17,6 +19,17 @@ if TYPE_CHECKING:
 
 
 EXPERIMENT = "germany-luxembourg"
+REPRODUCTION_FILES = frozenset({
+    "code.tar", "config.json", "pixi.lock", "predictions.parquet", "pyproject.toml", "report.json",
+})
+
+
+class CompletedArtifacts(BaseModel):
+    """The completed execution's identity and checksums for its retained files."""
+
+    run_id: str
+    artifacts: dict[str, Sha256]
+
 
 
 def restore_execution(client: "MlflowClient", forecast_run: str, destination: Path) -> None:
@@ -32,7 +45,7 @@ def restore_execution(client: "MlflowClient", forecast_run: str, destination: Pa
         raise FileExistsError(f"Recover or relocate the incomplete local run {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temporary:
-        artifacts = Path(client.download_artifacts(runs[0].info.run_id, "run", temporary))
+        artifacts = _download_completed_artifacts(client, runs[0].info.run_id, temporary, forecast_run)
         artifacts.rename(destination)
 
 
@@ -60,10 +73,20 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
     tags = dict(run.data.tags, original_mlflow_run_id=original)
     if parent is not None:
         tags["mlflow.parentRunId"] = parent
+    completed = parent is None and run.info.status == "FINISHED"
+    forecast_run = tags.get("forecast_run")
     if previous:
         imported = previous[0].info.run_id
         if previous[0].data.tags.get("migration_verified") == "true":
-            return imported
+            if not completed:
+                return imported
+            try:
+                with TemporaryDirectory() as temporary:
+                    _download_completed_artifacts(target, imported, temporary, forecast_run)
+            except (FileNotFoundError, ValueError):
+                target.set_tag(imported, "migration_verified", "false")
+            else:
+                return imported
     else:
         imported = target.create_run(experiment, start_time=run.info.start_time, tags=tags).info.run_id
     original_note = tags.get("mlflow.note.content", "")
@@ -79,24 +102,15 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
             missing: list[Metric] = [item for item in history[offset:offset + 1000] if (item.timestamp, item.step, item.value) not in actual]
             if missing:
                 target.log_batch(imported, metrics=missing)
-    with TemporaryDirectory() as temporary:
-        local = Path(temporary) / "source"
-        local.mkdir()
-        remote = Path(temporary) / "target"
-        remote.mkdir()
-        for item in source.list_artifacts(original):
-            source.download_artifacts(original, item.path, str(local))
-        for path in sorted(local.iterdir()):
-            if path.is_dir():
-                target.log_artifacts(imported, str(path), path.name)
-            else:
-                target.log_artifact(imported, str(path))
-        for item in source.list_artifacts(original):
-            target.download_artifacts(imported, item.path, str(remote))
-        expected = {p.relative_to(local): digest(p) for p in local.rglob("*") if p.is_file()}
-        actual_files = {p.relative_to(remote): digest(p) for p in remote.rglob("*") if p.is_file()}
-        if expected != actual_files:
-            raise ValueError(f"Artifact verification failed for {original}")
+    try:
+        _copy_artifacts(source, target, original, imported, completed, forecast_run)
+    except (FileNotFoundError, ValueError) as error:
+        target.set_tag(imported, "migration_evidence", str(error))
+        target.set_tag(imported, "migration_verified", "false")
+        target.set_terminated(imported, status="FAILED")
+        raise
+    if completed:
+        target.set_tag(imported, "migration_evidence", "completed artifact manifest verified")
     pathspec = run.data.tags.get("metaflow_run")
     if parent is None and pathspec:
         try:
@@ -113,6 +127,62 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
     return imported
 
 
+def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: str, imported: str,
+                    completed: bool, forecast_run: str | None) -> None:
+    with TemporaryDirectory() as temporary:
+        local = Path(temporary) / "source"
+        local.mkdir()
+        remote = Path(temporary) / "target"
+        remote.mkdir()
+        items = source.list_artifacts(original)
+        for item in items:
+            source.download_artifacts(original, item.path, str(local))
+        if completed:
+            _verify_completed_artifacts(local / "run", forecast_run)
+        for path in sorted(local.iterdir()):
+            if path.is_dir():
+                target.log_artifacts(imported, str(path), path.name)
+            else:
+                target.log_artifact(imported, str(path))
+        for item in items:
+            target.download_artifacts(imported, item.path, str(remote))
+        if completed:
+            _verify_completed_artifacts(remote / "run", forecast_run)
+        expected = {p.relative_to(local): digest(p) for p in local.rglob("*") if p.is_file()}
+        actual_files = {p.relative_to(remote): digest(p) for p in remote.rglob("*") if p.is_file()}
+        if expected != actual_files:
+            mismatches = sorted(path.as_posix() for path in expected.keys() | actual_files.keys()
+                                if expected.get(path) != actual_files.get(path))
+            raise ValueError(f"Run {original} has mismatched copied artifacts: {', '.join(mismatches)}")
+
+
+def _download_completed_artifacts(client: "MlflowClient", run_id: str, destination: str,
+                                  forecast_run: str | None) -> Path:
+    if not client.list_artifacts(run_id, "run"):
+        raise FileNotFoundError(f"Run {forecast_run} lacks declared artifact run/manifest.json")
+    artifacts = Path(client.download_artifacts(run_id, "run", destination))
+    _verify_completed_artifacts(artifacts, forecast_run)
+    return artifacts
+
+
+def _verify_completed_artifacts(directory: Path, forecast_run: str | None) -> None:
+    manifest_path = directory / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError("Missing run/manifest.json")
+    manifest = CompletedArtifacts.model_validate_json(manifest_path.read_bytes())
+    if forecast_run is None or manifest.run_id != forecast_run:
+        raise ValueError("Completed run artifact manifest disagrees with the tracked forecast run ID")
+    missing = REPRODUCTION_FILES - manifest.artifacts.keys()
+    if missing:
+        raise ValueError(f"Run {forecast_run} manifest omits required artifacts: {', '.join(sorted(missing))}")
+    for name, expected in manifest.artifacts.items():
+        path = under(directory, name)
+        if not path.is_file():
+            raise FileNotFoundError(f"Run {forecast_run} lacks declared artifact run/{name}")
+        if digest(path) != expected:
+            raise ValueError(f"Run {forecast_run} checksum mismatch for run/{name}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id", nargs="+", help="Original MLflow execution IDs selected for retention")
@@ -125,11 +195,11 @@ def main() -> None:
     for run_id in args.run_id:
         try:
             print(f"{run_id} -> {migrate(source, target, run_id)}", flush=True)
-        except FileNotFoundError as error:
+        except (FileNotFoundError, ValueError) as error:
             failures.append(run_id)
             print(f"{run_id}: {error}", flush=True)
     if failures:
-        raise SystemExit(f"Missing evidence for {len(failures)} selected executions")
+        raise SystemExit(f"Invalid or missing evidence for {len(failures)} selected executions")
 
 
 if __name__ == "__main__":

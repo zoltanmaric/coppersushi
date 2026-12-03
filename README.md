@@ -75,7 +75,8 @@ flowchart TB
 flowchart TB
     inputs[("Market archive and frozen snapshots")] --> research["Tracked forecast research"]
     inputs --> batch["DE–LU forecast · AWS Batch"]
-    research -->|Retained runs and artifacts| app["SageMaker MLflow App"]
+    research -->|Run metadata and scores| app["SageMaker MLflow App"]
+    research -->|Retained artifacts| artifacts[("MLflow artifacts · private S3")]
     batch -->|Register and approve fitted versions| app
     app -->|Approved version and artifact location| batch
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]

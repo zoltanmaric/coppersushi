@@ -88,16 +88,25 @@ def fit(settings: Settings, fit_day: date, trace: Trace, *, reason: str | None =
         if settings.replay is None and _now() < cutoff(fit_day):
             raise ValueError(f"Production fit cutoff has not arrived for {fit_day}")
         root = Path(temporary)
-        if reason is None:
+        replacement_key = None
+        fit_pin = None
+        if reason is not None:
+            request_hash = sha256(canonical({"reason": reason.strip(), "release": settings.model_dump(mode="json")}))
+            replacement_key = f"fits/replacements/{fit_day.isoformat()}/{request_hash}.json"
             try:
-                pointer, authority, _ = _resolve_fit(store, settings, fit_day)
+                fit_pin = ObjectPin.model_validate_json(store.get(replacement_key).data)
+            except MissingArtifact:
+                pass
+        if reason is None or fit_pin is not None:
+            try:
+                pointer, authority, _ = _resolve_fit(store, settings, fit_day, pin=fit_pin)
             except MissingArtifact as error:
-                if error.key != store.key(fit_record_path(fit_day)):
+                if fit_pin is not None or error.key != store.key(fit_record_path(fit_day)):
                     raise
             else:
                 report.update(_fit_report(pointer, authority))
                 if settings.mlflow_app is not None:
-                    _approve_monthly_fit(store, settings, pointer, authority, root, report)
+                    _approve_monthly_fit(store, settings, pointer, authority, root, report, reason=reason)
                 return report
 
         config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
@@ -135,12 +144,11 @@ def fit(settings: Settings, fit_day: date, trace: Trace, *, reason: str | None =
         # The immutable pointer is also consumed by earlier release images.
         key = fit_record_path(fit_day) if reason is None else _candidate_path(fit_day, run_id)
         payload = canonical(authority.model_dump(mode="json", exclude={"model_version_id"}))
-        if reason is None:
-            store.create(key, payload)
-            fit_pin = None
-        else:
-            store.create(key, payload)
-            fit_pin = store.get(key).pin
+        store.create(key, payload)
+        if replacement_key is not None:
+            candidate = store.get(key).pin
+            store.create(replacement_key, candidate.model_dump_json().encode())
+            fit_pin = ObjectPin.model_validate_json(store.get(replacement_key).data)
         winner, accepted, _ = _resolve_fit(store, settings, fit_day, pin=fit_pin)
         report.update(_fit_report(winner, accepted), candidate_run_id=run_id)
         if settings.mlflow_app is not None:
@@ -320,14 +328,15 @@ def _materialize_fit(store: Artifacts, authority: FitAuthority, directory: Path)
     return directory
 
 
-def _registered_bundle(app: str, registration: "Registration", authority: FitAuthority, root: Path) -> Path:
+def _registered_bundle(app: str, registration: "Registration", authority: FitAuthority, root: Path,
+                       reference: ObjectPin | None = None) -> Path:
     import mlflow
     from forecasts.operations import registry
 
     mlflow.set_tracking_uri(app)
     destination = root / "registry"
     destination.mkdir()
-    bundle = registry.download(registration, destination)
+    bundle = registry.download(registration, destination, reference_sha256=reference.sha256 if reference else None)
     for name, pin in authority.files.items():
         if sha256(under(bundle, name).read_bytes()) != pin.sha256:
             raise ValueError(f"Registered fit artifact differs from its pin: {name}")
@@ -361,6 +370,13 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
                 client.set_model_version_tag(name, str(current.version), "approval_confirmed", "true")
             report["registration"] = current.model_dump(mode="json")
             return
+        if reason is not None:
+            previous = registry.registration_for_fit(name, pointer.pin)
+            if previous is not None:
+                tags = mlflow.MlflowClient().get_model_version(name, str(previous.version)).tags
+                if tags.get("approval_confirmed") == "true":
+                    report.update(registration=previous.model_dump(mode="json"), replacement_already_approved=True)
+                    return
         current_fit = FitAuthority.model_validate_json(store.pinned(current.fit).data)
         previous_day = current_fit.fit_day
         if current_fit.fit_day > authority.fit_day:
@@ -384,30 +400,47 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
         if not snapshot.exists():
             _snapshot(store, settings, snapshot)
     bundle = _materialize_fit(store, authority, root / "approved-source")
-    registration = registry.register_bundle(name, name, pointer.pin, bundle, None, authority.revision)
-    downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root)
     from forecasts.operations.compare import compare
 
-    expected = root / "expected.json"
-    if not daily.issue_day(authority.fit_day, snapshot, bundle, expected, replay=True,
-                           archive_bucket=settings.archive_bucket):
-        raise ValueError(f"Approval replay missed {authority.fit_day}: {expected.read_text()}")
+    expected = root / "reference.json"
+    reference_pin = None
+    if settings.archive_bucket is not None:
+        key = f"fits/references/{authority.run_id}.json"
+        try:
+            retained_reference = store.get(key)
+        except MissingArtifact:
+            _build_reference(authority.fit_day, settings, snapshot, bundle, expected, report)
+            store.create(key, expected.read_bytes())
+            retained_reference = store.get(key)
+        reference_pin = retained_reference.pin
+        expected.write_bytes(retained_reference.data)
+        example = registry.ReplayRequest(delivery_date=authority.fit_day.isoformat(), registered_reference=True)
+        reference = expected
+    else:
+        _build_reference(authority.fit_day, settings, snapshot, bundle, expected, report)
+        assert snapshot is not None
+        example = registry.ReplayRequest(delivery_date=authority.fit_day.isoformat(), snapshot=str(snapshot))
+        reference = None
+
+    registration = registry.register_bundle(name, name, pointer.pin, bundle, example, authority.revision,
+                                            reference=reference)
+    downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root, reference_pin)
     output = root / "registered.json"
     command = [sys.executable, "-m", "forecasts.daily", "--delivery-date", authority.fit_day.isoformat(),
                "--run", str(downloaded), "--output", str(output), "--replay"]
     if snapshot is not None:
         command.extend(("--snapshot", str(snapshot)))
     else:
-        assert settings.archive_bucket is not None
-        command.extend(("--archive-bucket", settings.archive_bucket))
-    subprocess.run(command, check=True)
+        command.extend(("--saved-reference", str(expected)))
+    _run_registered_replay(command, output, report)
 
     config = RunConfig.from_dict(json.loads(store.pinned(settings.config).data))
     differences = compare(json.loads(expected.read_bytes()), json.loads(output.read_bytes()), config)
     evidence = {"fit_day": authority.fit_day.isoformat(), "max_absolute_difference": differences,
                 "absolute_tolerance": config.tolerance.absolute, "relative_tolerance": config.tolerance.relative,
                 "reason": reason or "scheduled refit", "previous_version": current.version if current else None,
-                "method_approval": approval_pin.model_dump(mode="json") if approval_pin else None}
+                "method_approval": approval_pin.model_dump(mode="json") if approval_pin else None,
+                "reference_edition": reference_pin.model_dump(mode="json") if reference_pin else None}
     if settings.replay is None:
         # A retry started before rollover can finish after it. Only today's eligible
         # month can change the live alias. Concurrent retries of that month share a fit.
@@ -418,6 +451,41 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
                                                json.dumps(evidence))
     registry.promote(registration)
     report.update(registration=registration.model_dump(mode="json"), release_validation=evidence)
+
+
+def _build_reference(day: date, settings: Settings, snapshot: Path | None, bundle: Path,
+                     output: Path, report: Report) -> None:
+    try:
+        issued = daily.issue_day(day, snapshot, bundle, output, replay=True, archive_bucket=settings.archive_bucket)
+    except daily.RequiredPricesUnavailable as error:
+        report["validation_failure"] = {"phase": "reference", "input_manifest": error.input_manifest}
+        raise
+    if not issued:
+        report["validation_failure"] = {"phase": "reference", "edition": json.loads(output.read_bytes())}
+        raise ValueError(f"Approval reference missed {day}: {report['validation_failure']['edition']['reason']}")
+
+
+def _run_registered_replay(command: list[str], output: Path, report: Report) -> None:
+    try:
+        subprocess.run(command, check=True, stderr=subprocess.PIPE, text=True)
+    except subprocess.CalledProcessError as error:
+        failure: Report = {"phase": "registered", "exit_code": error.returncode}
+        if output.is_file():
+            failure["edition"] = json.loads(output.read_bytes())
+        if error.stderr:
+            failure["stderr"] = error.stderr[-16_384:]
+            for line in error.stderr.splitlines():
+                if not line.startswith("{"):
+                    continue
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(message, dict) and "input_manifest" in message:
+                    failure["diagnostic"] = message
+                    break
+        report["validation_failure"] = failure
+        raise
 
 
 def _selection_path(day: date) -> str:

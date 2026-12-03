@@ -37,7 +37,8 @@ flowchart TD
     validate -->|Forecast quantiles and realised price revisions| score["Score issued forecast · Kedro"]
     score -->|Both methods on matched quarters| publish["Issued-quality command · publish scores"]
     validate -->|Fit receipt and truth manifest| publish
-    publish -->|Metrics and evidence| app["SageMaker MLflow App · issued quality"]
+    publish -->|Metrics and version tags| app["SageMaker MLflow App · issued quality"]
+    publish -->|Fit receipt and truth manifest| artifacts[("MLflow artifacts · private S3")]
     click score "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#score-an-issued-forecast"
     click publish "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md#issued-forecast-scores"
 ```
