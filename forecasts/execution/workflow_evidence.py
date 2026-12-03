@@ -1,12 +1,12 @@
 """Preserve the local Metaflow run and its content-addressed artifacts."""
 
-import gzip
-from hashlib import sha1
+from hashlib import sha256
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 import tarfile
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -56,15 +56,33 @@ def retain_workflow(client: "MlflowClient", mlflow_run: str, pathspec: str, *, c
             raise ValueError(f"Retained workflow evidence differs for {pathspec}")
     client.set_tag(mlflow_run, "metaflow_run", pathspec)
     client.set_tag(mlflow_run, "metaflow_config_export", "retained" if includes_config else "not assigned")
+    if includes_config:
+        assert config is not None
+        client.set_tag(mlflow_run, "metaflow_config_sha256", sha256(config).hexdigest())
 
 
 def _verify_include(config: bytes, pathspec: str) -> None:
-    """Check the uploaded Metaflow IncludeFile before exporting its portable bytes."""
-    # The pinned Metaflow Local client names uploaded includes by the SHA-1 of their raw bytes.
-    default_root = data_root() / "metaflow" / "data"
-    includes = Path(os.environ.get("METAFLOW_DATATOOLS_LOCALROOT", default_root))
-    upload = includes / pathspec.split("/")[0] / sha1(config).hexdigest()
-    if not upload.is_file():
-        raise FileNotFoundError(f"Missing Metaflow config IncludeFile for {pathspec}")
-    if gzip.decompress(upload.read_bytes()) != config:
+    """Check that the run's actual config parameter matches the portable bytes."""
+    if _read_config(pathspec) != config:
         raise ValueError(f"Metaflow config IncludeFile disagrees with config.json for {pathspec}")
+
+
+def _read_config(pathspec: str) -> bytes:
+    # Metadata location and namespace are process-wide in the Metaflow client.
+    reader = """
+import sys
+from metaflow import Step, metadata, namespace
+
+root, pathspec = sys.argv[1:]
+metadata(f"local@{root}")
+namespace(None)
+task = Step(f"{pathspec}/_parameters").task
+if task is None:
+    raise ValueError(f"No parameter task for {pathspec}")
+value = task["config"].data
+sys.stdout.buffer.write(value.encode("utf-8") if isinstance(value, str) else value)
+"""
+    try:
+        return subprocess.check_output([sys.executable, "-c", reader, str(data_root() / "metaflow"), pathspec])
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Could not read the recorded Metaflow config for {pathspec}") from error

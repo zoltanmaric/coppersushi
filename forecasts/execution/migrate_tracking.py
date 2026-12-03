@@ -96,7 +96,9 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
     if previous:
         imported = previous[0].info.run_id
         if previous[0].data.tags.get("migration_verified") == "true":
-            exported = not pathspec or "metaflow_config_export" in previous[0].data.tags
+            retained_tags = previous[0].data.tags
+            exported = (not pathspec or retained_tags.get("metaflow_config_export") == "not assigned"
+                        or bool(retained_tags.get("metaflow_config_sha256")))
             if completed:
                 try:
                     with TemporaryDirectory() as temporary:

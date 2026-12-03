@@ -122,12 +122,8 @@ if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
                 'ForecastEvaluation', '123', 'backtest', '1')
     task.mkdir(parents=True)
     (task / 'stderr.log').write_text('missing verified price labels')
-    import gzip, hashlib, json
+    import gzip, json
     datastore = Path(os.environ['METAFLOW_DATASTORE_SYSROOT_LOCAL'])
-    config = Path(a.config).read_bytes()
-    include = datastore / 'data' / 'ForecastEvaluation' / hashlib.sha1(config).hexdigest()
-    include.parent.mkdir(parents=True)
-    include.write_bytes(gzip.compress(config))
     objects = datastore / '.metaflow' / 'ForecastEvaluation' / 'data'
     blob = objects / 'ab' / ('ab' * 20)
     blob.parent.mkdir(parents=True)
@@ -146,10 +142,11 @@ if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
                   patch.dict(os.environ, FORECAST_MLFLOW_APP='arn:aws:sagemaker:test',
                              FIXTURE_RETAIN_WORKFLOW=archive)):
                 directory, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)
-                with self.assertRaises(subprocess.CalledProcessError) as error:
+                config = (directory / 'config.json').read_bytes()
+                with (patch('forecasts.execution.workflow_evidence._read_config', return_value=config),
+                      self.assertRaises(subprocess.CalledProcessError) as error):
                     run.run_flow(directory, self.root / 'snapshot')
                 self.assertEqual(error.exception.returncode, 7)
-                config = (directory / 'config.json').read_bytes()
                 shutil.rmtree(directory)
                 if archive == 'true':
                     shutil.rmtree(self.root / 'data/metaflow')
