@@ -28,7 +28,7 @@ from forecasts.provenance import checkout_identity, digest, source_hashes
 from forecasts import market
 from forecasts.market import BERLIN, quarters, require_quarters
 from forecasts.inputs.input_types import Report
-from forecasts.inputs.market_archive import ArchiveHistory
+from forecasts.inputs.market_archive import ArchiveHistory, SelectedHistory
 from forecasts.inputs.selection import InputReader, PriceHistoryReader
 from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.inputs.snapshot import read_local
@@ -85,7 +85,8 @@ class RequiredPricesUnavailable(ValueError):
 
 
 def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, replay: bool,
-              archive_bucket: str | None = None, publication_deadline: datetime | None = None) -> bool:
+              archive_bucket: str | None = None, publication_deadline: datetime | None = None,
+              saved_issue: "IssuedEdition | None" = None) -> bool:
     """Publish one local edition, selecting live inputs no later than 11:00 Berlin.
 
     The optional live publication deadline permits the file to finish later that day.
@@ -96,8 +97,11 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         raise ValueError("Publication deadline applies to live editions")
     deadline = _publication_deadline(information_cutoff, publication_deadline)
     issue_date = information_cutoff.astimezone(BERLIN).date()
-    if (snapshot is None) == (archive_bucket is None):
-        raise ValueError("Choose exactly one issue input: market archive or snapshot")
+    if sum(value is not None for value in (snapshot, archive_bucket, saved_issue)) != 1:
+        raise ValueError("Choose exactly one issue input: market archive, snapshot or saved issue")
+    if saved_issue is not None and (not replay or saved_issue.delivery_date != day
+                                    or saved_issue.input_cutoff != information_cutoff):
+        raise ValueError("A saved issue must match the delivery date and historical cutoff")
     if snapshot is not None and not replay:
         raise ValueError("Live issuance requires the market archive")
     if archive_bucket and replay and started < information_cutoff:
@@ -168,7 +172,11 @@ def issue_day(day: date, snapshot: Path | None, run: Path, output: Path, *, repl
         _write_edition(output, missed_edition(reason, evidence))
         return False
 
-    if archive_bucket is not None:
+    if saved_issue is not None:
+        saved = saved_issue.input_manifest
+        reader = SelectedHistory(day, saved.cutoff, list(saved.prices))
+        input_evidence = {"input_manifest": saved.model_dump(mode="json")}
+    elif archive_bucket is not None:
         try:
             archive = ArchiveHistory(archive_bucket, day, input_cutoff)
             missing = archive.missing()

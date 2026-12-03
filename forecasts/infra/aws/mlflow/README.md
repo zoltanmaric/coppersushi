@@ -57,3 +57,9 @@ Repeat registration to check that it returns the same version. The replay needs 
 ## Trial result
 
 On December 3, 2026, the Ireland App accepted the November fit with MLflow client 3.17.0 and AWS plugin 0.7.0. Repeating registration returned version 1. The trial alias resolved to version 1. A fresh process downloaded the registered model and reproduced all 960 prices exactly over 96 UTC quarters. Both the model and seasonal reference had a maximum absolute difference of 0 €/MWh.
+
+## Recover access and approval
+
+Recover the App ARN from the shared Terraform state and check the App before recreating resources. If Terraform state is lost while the App exists, import the existing App by ARN and recover its artifact bucket and role before planning. An outage leaves previously issued forecasts readable from their S3 selection and receipt.
+
+If an App has to be replaced, deploy its ARN in a new forecast release and run the monthly workflow for the eligible month. That workflow reads the existing pinned S3 fit, verifies a new numbered registration and assigns its alias. Keep both release pins. Historical forecasts retain their original registry selection and S3 model pins. An App replacement requires recovering research metadata from the managed service or rerunning the retained migration. S3 fit and forecast files alone carry model and edition provenance.

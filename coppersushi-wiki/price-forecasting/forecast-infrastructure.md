@@ -32,7 +32,9 @@ The shared market archive has a separate, opt-in collection schedule. EventBridg
 | Metaflow | Local workflow execution, intermediate artifacts and run history |
 | MLflow | Parameters, scores, predictions, reports and trained models; link back to the Metaflow run |
 
-The existing retrospective command uses local Metaflow and SQLite-backed MLflow. Its retained records need migration to meet the shared access requirement. The [managed App trial](../../forecasts/infra/aws/mlflow/README.md#repeat-the-compatibility-trial) registered the pinned November 2026 fit and replayed all 960 prices exactly from its numbered version in a fresh process. The live issuer still uses its S3 fit record.
+Retained research runs use the SageMaker MLflow App. It holds run and comparison metadata, model and evaluation artifacts, and the Metaflow evidence needed for reproduction. A clean checkout can restore a retained execution by its forecast run ID. The [research runbook](../../forecasts/execution/README.md) describes migration and recovery.
+
+Routine refits register a numbered version and advance the `champion` alias after checking the saved fit against the approved configuration, cutoff-eligible data and a fresh issuer. The issuer pins its selected version before predicting. A missed rollover stops issuance when no version is eligible for the delivery month. Weighted interval score and coverage are recorded after a truth snapshot is available. The [forecast operations runbook](../../forecasts/operations/README.md) owns rollback and replay.
 
 ## Inputs
 

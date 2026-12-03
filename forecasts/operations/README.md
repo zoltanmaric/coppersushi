@@ -15,6 +15,14 @@ The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-2
 With an MLflow App in the release settings, the monthly Batch job registers its verified bundle and checks the downloaded copy before assigning `champion`. The daily job resolves that alias and conditionally writes its numbered selection to `fits/selections/YYYY-MM-DD.json` before issuing. A retry or independent read uses that saved selection. The reader exposes it as `fit_receipt.registration`. Historical releases remain readable through their monthly S3 fit.
 
 
+## Roll back an approval
+
+Run `python -m forecasts.operations.rollback_model --config-pin PIN --version NUMBER --reason REASON` for a previously validated version eligible for the next delivery date. The command records the old and new versions in MLflow. The next unpinned issue resolves the alias. Retries reuse their saved selection. Previous-month fits expire at rollover.
+
+## Replay an issued forecast
+
+Run `python -m forecasts.operations.replay_issue --config-pin PIN --delivery-date YYYY-MM-DD` with that edition’s release pin. The replay verifies the original S3 edition and first-read receipt, retrieves the fitted bundle by immutable S3 pins and uses the exact price values and evidence stored in the edition. It reports maximum differences for model and reference prices.
+
 ## Trace or retry
 
 1. Follow `fit_receipt.fit` to the exact S3 version of the fit record. First-day fits use `fits/YYYY-MM.json`; every other fit date uses `fits/YYYY-MM-DD.json`. Its `files` map pins the model, seasonal reference, configuration and archive selection audit. The pointer records the training execution, code, image digest and input versions. The edition carries the daily lag evidence.

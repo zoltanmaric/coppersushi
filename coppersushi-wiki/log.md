@@ -854,3 +854,7 @@ The [baseline receipt](../forecasts/reports/evaluation.json) now identifies the 
 ## [2026-12-03] verification | Managed MLflow fit replay
 
 The [forecast storage design](price-forecasting/forecast-infrastructure.md#first-stage) records the durable access requirement and the exact November 24 replay from the managed MLflow App.
+
+## [2026-12-03] verification | MLflow release and research evidence
+
+The [forecast storage design](price-forecasting/forecast-infrastructure.md#first-stage) records shared research tracking and version selection at issuance. The AWS replay fit, issue and independent read matched all 960 prices on November 24. Ten selected legacy executions were migrated with checksum verification. An accepted run restored 42 verified artifacts and its workflow archive.

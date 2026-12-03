@@ -99,7 +99,13 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
             raise ValueError(f"Artifact verification failed for {original}")
     pathspec = run.data.tags.get("metaflow_run")
     if parent is None and pathspec:
-        retain_workflow(target, imported, pathspec)
+        try:
+            retain_workflow(target, imported, pathspec)
+        except FileNotFoundError as error:
+            missing = Path(error.filename).name if error.filename else pathspec
+            target.set_tag(imported, "metaflow_evidence", f"Missing {missing} for {pathspec}")
+            target.set_terminated(imported, status="FAILED")
+            raise
     elif parent is None:
         target.set_tag(imported, "metaflow_evidence", "no Metaflow run recorded in source")
     target.set_terminated(imported, status=run.info.status, end_time=run.info.end_time)
@@ -115,8 +121,15 @@ def main() -> None:
     target = tracking_client()
     if source.tracking_uri == target.tracking_uri:
         parser.error("Set FORECAST_MLFLOW_APP to the destination App")
+    failures = []
     for run_id in args.run_id:
-        print(f"{run_id} -> {migrate(source, target, run_id)}", flush=True)
+        try:
+            print(f"{run_id} -> {migrate(source, target, run_id)}", flush=True)
+        except FileNotFoundError as error:
+            failures.append(run_id)
+            print(f"{run_id}: {error}", flush=True)
+    if failures:
+        raise SystemExit(f"Missing evidence for {len(failures)} selected executions")
 
 
 if __name__ == "__main__":

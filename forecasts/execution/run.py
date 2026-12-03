@@ -142,18 +142,27 @@ def run_flow(directory: Path, snapshot: Path) -> None:
                               "--mlflow-run", mlflow_run]
                 if shared:
                     invocation += ["--run-id-file", str(run_id_file)]
+                def retain_evidence() -> None:
+                    if not shared:
+                        return
+                    from forecasts.execution.workflow_evidence import retain_workflow
+
+                    client = tracking_client()
+                    if run_id_file.is_file():
+                        retain_workflow(client, mlflow_run, f"ForecastEvaluation/{run_id_file.read_text().strip()}")
+                    else:
+                        client.set_tag(mlflow_run, "metaflow_evidence", "workflow did not start")
+
                 try:
                     subprocess.run(invocation, cwd=code, env=env, check=True)
-                finally:
-                    if shared:
-                        from forecasts.execution.workflow_evidence import retain_workflow
-
-                        client = tracking_client()
-                        if run_id_file.is_file():
-                            retain_workflow(client, mlflow_run,
-                                            f"ForecastEvaluation/{run_id_file.read_text().strip()}")
-                        else:
-                            client.set_tag(mlflow_run, "metaflow_evidence", "workflow did not start")
+                except subprocess.CalledProcessError as error:
+                    try:
+                        retain_evidence()
+                    except Exception as archival_error:
+                        error.add_note(f"Could not retain workflow evidence: {archival_error}")
+                    raise
+                else:
+                    retain_evidence()
 
 
 def reproduce(run_id: str, profile: str | None = None, bucket: str | None = None,
