@@ -96,9 +96,11 @@ def approved(name: str) -> Registration | None:
 
 def promote(registration: Registration) -> None:
     """Record approval by assigning the alias to this exact registry version."""
-    mlflow.MlflowClient().set_registered_model_alias(registration.name, "champion", str(registration.version))
+    client = mlflow.MlflowClient()
+    client.set_registered_model_alias(registration.name, "champion", str(registration.version))
     if approved(registration.name) != registration:
         raise ValueError(f"Champion changed while approving {registration.name} version {registration.version}")
+    client.set_model_version_tag(registration.name, str(registration.version), "approval_confirmed", "true")
 
 
 def download(registration: Registration, destination: Path) -> Path:

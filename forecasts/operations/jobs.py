@@ -316,6 +316,12 @@ def _approve_monthly_fit(store: Artifacts, settings: Settings, pointer: StoredOb
     current = registry.approved(name)
     if current is not None:
         if current.fit == pointer.pin:
+            client = mlflow.MlflowClient()
+            tags = client.get_model_version(name, str(current.version)).tags
+            if "release_validation" not in tags:
+                raise ValueError(f"Champion {name} version {current.version} has no release validation")
+            if tags.get("approval_confirmed") != "true":
+                client.set_model_version_tag(name, str(current.version), "approval_confirmed", "true")
             report["registration"] = current.model_dump(mode="json")
             return
         current_fit = FitAuthority.model_validate_json(store.pinned(current.fit).data)
