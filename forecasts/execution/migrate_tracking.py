@@ -1,16 +1,19 @@
 """Copy selected local evaluation records to the managed MLflow App."""
 
 import argparse
+import json
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 from typing import Literal, TYPE_CHECKING
 
 from mlflow.entities import Metric
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
+from forecasts.execution import data_root
 from forecasts.execution.tracking import local_tracking_client, tracking_client
 from forecasts.execution.workflow_evidence import retain_workflow
-from forecasts.operations.artifacts import Sha256, under
+from forecasts.operations.artifacts import RunId, Sha256, under
 from forecasts.provenance import digest
 
 if TYPE_CHECKING:
@@ -121,7 +124,8 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
             if missing:
                 target.log_batch(imported, metrics=missing)
     try:
-        config = _copy_artifacts(source, target, original, imported, completed, forecast_run)
+        config = _copy_artifacts(source, target, original, imported, completed, forecast_run,
+                                 recover_local_failure=parent is None and not completed)
     except (FileNotFoundError, ValueError) as error:
         target.set_tag(imported, "migration_evidence", str(error))
         target.set_tag(imported, "migration_verified", "false")
@@ -146,7 +150,7 @@ def _copy_run(source: "MlflowClient", target: "MlflowClient", experiment: str,
 
 
 def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: str, imported: str,
-                    completed: bool, forecast_run: str | None) -> bytes | None:
+                    completed: bool, forecast_run: str | None, *, recover_local_failure: bool) -> bytes | None:
     with TemporaryDirectory() as temporary:
         local = Path(temporary) / "source"
         local.mkdir()
@@ -157,13 +161,16 @@ def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: st
             source.download_artifacts(original, item.path, str(local))
         if completed:
             _verify_completed_artifacts(local / "run", forecast_run)
-        for path in sorted(local.iterdir()):
+        if recover_local_failure and not (local / "run/config.json").is_file():
+            _recover_failed_files(local / "run", forecast_run)
+        copied = sorted(local.iterdir())
+        for path in copied:
             if path.is_dir():
                 target.log_artifacts(imported, str(path), path.name)
             else:
                 target.log_artifact(imported, str(path))
-        for item in items:
-            target.download_artifacts(imported, item.path, str(remote))
+        for path in copied:
+            target.download_artifacts(imported, path.name, str(remote))
         if completed:
             _verify_completed_artifacts(remote / "run", forecast_run)
         expected = {p.relative_to(local): digest(p) for p in local.rglob("*") if p.is_file()}
@@ -174,6 +181,27 @@ def _copy_artifacts(source: "MlflowClient", target: "MlflowClient", original: st
             raise ValueError(f"Run {original} has mismatched copied artifacts: {', '.join(mismatches)}")
         config = local / "run" / "config.json"
         return config.read_bytes() if config.is_file() else None
+
+
+def _recover_failed_files(destination: Path, forecast_run: str | None) -> None:
+    """Recover a legacy failed execution's files from its original named run directory."""
+    if forecast_run is None:
+        return
+    run_id = TypeAdapter(RunId).validate_python(forecast_run)
+    source = data_root() / "runs" / run_id
+    manifest = source / "manifest.json"
+    if not manifest.is_file():
+        return
+    if json.loads(manifest.read_bytes())["run_id"] != run_id:
+        raise ValueError(f"Local recovery manifest disagrees with forecast run {run_id}")
+    for path in sorted(source.rglob("*")):
+        if not path.is_file():
+            continue
+        target = destination / path.relative_to(source)
+        if target.is_file() and digest(target) != digest(path):
+            raise ValueError(f"Local recovery disagrees with retained artifact run/{path.relative_to(source)}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(path, target)
 
 
 def _download_completed_artifacts(client: "MlflowClient", run_id: str, destination: str,

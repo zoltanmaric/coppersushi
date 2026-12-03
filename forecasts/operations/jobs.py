@@ -23,7 +23,7 @@ from forecasts.market import BERLIN, cutoff, quarters
 from forecasts.model.version import PRICE_MODEL, version_fingerprint, version_id
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.monthly_fit import fit_bundle
-from forecasts.operations.approval import require_method_approval
+from forecasts.operations.approval import SeedApproval, approved_seed, require_method_approval
 from forecasts.operations.artifacts import (Artifacts, MissingArtifact, Nonempty, ObjectPin, RunId, Sha256,
                                            StoredObject, release_lock, sha256, under)
 from forecasts.operations.settings import ImageDigest, Settings
@@ -89,7 +89,7 @@ def fit(settings: Settings, fit_day: date, trace: Trace, *, reason: str | None =
             raise ValueError(f"Production fit cutoff has not arrived for {fit_day}")
         root = Path(temporary)
         replacement_key = None
-        fit_pin = None
+        fit_pin = _seed_fit(store, settings, fit_day) if reason is None else None
         if reason is not None:
             request_hash = sha256(canonical({"reason": reason.strip(), "release": settings.model_dump(mode="json")}))
             replacement_key = f"fits/replacements/{fit_day.isoformat()}/{request_hash}.json"
@@ -261,6 +261,20 @@ def fit_record_path(fit_day: date) -> str:
     return f"fits/{key}.json"
 
 
+def _seed_fit(store: Artifacts, settings: Settings, day: date) -> ObjectPin | None:
+    if settings.mlflow_app is None or settings.replay is not None:
+        return None
+    seed = approved_seed(store, settings)
+    if seed is None or not _eligible_fit_key(store, day, seed.fit.key):
+        return None
+
+    import mlflow
+    from forecasts.operations import registry
+
+    mlflow.set_tracking_uri(settings.mlflow_app)
+    return seed.fit if registry.approved(settings.registry_model()) is None else None
+
+
 def _candidate_path(day: date, run_id: str) -> str:
     return f"fits/candidates/{day.isoformat()}/{run_id}.json"
 
@@ -393,7 +407,12 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
 
     approval_pin = None if settings.replay is not None else require_method_approval(
         store, settings, authority.config, authority.image_digest,
+        empty_registry_fit=pointer.pin if current is None else None,
     )
+    seed = approved_seed(store, settings) if current is None and settings.replay is None else None
+    if seed is not None and seed.fit != pointer.pin:
+        seed = None
+    reference_day = seed.delivery_date if seed is not None else authority.fit_day
     snapshot = None
     if settings.archive_bucket is None:
         snapshot = root / "snapshot"
@@ -405,16 +424,20 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
     expected = root / "reference.json"
     reference_pin = None
     if settings.archive_bucket is not None:
-        key = f"fits/references/{authority.run_id}.json"
+        key = (f"fits/references/{authority.run_id}.json" if seed is None
+               else f"fits/references/{authority.run_id}/seed-{seed.edition_sha256}.json")
         try:
             retained_reference = store.get(key)
         except MissingArtifact:
-            _build_reference(authority.fit_day, settings, snapshot, bundle, expected, report)
+            if seed is None:
+                _build_reference(reference_day, settings, snapshot, bundle, expected, report)
+            else:
+                _build_seed_reference(store, settings, authority, seed, expected)
             store.create(key, expected.read_bytes())
             retained_reference = store.get(key)
         reference_pin = retained_reference.pin
         expected.write_bytes(retained_reference.data)
-        example = registry.ReplayRequest(delivery_date=authority.fit_day.isoformat(), registered_reference=True)
+        example = registry.ReplayRequest(delivery_date=reference_day.isoformat(), registered_reference=True)
         reference = expected
     else:
         _build_reference(authority.fit_day, settings, snapshot, bundle, expected, report)
@@ -431,7 +454,7 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
     try:
         downloaded = _registered_bundle(settings.mlflow_app, registration, authority, root, reference_pin)
         output = root / "registered.json"
-        command = [sys.executable, "-m", "forecasts.daily", "--delivery-date", authority.fit_day.isoformat(),
+        command = [sys.executable, "-m", "forecasts.daily", "--delivery-date", reference_day.isoformat(),
                    "--run", str(downloaded), "--output", str(output), "--replay"]
         if snapshot is not None:
             command.extend(("--snapshot", str(snapshot)))
@@ -459,7 +482,8 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
                 "absolute_tolerance": config.tolerance.absolute, "relative_tolerance": config.tolerance.relative,
                 "reason": reason or "scheduled refit", "previous_version": current.version if current else None,
                 "method_approval": approval_pin.model_dump(mode="json") if approval_pin else None,
-                "reference_edition": reference_pin.model_dump(mode="json") if reference_pin else None}
+                "reference_edition": reference_pin.model_dump(mode="json") if reference_pin else None,
+                "seed": seed.model_dump(mode="json") if seed is not None else None}
     if settings.replay is None:
         # A retry started before rollover can finish after it. Only today's eligible
         # month can change the live alias. Concurrent retries of that month share a fit.
@@ -469,6 +493,22 @@ def _approve_locked(store: Artifacts, settings: Settings, pointer: StoredObject,
     client.set_model_version_tag(name, version, "release_validation", json.dumps(evidence))
     registry.promote(registration)
     report["release_validation"] = evidence
+
+
+def _build_seed_reference(store: Artifacts, settings: Settings, authority: FitAuthority,
+                          seed: SeedApproval, output: Path) -> None:
+    day = seed.delivery_date
+    edition_object = store.get(_issue_path(day))
+    if edition_object.pin.sha256 != seed.edition_sha256:
+        raise ValueError(f"Witnessed seed edition digest disagrees with approval for {day}")
+    edition = _validate_edition(edition_object.data, settings, day, authority)
+    if not isinstance(edition, daily.IssuedEdition) or edition.input_cutoff != cutoff(day):
+        raise ValueError(f"Seeding requires a witnessed archive edition at the information cutoff for {day}")
+    _receipt(store, settings, day, edition_object, edition)
+    reference = edition.model_dump(mode="json", exclude_unset=True)
+    reference.update(status="reconstructed", mode="reconstruction", issued_at=None,
+                     deadline=edition.input_cutoff.isoformat())
+    output.write_bytes(canonical(reference))
 
 
 def _build_reference(day: date, settings: Settings, snapshot: Path | None, bundle: Path,

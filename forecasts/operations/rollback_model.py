@@ -8,8 +8,9 @@ import mlflow
 from pydantic import PositiveInt, TypeAdapter
 
 from forecasts.config import scheduled_fit_date
+from forecasts.inputs.snapshot import canonical
 from forecasts.market import BERLIN
-from forecasts.operations.artifacts import ObjectPin, release_lock
+from forecasts.operations.artifacts import ObjectPin, release_lock, sha256
 from forecasts.operations.flow_inputs import settings_from_pin
 from forecasts.operations.jobs import _resolve_fit, _store
 from forecasts.operations.registry import Registration, approved, promote
@@ -31,7 +32,7 @@ def _rollback_locked(settings: Settings, version: PositiveInt, reason: str,
     name = settings.registry_model()
     client = mlflow.MlflowClient()
     current = approved(name)
-    if current is None or version >= current.version:
+    if current is None or version > current.version:
         raise ValueError("Rollback requires a version earlier than the current champion")
     candidate = client.get_model_version(name, str(version))
     if candidate.tags.get("approval_confirmed") != "true" or not candidate.tags.get("release_validation"):
@@ -42,16 +43,33 @@ def _rollback_locked(settings: Settings, version: PositiveInt, reason: str,
     if (replay_day is None) != (settings.replay is None):
         raise ValueError("Supply the delivery date for a replay rollback")
     day = replay_day if replay_day is not None else now.date() + timedelta(days=1)
-    _resolve_fit(_store(settings), settings, scheduled_fit_date(day), pin=selected.fit)
+    fit_day = scheduled_fit_date(day)
+    _resolve_fit(_store(settings), settings, fit_day, pin=selected.fit)
     experiment = client.get_experiment_by_name(name)
     if experiment is None:
         raise ValueError(f"No release experiment exists for {name}")
+    request = sha256(canonical({"reason": reason.strip(), "target": selected.model_dump(mode="json"),
+                                "fit_day": fit_day.isoformat(), "release": settings.model_dump(mode="json")}))
+    if version == current.version:
+        if selected != current:
+            raise ValueError("Current champion changed while reading rollback evidence")
+        previous = client.search_runs(
+            [experiment.experiment_id],
+            filter_string=f"tags.rollback_request = '{request}' AND tags.decision_recorded = 'true'",
+            order_by=["attributes.start_time DESC"], max_results=1,
+        )
+        if not previous:
+            raise ValueError("Rollback requires a version earlier than the current champion")
+        client.set_terminated(previous[0].info.run_id, status="FINISHED")
+        return selected
     with mlflow.start_run(experiment_id=experiment.experiment_id,
                           run_name="Model rollback", tags={"source_version": str(current.version),
-                                                          "target_version": str(version)}):
+                                                          "target_version": str(version),
+                                                          "rollback_request": request}) as audit:
         mlflow.log_dict({"reason": reason, "decided_at": now.isoformat(),
                          "from": current.model_dump(mode="json"), "to": selected.model_dump(mode="json")},
                         "rollback.json")
+        client.set_tag(audit.info.run_id, "decision_recorded", "true")
         promote(selected)
     return selected
 

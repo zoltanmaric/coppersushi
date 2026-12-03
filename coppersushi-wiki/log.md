@@ -878,3 +878,7 @@ Recorded how [shared Kedro plugin and validation guidance](price-forecasting/for
 ## [2026-12-03] verification | Portable registered forecast reference
 
 The [managed archive-reference trial](../forecasts/infra/aws/mlflow/README.md#trial-result) recovered the same numbered registration on retry and ran its bundled request after removing the local reference. All 960 prices reproduced exactly.
+
+## [2026-12-03] verification | Interrupted baseline evidence recovery
+
+The [retained interrupted baseline](price-forecasting/research/baseline-review.md#execution-history) recovered 35 original files and its verified Metaflow configuration in an isolated migration. The old tracking record held only the execution manifest and log.

@@ -66,3 +66,53 @@ def test_incomplete_completed_run_can_recover_on_retry(tmp_path: Path, pixi: boo
     assert migrate(source, target, run_id) == imported
     restore_execution(target, forecast_run, tmp_path / "restored")
     assert (tmp_path / "restored" / "predictions.parquet").read_text() == "predictions.parquet"
+
+
+def test_killed_legacy_migration_recovers_original_outputs_and_metaflow_config(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import gzip
+    from hashlib import sha1
+    import tarfile
+
+    monkeypatch.setenv("FORECAST_DATA_ROOT", str(tmp_path))
+    source = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'source.db'}")
+    target = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'target.db'}")
+    experiment = source.create_experiment(EXPERIMENT, artifact_location=(tmp_path / "source").as_uri())
+    target.create_experiment(EXPERIMENT, artifact_location=(tmp_path / "target").as_uri())
+    forecast_run = "b" * 24
+    pathspec = "ForecastEvaluation/123"
+    original = source.create_run(experiment, tags={
+        "record_type": "execution", "forecast_run": forecast_run, "metaflow_run": pathspec,
+    })
+    run_id = original.info.run_id
+    source.log_dict(run_id, {"run_id": forecast_run}, "execution/manifest.json")
+    source.log_text(run_id, "exit status", "execution/evaluation.log")
+    source.set_terminated(run_id, status="KILLED")
+
+    local = tmp_path / "runs" / forecast_run
+    local.mkdir(parents=True)
+    (local / "manifest.json").write_text(json.dumps({"run_id": forecast_run}))
+    config = b'{"fixture":true}'
+    (local / "config.json").write_bytes(config)
+    (local / "partial.parquet").write_bytes(b"partial output")
+    flow_root = tmp_path / "metaflow" / ".metaflow" / "ForecastEvaluation"
+    task = flow_root / "123" / "_parameters" / "1"
+    task.mkdir(parents=True)
+    blob = flow_root / "data" / "ab" / ("ab" * 20)
+    blob.parent.mkdir(parents=True)
+    blob.write_bytes(gzip.compress(b"IncludeFile descriptor"))
+    (task / "0.data.json").write_text(json.dumps({"objects": {"config": blob.name}}))
+    upload = tmp_path / "metaflow" / "data" / "ForecastEvaluation" / sha1(config).hexdigest()
+    upload.parent.mkdir(parents=True)
+    upload.write_bytes(gzip.compress(config))
+
+    imported = migrate(source, target, run_id)
+    assert target.get_run(imported).info.status == "KILLED"
+    assert target.get_run(imported).data.tags["metaflow_config_export"] == "retained"
+    upload.unlink()
+    (local / "config.json").unlink()
+    assert Path(target.download_artifacts(imported, "run/partial.parquet")).read_bytes() == b"partial output"
+    with tarfile.open(target.download_artifacts(imported, "metaflow/workflow.tar.gz")) as archive:
+        exported = archive.extractfile(f"{pathspec}/parameters/config.json")
+        assert exported is not None and exported.read() == config
+    assert migrate(source, target, run_id) == imported

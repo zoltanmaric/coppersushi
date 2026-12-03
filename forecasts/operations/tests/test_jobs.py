@@ -27,7 +27,7 @@ from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
 from forecasts.operations import jobs, registry, replay_issue
-from forecasts.operations.approval import MethodApproval
+from forecasts.operations.approval import MethodApproval, SeedApproval
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin, ReleaseBusy, release_lock, sha256
 
 
@@ -245,6 +245,52 @@ class TestOperations(TestCase):
         self.assertEqual(result["validation_failure"]["edition"], missing)
         self.assertEqual(result["validation_failure"]["stderr"], "issuer trace")
 
+    def test_empty_registry_seeds_only_the_approved_older_fit_and_compares_its_witness(self) -> None:
+        self._publish_issue()
+        jobs.witness(self.settings, self.day, self.trace)
+        edition = self.store.get(f"issues/{self.day.isoformat()}.json")
+        fit = self.store.get(jobs.fit_record_path(self.day)).pin
+        image = f"sha256:{'b' * 64}"
+        name = self.settings.registry_model()
+        registration = registry.Registration(name=name, version=1, fit=fit)
+
+        def release(seed: SeedApproval | None) -> jobs.Settings:
+            approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=image,
+                                      historical_comparison="comparison", staging_run="rehearsal",
+                                      decision="approved", seed=seed)
+            raw = approval.model_dump_json().encode()
+            return self.settings.model_copy(update={
+                "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+                "image_digest": image,
+                "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
+            })
+
+        def reproduce(command: list[str], output: Path, report: jobs.Report) -> None:
+            reference = Path(command[command.index("--saved-reference") + 1])
+            saved = daily.ReconstructedEdition.model_validate_json(reference.read_bytes())
+            self.assertEqual(saved.quarters, daily.IssuedEdition.model_validate_json(edition.data).quarters)
+            self.assertEqual(command[command.index("--delivery-date") + 1], str(self.day))
+            output.write_bytes(reference.read_bytes())
+
+        seed = SeedApproval(fit=fit, delivery_date=self.day, edition_sha256=edition.pin.sha256)
+        with (patch.object(registry, "approved", return_value=None),
+              patch.object(registry, "register_bundle", return_value=registration) as register,
+              patch.object(registry.mlflow, "MlflowClient"),
+              patch.object(jobs, "_registered_bundle", return_value=Path("downloaded")),
+              patch.object(jobs, "_run_registered_replay", side_effect=reproduce),
+              patch.object(registry, "promote") as promote):
+            with self.assertRaisesRegex(ValueError, "exact owner-approved seed"):
+                jobs.fit(release(None), self.day, self.trace)
+            register.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Witnessed seed edition digest disagrees"):
+                jobs.fit(release(seed.model_copy(update={"edition_sha256": "c" * 64})), self.day, self.trace)
+            promote.assert_not_called()
+            report = jobs.fit(release(seed), self.day, self.trace)
+            self.assertEqual(report["release_validation"]["seed"], seed.model_dump(mode="json"))
+            self.assertEqual(report["release_validation"]["max_absolute_difference"],
+                             {"prices": 0.0, "reference": 0.0})
+            promote.assert_called_once_with(registration)
+
     def test_candidate_validation_failure_links_registry_number_to_dated_attempt(self) -> None:
         approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=self.settings.image_digest,
                                   historical_comparison="comparison", staging_run="rehearsal", decision="approved")
@@ -388,9 +434,26 @@ class TestOperations(TestCase):
                     registry.promote(registry.Registration(name=name, version=int(version.version), fit=pin))
                 newer = jobs._issue_registration(self.store, settings, self.day)
                 self.assertEqual(newer.fit, replacement)
+                def lose_response(selected: registry.Registration) -> None:
+                    client.set_registered_model_alias(name, "champion", str(selected.version))
+                    raise TimeoutError("App committed rollback but the response was lost")
+
                 with patch.object(rollback_model, "datetime", wraps=datetime) as clock:
                     clock.now.return_value = self.cutoff
+                    with (patch.object(rollback_model, "promote", side_effect=lose_response),
+                          self.assertRaisesRegex(TimeoutError, "response was lost")):
+                        rollback_model.rollback(settings, 1, "Restore prior validated same-month fit")
+                    experiment = client.get_experiment_by_name(name)
+                    assert experiment is not None
+                    failed, = client.search_runs([experiment.experiment_id],
+                                                 filter_string="tags.target_version = '1'")
+                    self.assertEqual(failed.info.status, "FAILED")
+                    with self.assertRaisesRegex(ValueError, "version earlier"):
+                        rollback_model.rollback(settings, 1, "Unrelated no-op")
                     older = rollback_model.rollback(settings, 1, "Restore prior validated same-month fit")
+                    self.assertEqual(client.get_run(failed.info.run_id).info.status, "FINISHED")
+                    self.assertEqual(len(client.search_runs([experiment.experiment_id],
+                                                           filter_string="tags.target_version = '1'")), 1)
                 self.assertEqual(older.fit, original.pin)
                 self.assertEqual(registry.approved(name), older)
                 self.assertEqual(jobs._issue_registration(self.store, settings, self.day), newer)
