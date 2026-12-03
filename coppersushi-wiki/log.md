@@ -886,3 +886,7 @@ The [retained interrupted baseline](price-forecasting/research/baseline-review.m
 ## [2026-12-03] verification | Replay of the pre-Pixi forecast baseline
 
 The [accepted baseline](price-forecasting/research/baseline-review.md#execution-history) reproduced its predictions and scores through the public command using its archived pre-Pixi environment and S3 snapshot.
+
+## [2026-12-03] decision | CI-gated adoption of Zaprega main
+
+[Agent workflow design](agent-workflow-design.md) records the consumer-side CI gate. The updater keeps a reviewed Git diff for each adoption and the merge applies only to the tested pull request head.

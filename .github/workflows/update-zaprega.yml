@@ -1,0 +1,139 @@
+name: Update Zaprega pin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-zaprega
+  queue: max
+
+env:
+  UPDATE_BRANCH: automation/zaprega-pin
+
+jobs:
+  generate:
+    if: github.repository == 'zoltanmaric/coppersushi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+      base: ${{ steps.patch.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad
+        with:
+          setup-only: 'true'
+          apm-version: '0.39.2'
+      - name: Generate the Zaprega update
+        id: patch
+        run: |
+          apm install --frozen
+          apm update --yes
+          ruby .github/workflows/zaprega-sync.rb refresh
+          git add -- apm.lock.yaml AGENTS.md .github/pull_request_template.md .agents/skills
+          ruby .github/workflows/zaprega-sync.rb verify-staged
+          git diff --exit-code
+          untracked=$(git ls-files --others --exclude-standard)
+          if [[ -n "$untracked" ]]; then
+            printf 'Unexpected untracked files:\n%s\n' "$untracked" >&2
+            exit 1
+          fi
+          if git diff --cached --quiet; then
+            echo "Zaprega is already current."
+            exit 0
+          fi
+          git diff --cached --binary > "$RUNNER_TEMP/zaprega.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.patch.outputs.changed == 'true'
+        with:
+          name: zaprega-update
+          path: ${{ runner.temp }}/zaprega.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: generate
+    if: needs.generate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: zaprega-pin-updater
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.generate.outputs.base }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: zaprega-update
+          path: ${{ runner.temp }}/zaprega-update
+      - name: Validate the generated patch
+        run: |
+          git apply --index "$RUNNER_TEMP/zaprega-update/zaprega.patch"
+          ruby .github/workflows/zaprega-sync.rb verify-staged
+      - name: Open or update the Zaprega pull request
+        env:
+          GH_TOKEN: ${{ secrets.ZAPREGA_PR_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set ZAPREGA_PR_TOKEN in the zaprega-pin-updater environment."
+            exit 1
+          fi
+
+          base=$(git rev-parse HEAD)
+          main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$base" != "$main" ]]; then
+            echo "::error::Copper Sushi main moved during generation. Run the updater again on main."
+            exit 1
+          fi
+
+          branch_ref="refs/heads/$UPDATE_BRANCH"
+          previous=$(git ls-remote origin "$branch_ref" | cut -f1)
+          tree=$(git write-tree)
+          existing=''
+          if [[ -n "$previous" ]]; then
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$previous" \
+              --jq '[.tree.sha, .parents[0].sha] | join(" ")')
+          fi
+          if [[ "$existing" != "$tree $base" ]]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null commit -m 'Update Zaprega pin'
+            gh auth setup-git
+            git -c core.hooksPath=/dev/null push \
+              --force-with-lease="$branch_ref:$previous" origin "HEAD:$branch_ref"
+          fi
+
+          open_pr=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$UPDATE_BRANCH" \
+            --jq '.[0].html_url // empty')
+          if [[ -n "$open_pr" ]]; then
+            echo "Existing update PR: $open_pr"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPDATE_BRANCH" \
+              --title 'Update Zaprega pin' \
+              --body-file - <<'BODY'
+          ## What changed
+
+          Refresh the APM lockfile and deployed files from Zaprega main.
+
+          ## Architecture delta
+
+          None.
+
+          ## Unusually complex changes requiring reviewer attention
+
+          None.
+
+          ## Validation
+
+          Copper Sushi CI gates the automated squash merge.
+          BODY
+          fi
