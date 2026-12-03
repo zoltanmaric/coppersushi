@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared forecast model registry · Copper Sushi</title>
+<link rel="stylesheet" href="../theme/article.css">
+<link rel="stylesheet" href="forecast-mlflow.css">
+</head><body>
+<header><a class="brand" href="#overview">COPPER SUSHI <span>/ FORECASTS</span></a><span class="status">DESIGN FOR REVIEW</span></header>
+<main><div class="intro" id="overview">
+<p class="eyebrow">GERMANY–LUXEMBOURG · MODEL RELEASES</p>
+<h1>One registry for the<br><em>approved forecast model.</em></h1>
+<p class="dek">Use one SageMaker MLflow App to track research, register fitted models and identify the fit approved for daily issuance. A researcher on a fresh machine should be able to explain and replay an issued forecast after the training machine is gone.</p>
+</div>
+
+<section><h2>Follow one release</h2>
+<p>Suppose version 41 is approved and the monthly job fits version 42. The numbers below are illustrative.</p>
+<ol class="steps">
+<li><strong>Train → register 42</strong>A laptop or AWS Batch runs the same Kedro training pipeline. The job logs the complete fit to the shared app and registers it under <code>de-lu-day-ahead</code>.</li>
+<li><strong>Validate → approve 42</strong>The release workflow checks the saved artifact, records its decision and moves the MLflow alias <code>champion</code> from 41 to 42.</li>
+<li><strong>Issue → pin 42</strong>The daily job resolves the alias once, verifies the fit, then saves the numbered version and exact input editions with the forecast. Yesterday’s issue still replays with 41.</li>
+</ol></section>
+<section><h2>Three events, three decisions</h2>
+<h3>Change the training pipeline or its configuration</h3>
+<p>Changing features, hyperparameters, the window rule or the refit cadence changes the forecasting method. Compare the proposed and approved methods across historical refit dates, using the same issue cutoffs, eligible inputs, delivery intervals and truth. Review predictive quality and quantile calibration. The forecast owner approves the pipeline revision, effective settings and routine release criteria before activation.</p>
+<h3>Refit on an expanding window</h3>
+<p>Run the approved procedure at the new cutoff and register the resulting fit. Automatically approve it when the required input coverage, point-in-time checks, predictive-quality evidence and fresh-process serving check pass. A routine refit need not beat the previous fit every month. Derive a material-deterioration threshold from historical refits and freeze the metric, tolerance and evaluation window before enabling automatic approval. Evaluate only predictions whose labels were unseen at training time. Document how the evidence applies to the final fit if a separate historical fit produced it.</p>
+<h3>Issue with new market data</h3>
+<p>New prices trigger inference. Resolve the approved fit eligible for that delivery date and configuration, and persist the selection before prediction. Retries reuse it. A failed refit leaves the prior alias in place. If that model falls outside its approved delivery window, record the missed edition and cause. Extending an older fit into another month requires an explicit operating policy.</p></section>
+<section><h2>What each system owns</h2>
+<p><strong>SageMaker MLflow App</strong> hosts the shared tracking API, UI, run metadata and Model Registry. MLflow assigns each candidate a numbered version and owns the active alias. <strong>Private, versioned S3</strong> holds the model files, evaluation artifacts, manifests and forecast editions. <strong>Kedro</strong> builds and evaluates fits. <strong>Metaflow and AWS Batch</strong> continue to run the scheduled jobs. SageMaker’s role here is hosting MLflow. <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/sagemaker/latest/dg/mlflow-app-setup.html">AWS managed app</a> · <a target="_blank" rel="noopener" href="https://mlflow.org/docs/latest/ml/model-registry/workflow/">MLflow registry operations</a></p>
+<details open><summary>Register the artifact the issuer actually reads</summary>
+<p>The training graph already emits <code>published_model_version</code>. Preserve its domain <code>model_version_id</code> and full fingerprint. The registry number identifies the registration; the fingerprint identifies the fit. Bind both to the MLflow run ID, Metaflow execution when applicable, training window, exact input revisions, effective settings, source revision and locked runtime.</p>
+<p>Log the existing fit bundle as one loadable MLflow model, including its quantile models, seasonal reference, configuration, input/output signature, example request and manifest of file hashes. Reuse the production loader. Register its logged model URI with <code>mlflow.register_model</code> under the stable name. Resolve and verify the numbered version in a fresh issuer process before promotion. Preserve the existing S3 version pins for files used by issued forecasts. <a target="_blank" rel="noopener" href="../forecasts/training/pipeline.py">Training graph</a> · <a target="_blank" rel="noopener" href="../forecasts/ONTOLOGY.md">Forecast identities</a></p></details>
+<details><summary>Promotion, rollback and interrupted writes</summary>
+<p>Give the release workflow sole write access to the alias. Serialize decisions per registered model. Record the expected predecessor, proposed version, fit fingerprint, policy revision, evidence, actor, reason and time in durable storage. Move the alias with <code>set_registered_model_alias</code>, read it back and record the outcome. A rollback uses the same path to select a previously approved, compatible version.</p>
+<p>A registration retry must discover an existing registration for the same training execution and fingerprint. A release interrupted after the alias write must reconcile its pending decision before another promotion. Conflicting predecessors require review. The issuer must reject an incomplete decision, missing model or invalid digest and retain the affected date and diagnostic. Previously issued editions replay from their pins even if the alias changes. <a target="_blank" rel="noopener" href="../forecasts/operations/README.md">Existing publication and retry contracts</a></p></details>
+<details><summary>Durable research and the transition from local stores</summary>
+<p>Track accepted research and informative failures centrally, including metrics, predictions, reports, motivating proposal, decision and reproducible code and environment references. Preserve required Metaflow artifacts and run metadata remotely or export them with the retained run. Verify links from a second machine. Local caches and disposable debugging runs can expire.</p>
+<p>Inventory existing local MLflow and Metaflow histories alongside S3 fit receipts. Import retained records with their original identifiers and dates, map any new IDs, and check artifact counts and hashes. Report missing evidence per run. Seed the first approved alias from an explicitly identified fit after matching its historical outputs. Keep historical editions readable by their original S3 pins. Switch the live issuer only after a parallel replay resolves the same fit and prices. The dated month record remains provenance for its fit; the alias owns approval.</p></details>
+<details><summary>Provisioning and access</summary>
+<p>Use the forecast infrastructure deployment to provision the app, private artifact storage and scoped access. Researchers log runs and candidates, the releaser manages approvals, and issuers read versions and artifacts. Connect laptop and Batch clients to the same app with IAM credentials. Check the region, managed app version, AWS plugin and project’s pinned MLflow client together before rollout. Measure cold-start latency against the 11:15 Berlin delivery deadline and document incremental cost and recovery of registry metadata as well as S3 files. <a target="_blank" rel="noopener" href="../forecasts/infra/aws/README.md">Infrastructure owner</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/sagemaker/latest/dg/mlflow-track-experiments.html">AWS client integration</a></p></details>
+</section>
+<section><h2>Acceptance from a clean machine</h2>
+<ol>
+<li>Find a retained research run and an informative failure through the app. Follow their evidence after making the original local stores unavailable. Reconcile each pre-migration run against the inventory.</li>
+<li>Register a candidate from the monthly job. Load the numbered version from a second machine and reproduce the reference request within its recorded tolerance. Retry registration after an interrupted response and recover the same candidate.</li>
+<li>Exercise a passing routine refit, a fit with missing inputs, and a material quality regression. Only the passing fit advances. A changed pipeline requires the reviewed historical comparison. The operator can retrieve the reason and affected dates for each rejection.</li>
+<li>Race two approvals and interrupt one after the alias write. Recover one ordered history with a verifiable active version. Roll back, then replay an edition issued before rollback and one issued under the older S3-only format.</li>
+<li>Witness a scheduled issue and independent read by 11:15 Berlin. Inspect one quarter for its model version, exact input editions and both sets of quantiles. Exercise a registry outage and month rollover and verify that the dated result identifies any missed issue.</li>
+</ol><p><strong>Open for approval before automatic promotion:</strong> the quality metric and threshold, held-out period, and fit eligibility after a failed monthly rollover. The first implementation milestone is a managed-app compatibility trial with one existing bundle, one registration, and one clean-machine replay.</p>
+<p><a target="_blank" rel="noopener" href="../coppersushi-wiki/forecasting-system-design.md">Forecast release principles</a> · <a target="_blank" rel="noopener" href="../forecasts/execution/README.md">Research execution</a> · <a target="_blank" rel="noopener" href="../forecasts/README.md">Forecast workflows</a></p></section>
+</main></body></html>

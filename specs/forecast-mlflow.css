@@ -1,0 +1,13 @@
+main { max-width: 1000px; padding-bottom: 4rem; }
+section { margin-top: 2.8rem; }
+p, li { max-width: 78ch; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.3rem; padding: 0; list-style: none; }
+.steps li { border-top: 2px solid var(--teal); padding-top: .75rem; }
+.steps strong { display: block; }
+li + li { margin-top: .45rem; }
+.steps li { margin: 0; }
+details { border-top: 1px solid var(--line); padding: 1rem 0; }
+summary { color: var(--accent); cursor: pointer; font-weight: bold; }
+details p:first-of-type { margin-top: .8rem; }
+code { overflow-wrap: anywhere; }
+@media (max-width: 660px) { .steps { grid-template-columns: 1fr; } }
