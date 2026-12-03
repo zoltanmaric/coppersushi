@@ -26,7 +26,7 @@ Training publishes the model and seasonal reference for each window. A selective
 
 ## Score an issued forecast
 
-Select `score_issued_forecast` in Kedro-Viz. Follow the witnessed edition and the selected truth snapshot into `issued_quarters_with_actuals`, then follow that matched result into `issued_forecast_scores`. Use the [issued scoring command](execution/README.md#tracked-forecast-execution) to supply those inputs and publish the scores.
+Select `score_issued_forecast` in Kedro-Viz. Follow the witnessed edition and the selected truth snapshot into `issued_quarters_with_actuals`, then follow that matched result into `issued_forecast_scores`. Use the [issued scoring command](execution/README.md#issued-forecast-scores) to supply those inputs and publish the scores.
 
 ## Evaluate saved model versions
 

@@ -1,6 +1,6 @@
 # Forecast MLflow App
 
-The SageMaker MLflow App tracks forecast runs and model versions. Its dedicated private S3 bucket retains artifact versions. The compatibility trial registers a historical fit in the `de-lu-day-ahead-trial` collection and replays its numbered version through the same issuer used by Batch.
+The SageMaker MLflow App tracks forecast runs and model versions. Its dedicated private S3 bucket retains artifact versions. The Batch worker calls the App for model metadata and transfers artifact bytes directly with S3. The compatibility trial registers a historical fit in the `de-lu-day-ahead-trial` collection and replays its numbered version through the same issuer used by Batch.
 
 ### Registry and issuance
 
@@ -9,8 +9,9 @@ flowchart TB
     monthly["Monthly Batch fit"] -->|"Lock registry writes"| source[("Forecast operations · S3")]
     source -->|"Pinned method approval"| monthly
     monthly -->|"Register and approve"| app["SageMaker MLflow App"]
-    app -->|"Persist model artifacts"| artifacts[("Private versioned S3")]
-    app -->|"Resolve champion and load numbered bundle"| daily["Daily Batch issuer"]
+    monthly -->|"Upload model bundle"| artifacts[("MLflow artifacts · private versioned S3")]
+    app -->|"Champion and artifact location"| daily["Daily Batch issuer"]
+    artifacts -->|"Download numbered model bundle"| daily
     daily -->|"Retain version selection and forecast"| source
     source -->|"Read pinned selection and forecast"| witness["Independent Batch reader"]
 ```
@@ -21,7 +22,9 @@ flowchart TB
 flowchart TB
     source[("Forecast operations · S3")] -->|"Pinned historical fit"| trial["Trial registration"]
     trial -->|"Register trial version"| app["SageMaker MLflow App"]
-    app -->|"Load numbered model"| replay["Forecast issuer in a fresh process"]
+    trial -->|"Upload model bundle"| artifacts[("MLflow artifacts · S3")]
+    app -->|"Numbered version and artifact location"| replay["Forecast issuer in a fresh process"]
+    artifacts -->|"Download model bundle"| replay
     source -->|"Pinned snapshot"| replay
     replay -->|"Reproduced quantiles"| compare["Compare identical delivery quarters"]
     oracle["Saved November 24 forecast"] -->|"Expected quantiles"| compare

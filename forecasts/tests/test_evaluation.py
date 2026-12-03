@@ -110,10 +110,10 @@ class EvaluationTests(unittest.TestCase):
                        source_update_utc=cutoff(day) + timedelta(days=1))
         complete = pa.Table.from_pylist([*prices, revised], schema=SCHEMAS["prices"])
         incomplete = pa.Table.from_pylist(prices[1:], schema=SCHEMAS["prices"])
-        settings = Mock(spec=Settings, mlflow_app="http://tracking.invalid")
+        settings = Mock(spec=Settings, mlflow_app="http://tracking.invalid", replay=None)
         snapshot = Path("snapshot")
         manifest = {"snapshot_id": snapshot_id}
-        with (patch("forecasts.execution.issued_quality.read", return_value=edition),
+        with (patch("forecasts.execution.issued_quality.read", return_value=edition) as read_edition,
               patch("forecasts.execution.issued_quality.read_local", side_effect=[
                   (manifest, {"prices": complete}), (manifest, {"prices": incomplete}),
               ]) as read_snapshot,
@@ -130,6 +130,11 @@ class EvaluationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"truth snapshot {snapshot_id} lacks 1 outcomes, first"):
                 record_quality(settings, day, snapshot)
             client.create_run.assert_called_once()
+            read_edition.reset_mock()
+            settings.replay = "historical"
+            with self.assertRaisesRegex(ValueError, "witnessed live edition"):
+                record_quality(settings, day, snapshot)
+            read_edition.assert_not_called()
 
     def test_delivery_date_at_configuration_boundary(self) -> None:
         from forecasts.settings import CONFIG_LOADER_ARGS, CONFIG_LOADER_CLASS

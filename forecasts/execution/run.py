@@ -148,14 +148,25 @@ def run_flow(directory: Path, snapshot: Path) -> None:
                     from forecasts.execution.workflow_evidence import retain_workflow
 
                     client = tracking_client()
-                    if run_id_file.is_file():
-                        retain_workflow(client, mlflow_run, f"ForecastEvaluation/{run_id_file.read_text().strip()}")
-                    else:
+                    if not run_id_file.is_file():
                         client.set_tag(mlflow_run, "metaflow_evidence", "workflow did not start")
+                        return
+                    pathspec = f"ForecastEvaluation/{run_id_file.read_text().strip()}"
+                    client.set_tag(mlflow_run, "metaflow_run", pathspec)
+                    try:
+                        retain_workflow(client, mlflow_run, pathspec)
+                    except Exception as archival_error:
+                        try:
+                            client.set_tag(mlflow_run, "metaflow_evidence",
+                                           f"unavailable: {type(archival_error).__name__}")
+                        except Exception as tracking_error:
+                            archival_error.add_note(f"Could not record archival status: {tracking_error}")
+                        raise
+                    client.set_tag(mlflow_run, "metaflow_evidence", "retained")
 
                 try:
                     subprocess.run(invocation, cwd=code, env=env, check=True)
-                except subprocess.CalledProcessError as error:
+                except BaseException as error:
                     try:
                         retain_evidence()
                     except Exception as archival_error:

@@ -6,11 +6,9 @@
 
 Resuming the backtest step runs feature construction, training and evaluation again. Use direct Metaflow resume only for debugging in a disposable tracking store. Resuming at tracking reuses the saved report and the original MLflow parent run. It creates new comparison runs, so a retry after partial logging can duplicate comparisons. A parent already marked failed keeps that status even if the retry succeeds. For a result you intend to retain, start a fresh tracked run through the forecast launcher.
 
-Retained runs require `FORECAST_MLFLOW_APP` set to the [managed tracking URI](../infra/aws/mlflow/README.md). MLflow retains the run files, comparison scores, and the Metaflow run with its referenced artifacts. Use `--exploratory` for disposable local tracking. A clean checkout can restore a retained execution by its forecast run ID.
+Retained runs require `FORECAST_MLFLOW_APP` set to the [managed tracking URI](../infra/aws/mlflow/README.md). MLflow retains the run files, comparison scores, and the Metaflow run with its referenced artifacts. Use `--exploratory` for disposable local tracking. A clean checkout can restore a completed execution by its forecast run ID. For a failed retained execution, inspect the available artifacts under `run/`, the Metaflow archive under `metaflow/` and the evidence status tags in the App.
 
 Migrate selected legacy executions with `python -m forecasts.execution.migrate_tracking ORIGINAL_MLFLOW_RUN_ID ...`. Set `FORECAST_DATA_ROOT` to the original store during migration. The command keeps original run IDs and timestamps, copies comparisons and artifacts, and verifies checksums before recording successful migration. Missing Metaflow evidence remains visible on the imported run.
-
-When realised prices are available in a verified snapshot, use `python -m forecasts.execution.issued_quality --config-pin PIN --delivery-date YYYY-MM-DD --truth-snapshot SNAPSHOT` to record weighted interval score, median error, 50% and 95% interval coverage and interval widths. The [issued scoring graph](../evaluation/issued.py) matches the saved edition to the latest realised price for each UTC quarter and requires complete coverage. The command records the resulting scores in MLflow with the saved model version and truth snapshot.
 
 ## Run and reproduce
 
@@ -33,6 +31,8 @@ pixi run --locked mlflow ui --backend-store-uri "sqlite:///${FORECAST_DATA_ROOT:
 pixi run --locked python -m forecasts.review_views --run MLFLOW_RUN_ID
 ```
 
+For retained runs, keep `FORECAST_MLFLOW_APP` set and pass `--url` with the base URL of the opened App web UI, up to its `/#/` fragment. For a disposable run, unset `FORECAST_MLFLOW_APP` and use the local UI above.
+
 Use the parent execution’s MLflow ID. The command installs the versioned [shared views](review-views.json) and prints links to its method comparisons, ordered by weighted interval score, and the experiment’s execution history. Comparison durations measure result logging. The parent duration spans orchestration and computation.
 
 ```sh
@@ -40,3 +40,7 @@ pixi run --locked python -m forecasts.review --run MLFLOW_RUN_ID --conclusion "$
 ```
 
 The conclusion provides `result`, `limitations`, `decision` and optional `evidence_artifacts` or `evidence_status`. The command saves it under `research/conclusion.json` by default and updates the run’s Notes. Use the [viewer](../web/README.md) to explore a saved run.
+
+## Issued forecast scores
+
+When realised prices are available in a verified snapshot, use `python -m forecasts.execution.issued_quality --config-pin PIN --delivery-date YYYY-MM-DD --truth-snapshot SNAPSHOT` to record weighted interval score, median error, 50% and 95% interval coverage and interval widths. The [issued scoring graph](../evaluation/issued.py) matches the saved edition to the latest realised price for each UTC quarter and requires complete coverage. The command records the resulting scores in MLflow with the saved model version and truth snapshot.

@@ -32,8 +32,8 @@ class ReplayModel(PythonModel):
                 params: dict[str, Any] | None = None) -> list[str]:
         editions = []
         with TemporaryDirectory() as temporary:
-            output = Path(temporary) / "edition.json"
-            for request in model_input:
+            for index, request in enumerate(model_input):
+                output = Path(temporary) / f"edition-{index}.json"
                 day = date.fromisoformat(request.delivery_date)
                 if not issue_day(day, Path(request.snapshot), self.bundle, output, replay=True):
                     raise ValueError(f"Replay missed {day}: {output.read_text()}")

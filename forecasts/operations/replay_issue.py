@@ -33,7 +33,7 @@ def replay_issued(settings: Settings, day: date, image_repository: str) -> dict[
             or receipt_object.published_at >= settings.deadline(day)):
         raise ValueError(f"Witness receipt does not verify the saved issue for {day}")
     fit_day = date.fromisoformat(json.loads(edition.data)["fit_month"])
-    registration = _read_registration(store, day)
+    registration = _read_registration(store, day, required=True) if settings.mlflow_app is not None else None
     if registration is None:
         pointer = store.get(fit_record_path(fit_day))
     else:

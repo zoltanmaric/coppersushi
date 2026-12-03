@@ -1,6 +1,7 @@
 """Frozen definitions, source isolation and retained reproduction attempts."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -109,6 +110,57 @@ class ExecutionTests(unittest.TestCase):
         frozen_proposal = Path(client.download_artifacts(tracked.info.run_id, 'research/proposal.md'))
         self.assertEqual(frozen_proposal.read_text(), 'Frozen evaluation proposal')
         self.assertEqual((self.execution / 'marker.txt').read_text(), 'edited checkout')
+
+    def test_failed_shared_run_retains_outputs_and_archival_status(self) -> None:
+        (self.execution / 'flow.py').write_text(FLOW.replace(
+            'a = p.parse_args()', """p.add_argument('--run-id-file')
+a = p.parse_args()
+import os
+Path(a.run_id_file).write_text('123')
+if os.environ.get('FIXTURE_RETAIN_WORKFLOW') == 'true':
+    task = Path(os.environ['METAFLOW_DATASTORE_SYSROOT_LOCAL'], '.metaflow',
+                'ForecastEvaluation', '123', 'backtest', '1')
+    task.mkdir(parents=True)
+    (task / 'stderr.log').write_text('missing verified price labels')
+""") + '\nraise SystemExit(7)\n')
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Test',
+                        '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'Failing fixture'], check=True)
+        client = tracking.local_tracking_client()
+        client.create_experiment('germany-luxembourg', artifact_location=(self.root / 'shared').as_uri())
+        for archive in ('false', 'true'):
+            with (self.subTest(archive=archive),
+                  patch.object(run, '_restore_runtime', return_value=[sys.executable]),
+                  patch.object(tracking, 'tracking_client', return_value=client),
+                  patch.object(run, 'tracking_client', return_value=client),
+                  patch.dict(os.environ, FORECAST_MLFLOW_APP='arn:aws:sagemaker:test',
+                             FIXTURE_RETAIN_WORKFLOW=archive)):
+                directory, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    run.run_flow(directory, self.root / 'snapshot')
+                self.assertEqual(error.exception.returncode, 7)
+                shutil.rmtree(directory)
+                if archive == 'true':
+                    shutil.rmtree(self.root / 'data/metaflow')
+                experiment = client.get_experiment_by_name('germany-luxembourg')
+                assert experiment is not None
+                tracked, = client.search_runs([experiment.experiment_id],
+                                              filter_string=f"tags.forecast_run = '{directory.name}'")
+                self.assertEqual(tracked.info.status, 'FAILED')
+                self.assertEqual(tracked.data.tags['failure_exit_code'], '7')
+                self.assertEqual(tracked.data.tags['run_evidence'], 'retained')
+                self.assertEqual(tracked.data.tags['metaflow_run'], 'ForecastEvaluation/123')
+                artifacts = Path(client.download_artifacts(tracked.info.run_id, 'run'))
+                self.assertEqual((artifacts / 'executed.txt').read_text(), 'frozen version')
+                self.assertTrue((artifacts / 'code.tar').is_file())
+                if archive == 'true':
+                    self.assertEqual(tracked.data.tags['metaflow_evidence'], 'retained')
+                    package = client.download_artifacts(tracked.info.run_id, 'metaflow/workflow.tar.gz')
+                    with tarfile.open(package) as evidence:
+                        stderr = evidence.extractfile('ForecastEvaluation/123/backtest/1/stderr.log')
+                        assert stderr is not None
+                        self.assertEqual(stderr.read(), b'missing verified price labels')
+                else:
+                    self.assertEqual(tracked.data.tags['metaflow_evidence'], 'unavailable: FileNotFoundError')
 
     def test_changed_frozen_definitions_are_rejected_before_install(self) -> None:
         directory, _ = run.prepare(self.repo / 'forecasts/run-config.json', proposal=self.proposal)

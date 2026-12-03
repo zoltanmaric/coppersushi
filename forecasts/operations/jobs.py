@@ -424,12 +424,14 @@ def _selection_path(day: date) -> str:
     return f"fits/selections/{day.isoformat()}.json"
 
 
-def _read_registration(store: Artifacts, day: date) -> "Registration | None":
+def _read_registration(store: Artifacts, day: date, *, required: bool = False) -> "Registration | None":
     from forecasts.operations.registry import Registration
 
     try:
         selected = store.get(_selection_path(day))
     except MissingArtifact:
+        if required:
+            raise
         return None
     return Registration.model_validate_json(selected.data)
 
@@ -521,7 +523,7 @@ def _validate_edition(raw: bytes, settings: Settings, day: date, fit: FitAuthori
 def _read_candidate(store: Artifacts, settings: Settings, day: date) -> tuple[StoredObject, daily.IssuedEdition | daily.ReconstructedEdition, Report]:
     # Resolve the fit before the final GET so processing the forecast and its receipt can
     # begin as soon as the response body has been consumed.
-    registration = _read_registration(store, day) if settings.mlflow_app is not None else None
+    registration = _read_registration(store, day, required=True) if settings.mlflow_app is not None else None
     pointer, fit, _ = _resolve_fit(store, settings, scheduled_fit_date(day),
                                    pin=registration.fit if registration is not None else None)
     candidate = store.get(_issue_path(day))

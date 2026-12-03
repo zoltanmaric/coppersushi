@@ -25,6 +25,8 @@ from forecasts.pipeline_registry import register_pipelines
 
 def record_quality(settings: Settings, day: date, snapshot: Path) -> str:
     """Track model and reference quality against an explicitly chosen truth snapshot."""
+    if settings.replay is not None:
+        raise ValueError("Issued quality requires a witnessed live edition")
     if settings.mlflow_app is None:
         raise ValueError("Quality tracking requires a registry-enabled release")
     edition = read(settings, day)

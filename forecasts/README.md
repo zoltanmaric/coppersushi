@@ -30,6 +30,10 @@ flowchart TD
     training --> version[("Published model version")]
     version --> inference["Inference · forecast a delivery day"]
     snapshot -->|Eligible price history| inference
+    editions[("Witnessed editions · S3")] --> issuedScore["Score issued forecast"]
+    snapshot -->|Realised price revisions| issuedScore
+    issuedScore -->|Scores and evidence links| tracking["SageMaker MLflow App"]
+    click issuedScore "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md#issued-forecasts"
     click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#backtest-with-a-new-snapshot"
     click evaluate "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md"
@@ -67,7 +71,9 @@ flowchart TB
     inputs --> issue["Daily Batch issuer · Kedro inference"]
     fit -->|Retain fitted bundle| models[("Fit evidence · S3")]
     fit -->|Register and approve| app["SageMaker MLflow App"]
-    app -->|Eligible champion / numbered bundle| issue
+    app -->|Eligible champion and artifact location| issue
+    fit -->|Upload registry bundle| artifacts[("MLflow artifacts · S3")]
+    artifacts -->|Download numbered bundle| issue
     issue -->|Pin first eligible version| pins[("Dated version selections · S3")]
     pins -->|Reuse pinned version| issue
     models -->|Bundle for S3-only releases| issue

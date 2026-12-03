@@ -3,11 +3,12 @@ import argparse
 import base64
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 import time
 import zlib
 
-from forecasts.execution.tracking import tracking_client
+from forecasts.execution.tracking import retained_run, tracking_client
 
 
 def install(run_id: str, base_url: str) -> None:
@@ -16,13 +17,10 @@ def install(run_id: str, base_url: str) -> None:
     if importlib.metadata.version('mlflow') != config['mlflow_version']:
         raise ValueError('Verify the saved-view format with the installed MLflow version first')
     client = tracking_client()
-    experiment = client.get_experiment_by_name(config['experiment_name'])
-    if experiment is None:
-        raise ValueError('Load the local forecast tracking records before installing review views')
-    execution = client.get_run(run_id)
-    if (execution.info.experiment_id != experiment.experiment_id
-            or execution.data.tags.get('record_type') != 'execution'):
+    execution = retained_run(client, run_id)
+    if execution.data.tags.get('record_type') != 'execution':
         raise ValueError('Choose a forecast execution run, not a comparison child')
+    experiment = client.get_experiment(execution.info.experiment_id)
     config['views']['run-review']['state']['searchFilter'] = (
         f"tags.`mlflow.parentRunId` = '{execution.info.run_id}'")
     links = {}
@@ -47,10 +45,12 @@ def install(run_id: str, base_url: str) -> None:
 def main() -> None:
     """Install forecast review views from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--url', default='http://127.0.0.1:5001')
+    parser.add_argument('--url', help='Base URL of the MLflow web UI')
     parser.add_argument('--run', required=True, help='MLflow execution run to review')
     args = parser.parse_args()
-    install(args.run, args.url)
+    if args.url is None and os.environ.get('FORECAST_MLFLOW_APP'):
+        parser.error('--url is required for the managed MLflow web UI')
+    install(args.run, args.url or 'http://127.0.0.1:5001')
 
 
 if __name__ == '__main__':

@@ -870,3 +870,7 @@ Recorded how [shared Kedro plugin and validation guidance](price-forecasting/for
 ## [2026-12-03] update | Dated forecast fit selection and issued scores
 
 [DE–LU operation](price-forecasting/germany-luxembourg.md#operation) records how a same-month replacement affects future issues. The [issued scoring workflow](../forecasts/WORKFLOWS.md#score-an-issued-forecast) exposes the truth join and scoring in Kedro-Viz.
+
+## [2026-12-03] verification | Retained forecast failures
+
+[Research history](price-forecasting/forecast-infrastructure.md#research-history) records that failed runs preserve their available outputs. The regression retrieves them after deleting the original run directory and checks both successful and failed Metaflow archival.

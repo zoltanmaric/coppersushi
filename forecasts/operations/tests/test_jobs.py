@@ -14,14 +14,16 @@ from unittest.mock import patch
 from uuid import UUID
 
 from botocore.exceptions import ClientError
+from mlflow.pyfunc import PythonModelContext
 
 from coppersushi.pipelines.market_data.resolution import Evidence, FORECAST_POLICY, PublishedPrice
+from forecasts import daily
 from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
-from forecasts.operations import jobs
+from forecasts.operations import jobs, registry, replay_issue
 from forecasts.operations.approval import MethodApproval
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin, ReleaseBusy, release_lock, sha256
 
@@ -68,6 +70,27 @@ class VersionedS3:
         return ObjectPin(bucket=bucket, key=key, version_id=version, sha256=hashlib.sha256(data).hexdigest())
 
 
+class TestReplayModel(TestCase):
+    def test_batch_can_replay_the_same_delivery_date_twice(self) -> None:
+        def issue(day: date, snapshot: Path, bundle: Path, output: Path, *, replay: bool) -> bool:
+            self.assertTrue(replay)
+            self.assertEqual(bundle, Path("bundle"))
+            daily._write_edition(output, {"day": day.isoformat(), "snapshot": str(snapshot)})
+            return True
+
+        model = registry.ReplayModel()
+        context = PythonModelContext({"bundle": "bundle"}, {})
+        model.load_context(context)
+        day = "2026-12-01"
+        with patch.object(registry, "issue_day", side_effect=issue):
+            editions = model.predict(context, [
+                registry.ReplayRequest(delivery_date=day, snapshot="first"),
+                registry.ReplayRequest(delivery_date=day, snapshot="second"),
+            ])
+        self.assertEqual([json.loads(edition) for edition in editions],
+                         [{"day": day, "snapshot": "first"}, {"day": day, "snapshot": "second"}])
+
+
 class TestOperations(TestCase):
     def setUp(self) -> None:
         self.day = date(2026, 12, 1)
@@ -111,6 +134,39 @@ class TestOperations(TestCase):
             witnessed = jobs.witness(settings, self.day, self.trace)
             self.assertEqual(witnessed["fit_receipt"]["registration"], original.model_dump(mode="json"))
             fetch.assert_not_called()
+
+    def test_edition_authority_follows_original_release_mode(self) -> None:
+        managed = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        key = f"fits/selections/{self.day.isoformat()}.json"
+        self._publish_issue()
+        with self.assertRaisesRegex(MissingArtifact, key):
+            jobs.witness(managed, self.day, self.trace)
+        jobs.witness(self.settings, self.day, self.trace)
+
+        repository = "example.dkr.ecr.eu-west-1.amazonaws.com/forecast"
+        with patch.object(replay_issue.subprocess, "run") as docker:
+            with self.assertRaisesRegex(MissingArtifact, key):
+                replay_issue.replay_issued(managed, self.day, repository)
+            docker.assert_not_called()
+        with self.assertRaisesRegex(MissingArtifact, key):
+            jobs.read(managed, self.day)
+
+        # A stray selection cannot override an edition issued by a legacy S3-only release.
+        self.s3.stage(self.bucket, key, b"not a selection for this release")
+        self.assertNotIn("registration", jobs.read(self.settings, self.day)["fit_receipt"])
+
+        def replay_container(command: list[str], *, check: bool) -> None:
+            self.assertTrue(check)
+            mount = command[command.index("--mount") + 1]
+            root = Path(mount.removeprefix("type=bind,source=").removesuffix(",target=/replay"))
+            self.assertTrue((root / "issued.json").is_file())
+            (root / "verification.json").write_text('{"prices": 0.0, "reference": 0.0}')
+
+        with patch.object(replay_issue.subprocess, "run", side_effect=replay_container):
+            self.assertEqual(replay_issue.replay_issued(self.settings, self.day, repository),
+                             {"prices": 0.0, "reference": 0.0})
 
     def test_registry_outage_and_failed_rollover_leave_dated_misses(self) -> None:
         from forecasts.operations import registry

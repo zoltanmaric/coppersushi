@@ -36,13 +36,33 @@ def record_execution(directory: Path, config: RunConfig) -> Iterator[str]:
     try:
         yield run_id
     except BaseException as error:
-        interrupted = isinstance(error, (KeyboardInterrupt, SystemExit)) or (
-            isinstance(error, subprocess.CalledProcessError) and error.returncode in (-2, -15, 130, 143))
-        client.set_tag(run_id, "failure_type", type(error).__name__)
-        client.set_terminated(run_id, status="KILLED" if interrupted else "FAILED")
+        try:
+            _record_failure(client, run_id, directory, error)
+        except Exception as tracking_error:
+            error.add_note(f"Could not record the failed MLflow outcome: {tracking_error}")
         raise
     else:
         client.set_terminated(run_id)
+
+
+def _record_failure(client: MlflowClient, run_id: str, directory: Path, error: BaseException) -> None:
+    interrupted = isinstance(error, (KeyboardInterrupt, SystemExit)) or (
+        isinstance(error, subprocess.CalledProcessError) and error.returncode in (-2, -15, 130, 143))
+    status = "KILLED" if interrupted else "FAILED"
+    try:
+        client.set_tag(run_id, "failure_type", type(error).__name__)
+        if isinstance(error, subprocess.CalledProcessError):
+            client.set_tag(run_id, "failure_exit_code", str(error.returncode))
+        if os.environ.get("FORECAST_MLFLOW_APP") is not None:
+            try:
+                client.log_artifacts(run_id, str(directory), artifact_path="run")
+            except Exception as upload_error:
+                error.add_note(f"Could not retain failed forecast artifacts: {upload_error}")
+                client.set_tag(run_id, "run_evidence", f"unavailable: {type(upload_error).__name__}")
+            else:
+                client.set_tag(run_id, "run_evidence", "retained")
+    finally:
+        client.set_terminated(run_id, status=status)
 
 
 def record_comparisons(directory: Path, config: RunConfig, report: Report, metaflow_run: str, mlflow_run: str) -> None:

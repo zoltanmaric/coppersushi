@@ -77,7 +77,7 @@ flowchart TB
     inputs --> batch["DE–LU forecast · AWS Batch"]
     research -->|Retained runs and artifacts| app["SageMaker MLflow App"]
     batch -->|Register and approve fitted versions| app
-    app -->|Approved version and bundle| batch
+    app -->|Approved version and artifact location| batch
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
     operations -->|Edition and first-read receipt| reader["Forecast reader"]
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
