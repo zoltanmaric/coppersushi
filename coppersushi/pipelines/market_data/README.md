@@ -13,9 +13,13 @@ flowchart TB
     Runtime -->|Publisher, day and zones| Caller
     Scheduler -->|Dropped invocations| Alarm["Delivery alarm · CloudWatch"]
     Alarm -->|Delivery failure alarm| Alerts["Operator alerts · SNS"]
-    Runtime -->|Routed ENTSO-E and JAO failures| Route["EventBridge failure rule"]
-    Route -->|Actionable or unknown failure| Alerts
-    Runtime -->|Direct SNS destinations| Alerts
+    Runtime -->|Exhausted invocations| Route["EventBridge"]
+    Archive -->|Edition creation| Route
+    Route -->|Actionable failures and edition events| Incidents["Incident handler · Lambda"]
+    Archive -->|Archived diagnostics and validated editions| Incidents
+    Incidents -->|Incident state and pending email| State[("Incident table · DynamoDB")]
+    State -->|Pending email| Notify["Email sender · Lambda"]
+    Notify -->|Alarm and recovery| Alerts
     Consumer["Price consumer"]
     subgraph Market["Market data · Python library"]
         Caller["Publisher collector"]
@@ -33,7 +37,10 @@ flowchart TB
     Consumer -->|Delivery day, zones, cutoff and source policy| Resolver
     Archive -->|Receipts, eligible editions and diagnostics| Resolver
     Resolver -->|Quarter-hour prices and evidence, or failure reasons| Consumer
+    click Incidents "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#collector-incident-emails"
 ```
+
+The [operator runbook](../../infra/lambda/README.md#collector-incident-emails) owns incident routing, recovery and email delivery. The diagram shows the incident route when enabled.
 
 The [collector](data_sources/collect_market_editions.py) checks the publisher’s saved cooldown before each request. An active cooldown defers the poll.
 

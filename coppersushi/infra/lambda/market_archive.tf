@@ -23,7 +23,11 @@ variable "route_jao_failures" {
 }
 
 locals {
-  filter_timeouts      = { entsoe = var.route_entsoe_failures, jao = var.route_jao_failures }
+  filter_timeouts = { entsoe = var.route_entsoe_failures, jao = var.route_jao_failures }
+  market_actionable_conditions = [
+    { detail = { requestContext = { condition = [{ exists = false }, { "anything-but" = "RetriesExhausted" }] } } },
+    { detail = { responsePayload = { errorType = [{ exists = false }, { "anything-but" = ["EntsoeReadTimeoutOnly", "PublisherReadTimeoutOnly"] }] } } }
+  ]
   market_async_retries = 2
   market_publishers    = var.market_collector_image_uri == null ? toset([]) : toset(["entsoe", "electricity_maps", "smard", "jao"])
   market_windows = {
@@ -96,10 +100,15 @@ resource "aws_lambda_function_event_invoke_config" "market_archive" {
   maximum_retry_attempts = local.market_async_retries
   destination_config {
     on_failure {
-      destination = lookup(local.filter_timeouts, each.key, false) ? aws_cloudwatch_event_bus.entsoe_failures[0].arn : var.market_collector_alert_topic_arn
+      destination = (var.route_market_incidents || lookup(local.filter_timeouts, each.key, false)) ? aws_cloudwatch_event_bus.entsoe_failures[0].arn : var.market_collector_alert_topic_arn
     }
   }
-  depends_on = [aws_cloudwatch_event_target.entsoe_alert, aws_cloudwatch_metric_alarm.entsoe_delivery]
+  depends_on = [
+    terraform_data.market_incident_activation,
+    aws_cloudwatch_event_target.entsoe_alert,
+    aws_cloudwatch_event_target.market_edition,
+    aws_cloudwatch_metric_alarm.entsoe_delivery,
+  ]
 }
 
 resource "aws_iam_role_policy" "market_schedule" {
@@ -161,11 +170,8 @@ resource "aws_cloudwatch_event_rule" "entsoe_alert" {
   count          = var.market_collector_image_uri == null ? 0 : 1
   name           = "coppersushi-entsoe-actionable-failure"
   event_bus_name = aws_cloudwatch_event_bus.entsoe_failures[0].name
-  event_pattern = jsonencode({
-    "$or" = [
-      { detail = { requestContext = { condition = [{ exists = false }, { "anything-but" = "RetriesExhausted" }] } } },
-      { detail = { responsePayload = { errorType = [{ exists = false }, { "anything-but" = ["EntsoeReadTimeoutOnly", "PublisherReadTimeoutOnly"] }] } } }
-    ]
+  event_pattern = var.route_market_incidents ? jsonencode(local.market_failure_pattern) : jsonencode({
+    "$or" = local.market_actionable_conditions
   })
 }
 
@@ -190,13 +196,27 @@ resource "aws_cloudwatch_event_target" "entsoe_alert" {
   count          = var.market_collector_image_uri == null ? 0 : 1
   rule           = aws_cloudwatch_event_rule.entsoe_alert[0].name
   event_bus_name = aws_cloudwatch_event_bus.entsoe_failures[0].name
-  arn            = var.market_collector_alert_topic_arn
-  role_arn       = aws_iam_role.entsoe_alert[0].arn
-  depends_on     = [aws_iam_role_policy.entsoe_alert]
+  # Replace the ARN under the existing target ID during cutover.
+  arn      = var.route_market_incidents ? aws_lambda_function.market_incident["handler"].arn : var.market_collector_alert_topic_arn
+  role_arn = var.route_market_incidents ? null : aws_iam_role.entsoe_alert[0].arn
+  dynamic "dead_letter_config" {
+    for_each = var.route_market_incidents && local.market_incidents_configured ? [aws_sqs_queue.market_incident_dead_letter[0].arn] : []
+    content {
+      arn = dead_letter_config.value
+    }
+  }
+  depends_on = [
+    terraform_data.market_incident_activation,
+    aws_iam_role_policy.entsoe_alert,
+    aws_lambda_permission.market_incident,
+    aws_sqs_queue_policy.market_incident_dead_letter,
+    aws_lambda_function_event_invoke_config.market_incident,
+    aws_lambda_event_source_mapping.market_incident_notifications,
+  ]
 }
 
 resource "aws_cloudwatch_metric_alarm" "entsoe_delivery" {
-  for_each = var.market_collector_image_uri == null ? {} : {
+  for_each = var.market_collector_image_uri == null ? {} : merge({
     destination = {
       alarm_name  = "coppersushi-market-entsoe-destination-failed"
       description = "Lambda could not deliver an exhausted ENTSO-E event. Inspect the asynchronous invocation destination."
@@ -213,12 +233,20 @@ resource "aws_cloudwatch_metric_alarm" "entsoe_delivery" {
     }
     alert_delivery = {
       alarm_name  = "coppersushi-market-entsoe-alert-delivery-failed"
-      description = "EventBridge could not forward an actionable market collector failure to SNS. Inspect the rule target and its publishing role."
+      description = "EventBridge could not forward an actionable market collector failure. Inspect the rule target and its permissions."
       namespace   = "AWS/Events"
       metric      = "FailedInvocations"
       dimensions  = { EventBusName = aws_cloudwatch_event_bus.entsoe_failures[0].name, RuleName = aws_cloudwatch_event_rule.entsoe_alert[0].name }
     }
-  }
+    }, local.market_incidents_configured ? {
+    for publisher, fn in aws_lambda_function.market_archive : "${publisher}_destination" => {
+      alarm_name  = "coppersushi-market-${publisher}-destination-failed"
+      description = "Lambda could not deliver an exhausted ${publisher} event. Inspect the asynchronous invocation destination."
+      namespace   = "AWS/Lambda"
+      metric      = "DestinationDeliveryFailures"
+      dimensions  = { FunctionName = fn.function_name }
+    } if !contains(["entsoe", "jao"], publisher)
+  } : {})
   alarm_name          = each.value.alarm_name
   alarm_description   = each.value.description
   namespace           = each.value.namespace
