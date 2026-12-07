@@ -24,7 +24,7 @@ Research evaluation and reproduction run locally. Monthly fitting and daily issu
 
 Researchers collect frozen training snapshots and store them in S3. Keep approved fits, retained experiments, and the metadata and artifacts needed to understand or reproduce them accessible from another authorized machine. Local disk serves as workspace for caches, temporary intermediates and disposable runs. The [MLflow release spec](../../specs/forecast-mlflow.html) defines the adoption checks.
 
-The shared market archive has a separate, opt-in collection schedule. EventBridge Scheduler invokes one Lambda per publisher to preserve responses and validated editions in private S3. For failure and recovery email, see the [market archive runbook](../../coppersushi/infra/lambda/README.md#collector-incident-emails).
+The shared market archive has a separate, opt-in collection schedule. EventBridge Scheduler invokes one Lambda per publisher to preserve responses and validated editions in private S3. The [market archive runbook](../../coppersushi/infra/lambda/README.md#market-archive-collection) covers collection and its [failure and recovery emails](../../coppersushi/infra/lambda/README.md#collector-incident-emails).
 
 | Technology | Responsibility |
 |---|---|
