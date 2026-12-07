@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Market collector recovery emails</title>
+  <link rel="stylesheet" href="../theme/article.css">
+  <link rel="stylesheet" href="market-data-editions.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#overview">COPPER SUSHI <span>/ MARKET DATA</span></a>
+  <span class="status">PROPOSED</span>
+</header>
+<main>
+  <div class="intro" id="overview">
+    <h1>Market collector <em>recovery emails</em></h1>
+    <p class="dek">Email once when a collector exhausts its retries. Email again when that publisher archives the missing delivery day for the affected zone.</p>
+  </div>
+  <h2>What you would have received</h2>
+  <p>CloudWatch recorded these SMARD events on December 7, 2026 for DE–LU delivery on December 8. Times are CET. The recovery email illustrates the proposed behavior.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Time</th><th scope="col">Evidence</th><th scope="col">Email</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">14:03</th><td>The original poll and both retries failed. The feed was missing all 96 prices.</td><td><strong>ALARM</strong> · SMARD · DE–LU · Dec 8</td></tr>
+        <tr><th scope="row">14:30</th><td>The next scheduled poll archived 96 validated prices.</td><td><strong>RECOVERED</strong> · SMARD · DE–LU · Dec 8</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h2>When the alert changes</h2>
+  <ul>
+    <li><strong>Open.</strong> The first actionable exhausted invocation opens an incident for each affected publisher, delivery date and zone. ENTSO-E and JAO keep their existing verified read-timeout filters. If a failure has no reliable zone evidence, use the whole requested scope and explain that in the email.</li>
+    <li><strong>Stay open.</strong> Repeated failures update the same incident. An empty or partial edition, another publisher's prices, a cooldown, and a quiet polling window leave the incident open.</li>
+    <li><strong>Recover.</strong> Close the incident once a later archived edition covers the expected market intervals for that scope. For JAO, check the interval grid of its Core spread dataset. The alert covers delivery-day availability. Downstream price resolution still checks the borders and anchors it needs.</li>
+  </ul>
+  <p>Apply this to SMARD, ENTSO-E, Electricity Maps and JAO. Both emails use the current operator SNS subscription and show the publisher, delivery date, scope, timestamp and supporting attempt or invocation ID.</p>
+
+  <h2>How AWS verifies recovery</h2>
+  <ol>
+    <li>Route exhausted Lambda invocations through the market EventBridge bus. Route S3 creation events for validated edition objects to the same incident handler. A separate edition event lets one zone recover even when another zone in its invocation still fails.</li>
+    <li>The handler validates the invocation or edition identity and reads the relevant diagnostics or archive records. Validate the stored interval grid against the delivery day, including daylight-saving changes. When event arrival order differs from evidence order, use archive evidence and the failed attempt timestamp. An older event cannot reopen a resolved incident.</li>
+    <li>Write the incident transition and its pending email together in DynamoDB using conditional writes. Deliver pending transitions to the existing SNS topic and retain failed sends for retry. Give each transition a stable ID to suppress repeat processing. Standard SNS can redeliver after an ambiguous send, so the email includes that ID.</li>
+  </ol>
+  <p>CloudWatch can send email on alarm transitions. A time-window alarm on Lambda errors alone would lack evidence that the affected date and zone were published. The incident record ties recovery to the archive. Keep the existing Scheduler and alert-delivery health alarms. <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html" target="_blank" rel="noopener">CloudWatch state notifications</a> · <a href="../coppersushi/infra/lambda/README.md#market-archive-collection" target="_blank" rel="noopener">Market archive runbook</a></p>
+
+  <h2>Checks before switching email routes</h2>
+  <ul>
+    <li>Replay an exhausted invocation, repeated failures, an empty edition and a complete edition. Observe one opening and one recovery transition. Repeat for all four publishers and check that another date, zone or publisher cannot close the incident.</li>
+    <li>Replay duplicate and reordered events, a multi-zone poll and a short and long daylight-saving day. Confirm the transition history and each email's archive evidence.</li>
+    <li>Exercise the timeout filters, an unscoped failure and a failed notification delivery. Confirm that actionable failures stay visible and failed sends can be retried.</li>
+    <li>Review the Terraform plan for archive and subscription preservation. Send labeled failure and recovery test emails through the configured SNS route before replacing the collector's existing direct failure emails.</li>
+  </ul>
+  <p>Update the repository's market collection overview, the <a href="../coppersushi/pipelines/market_data/README.md" target="_blank" rel="noopener">market data component diagram</a> and the operator runbook with the implemented event and state paths.</p>
+</main>
+</body>
+</html>
