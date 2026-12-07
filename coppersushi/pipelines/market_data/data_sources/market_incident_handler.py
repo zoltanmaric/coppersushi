@@ -224,7 +224,7 @@ def _deliver(client: _TableClient, sns: _TopicClient, table: str, topic: str, ke
             ConditionExpression="transition_id = :id",
             ExpressionAttributeValues={
                 ":id": {"S": str(record)},
-                ":sent": {"S": datetime.now(UTC).isoformat()},
+                ":sent": {"S": datetime.now(tz=UTC).isoformat()},
                 ":message": {"S": response["MessageId"]},
             },
         )
