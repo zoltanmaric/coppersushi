@@ -129,6 +129,12 @@ resource "aws_sns_topic_policy" "alerts" {
         "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-entsoe-destination-failed",
         "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-jao-destination-failed",
         "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-entsoe-alert-delivery-failed",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-electricity_maps-destination-failed",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-smard-destination-failed",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-incidents-dead-letter",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-incidents-handler-destination-failed",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-incidents-notify-destination-failed",
+        "arn:aws:cloudwatch:${var.region}:${data.aws_caller_identity.current.account_id}:alarm:coppersushi-market-edition-delivery-failed",
       ] }
     }
   }] })

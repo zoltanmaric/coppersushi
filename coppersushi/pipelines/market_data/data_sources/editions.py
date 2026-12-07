@@ -1,6 +1,7 @@
 """Publish immutable publisher editions and read every edition eligible at a cutoff."""
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
+import re
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -59,15 +60,37 @@ def read_editions(client: "S3Client", bucket: str, day: date,
     return sorted(editions, key=lambda entry: entry[0].key)
 
 
+def read_edition(client: "S3Client", bucket: str, key: str, *, etag: str,
+                 version_id: str | None = None) -> tuple[PublishedEdition, list[PriceRow | SpreadRow]]:
+    """Read the exact edition identified by an S3 creation event and match its landed receipt."""
+    if not re.fullmatch(rf"market-data/editions/v{SCHEMA_VERSION}/\d{{4}}-\d{{2}}-\d{{2}}/[0-9a-f-]{{36}}\.parquet", key):
+        raise ValueError("Invalid market edition object key")
+    if version_id is None:
+        response = client.get_object(Bucket=bucket, Key=key)
+    else:
+        response = client.get_object(Bucket=bucket, Key=key, VersionId=version_id)
+    with response["Body"] as stream:
+        if response["ETag"].strip('"') != etag or (version_id is not None and response.get("VersionId") != version_id):
+            raise ValueError(f"S3 creation event does not match the edition object at {key}")
+        receipt, rows = _decode_edition(key, stream.read(), response.get("Metadata", {}))
+    if receipt != read_attempt(client, bucket, receipt.attempt_id):
+        raise ValueError(f"Edition differs from its raw receipt at {key}")
+    edition = PublishedEdition(receipt=receipt, key=key, published_at=response["LastModified"])
+    return edition, rows
+
+
 def _read_edition(client: "S3Client", bucket: str, key: str) -> tuple[ResponseReceipt, list[PriceRow | SpreadRow]]:
     response = client.get_object(Bucket=bucket, Key=key)
     with response["Body"] as stream:
-        data = stream.read()
+        return _decode_edition(key, stream.read(), response.get("Metadata", {}))
+
+
+def _decode_edition(key: str, data: bytes, metadata: Mapping[str, str]) -> tuple[ResponseReceipt, list[PriceRow | SpreadRow]]:
     try:
         receipt, rows = decode_table(data)
     except (PolarsError, SchemaError, ValueError) as error:
         raise ValueError(f"Invalid Parquet edition at {key}: {error}") from error
-    if key != _edition_key(receipt) or response.get("Metadata", {}) != _metadata(receipt):
+    if key != _edition_key(receipt) or metadata != _metadata(receipt):
         raise ValueError(f"Incorrect edition identity at {key}")
     return receipt, rows
 

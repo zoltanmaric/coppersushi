@@ -1,0 +1,38 @@
+{
+  "version": "0",
+  "id": "15033a2c-fcf2-4249-b422-7b6ead14dd10",
+  "detail-type": "Lambda Function Invocation Result - Failure",
+  "source": "lambda",
+  "account": "123456789012",
+  "time": "2026-11-19T10:14:00Z",
+  "region": "eu-central-1",
+  "resources": [
+    "arn:aws:lambda:eu-central-1:123456789012:function:coppersushi-trial-market-entsoe",
+    "arn:aws:events:eu-central-1:123456789012:event-bus/coppersushi-entsoe-failures"
+  ],
+  "detail": {
+    "version": "1.0",
+    "timestamp": "2026-11-19T10:14:00.503Z",
+    "requestContext": {
+      "requestId": "c1b31989-447d-4559-9031-a99d7d48e3d6",
+      "functionArn": "arn:aws:lambda:eu-central-1:123456789012:function:coppersushi-trial-market-entsoe:$LATEST",
+      "condition": "RetriesExhausted",
+      "approximateInvokeCount": 3
+    },
+    "requestPayload": {
+      "publisher": "entsoe",
+      "zones": ["DE-LU", "AT"],
+      "scheduled_at": "2026-11-19T10:08:00Z",
+      "day_offset": 1
+    },
+    "responseContext": {
+      "statusCode": 200,
+      "executedVersion": "$LATEST",
+      "functionError": "Unhandled"
+    },
+    "responsePayload": {
+      "errorType": "RuntimeError",
+      "errorMessage": "Market poll failed attempts: 8720953a-d49b-4c72-8667-7228d9887b13\nFailed market polls: entsoe 2026-11-20 DE-LU attempt 8720953a-d49b-4c72-8667-7228d9887b13: HTTP 527: provider-private-response"
+    }
+  }
+}

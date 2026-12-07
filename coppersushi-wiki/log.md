@@ -890,3 +890,7 @@ The [accepted baseline](price-forecasting/research/baseline-review.md#execution-
 ## [2026-12-03] decision | CI-gated adoption of Zaprega main
 
 [Agent workflow design](agent-workflow-design.md) records the consumer-side CI gate. The updater keeps a reviewed Git diff for each adoption and the merge applies only to the tested pull request head.
+
+## [2026-12-07] design | Market collector recovery emails
+
+[Forecast infrastructure](price-forecasting/forecast-infrastructure.md) links the shared archive's incident contract. Recovery requires a complete edition for the same publisher, delivery date and zone. Production rollout remains pending.

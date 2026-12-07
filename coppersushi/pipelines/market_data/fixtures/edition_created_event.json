@@ -1,0 +1,25 @@
+{
+  "version": "0",
+  "id": "18a75702-152b-47de-a68b-812d4df97c9b",
+  "detail-type": "Object Created",
+  "source": "aws.s3",
+  "account": "123456789012",
+  "time": "2026-11-19T10:14:00Z",
+  "region": "eu-central-1",
+  "resources": ["arn:aws:s3:::test"],
+  "detail": {
+    "version": "0",
+    "event-version": "1.0",
+    "bucket": {"name": "test"},
+    "object": {
+      "key": "market-data/editions/v1/2026-11-20/8720953a-d49b-4c72-8667-7228d9887b13.parquet",
+      "size": 3352,
+      "etag": "4ced3e9694b9300c33cbb87c7e35842a",
+      "sequencer": "617f08299329d189"
+    },
+    "request-id": "189F19CB7FB1B6A4",
+    "requester": "123456789012",
+    "source-ip-address": "192.0.2.1",
+    "reason": "PutObject"
+  }
+}

@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 
+FAILURE_ATTEMPTS_PREFIX = "Market poll failed attempts: "
+
+
 class PublisherReadTimeoutOnly(RuntimeError):
     """Verified upstream timeouts. EventBridge matches this exception name."""
 
@@ -54,6 +57,14 @@ class PollRequest(BaseModel):
             raise ValueError("Choose a fixed delivery day or a scheduled poll")
         return self
 
+    def auction_zones(self) -> tuple[AuctionZone, ...]:
+        """Resolve the default bidding zones for price polls."""
+        return self.zones or (("DE-LU",) if self.publisher == "smard" else get_args(AuctionZone))
+
+    def scopes(self) -> tuple[AuctionZone | Literal["CORE"], ...]:
+        """Resolve the affected archive scopes a collector can write."""
+        return ("CORE",) if self.publisher == "jao" else self.auction_zones()
+
     def day(self) -> date:
         """Resolve the delivery date in the market timezone."""
         if self.delivery_day is not None:
@@ -70,12 +81,11 @@ def handler(event: dict, context: _Invocation) -> dict:
     """Store every zone attempt before surfacing publisher failures to Lambda."""
     request = PollRequest.model_validate(event)
     day = request.day()
-    zones = request.zones or (("DE-LU",) if request.publisher == "smard" else get_args(AuctionZone))
     client = boto3.client("s3")
     bucket = os.environ["COPPERSUSHI_CACHE_BUCKET"]
     invocation_id = UUID(context.aws_request_id)
     try:
-        return _poll(client, bucket, request, day, zones, invocation_id)
+        return _poll(client, bucket, request, day, request.auction_zones(), invocation_id)
     except PublisherReadTimeoutOnly as error:
         # A previous execution may have died before it could archive its cause.
         # Suppression requires positive evidence for the entire retry budget.
@@ -109,7 +119,7 @@ def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
             try:
                 prior = read_invocation_failures(client, bucket, day, invocation_id)
             except (BotoCoreError, ClientError, OSError, HTTPException, ValueError) as error:
-                raise RuntimeError(f"Failed market polls: {_failure_details(actionable)}. "
+                raise RuntimeError(f"{_current_failure_message(actionable)}. "
                                    f"Cannot read earlier attempts for {invocation_id}: {error}") from error
             earlier = [failure for failure in prior if failure.attempt_id not in seen]
         _raise_failures(client, bucket, actionable, earlier)
@@ -153,10 +163,16 @@ def _failure_details(failures: list[AttemptOutcome]) -> str:
                      for f in failures)
 
 
+def _current_failure_message(failures: list[AttemptOutcome],
+                             earlier: list[AttemptOutcome] | None = None) -> str:
+    ids = ",".join(str(failure.attempt_id) for failure in failures + (earlier or []))
+    return f"{FAILURE_ATTEMPTS_PREFIX}{ids}\nFailed market polls: {_failure_details(failures)}"
+
+
 def _raise_failures(client: "S3Client", bucket: str, failures: list[AttemptOutcome],
                     earlier: list[AttemptOutcome] | None = None) -> None:
     if failures:
-        message = f"Failed market polls: {_failure_details(failures)}"
+        message = _current_failure_message(failures, earlier)
         if earlier:
             message += f". Earlier attempts: {_failure_details(earlier)}"
         evidence = failures + (earlier or [])

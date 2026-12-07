@@ -51,12 +51,17 @@ flowchart TB
     publishers -->|Auction prices and border spreads| collector
     collector -->|Raw receipts and validated editions| shared["Market data · private S3 archive"]
     shared -->|Archived timeout evidence| collector
+    collector -->|Exhausted polls| incidents["Collector incident alerts · Lambda and DynamoDB"]
+    shared -->|Published edition evidence| incidents
+    incidents -->|Alarm and recovery| email["Operator email · SNS"]
+    click incidents "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#collector-incident-emails"
     grid["Grid and constraint data"] --> critical["Critical Elements ⚡️"]
     networks["Solved networks"] -->|Power Flow preparation| power["Power Flow 🍣"]
     power -->|Static results| maps["Copper Sushi maps · CloudFront"]
     critical -->|Published market days| maps
     critical -->|Origin manifest and first-publication evidence| deadline["Publication deadline check · Lambda"]
-    deadline -->|Open gaps and heartbeat| alarm["CloudWatch alarms → SNS"]
+    deadline -->|Open gaps and heartbeat| alarm["CloudWatch alarms"]
+    alarm -->|Missed publication deadline| email
     click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#critical-elements-deadline-alarms"
     monitor["Website monitoring"] -->|Checks map pages| maps
     monitor -->|Checks article pages| blog["1.21 Gigawatts"]

@@ -299,6 +299,8 @@ def test_alert_identifies_earlier_failure_for_recovered_zone(monkeypatch, final_
     current, earlier = str(failed.value).split(". Earlier attempts: ")
     assert "HR attempt" in current and "BE attempt" not in current
     assert "BE attempt" in earlier and "HTTP 527" in earlier
+    first_be = earlier.split("BE attempt ", 1)[1].split(":", 1)[0]
+    assert first_be in current.splitlines()[0].removeprefix(market_collection_handler.FAILURE_ATTEMPTS_PREFIX).split(",")
 
 
 @pytest.mark.parametrize("evidence_error", ["incomplete_body", "failed_read", "failed_history"])
