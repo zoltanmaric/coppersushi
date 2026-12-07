@@ -150,8 +150,6 @@ resource "aws_lambda_function" "market_incident" {
   architectures = ["x86_64"]
   memory_size   = each.key == "handler" ? 2048 : 512
   timeout       = each.key == "handler" ? 300 : 30
-  # Serialize notification sends, including operator replays that overlap the stream.
-  reserved_concurrent_executions = each.key == "notify" ? 1 : -1
   image_config {
     command = ["coppersushi.pipelines.market_data.data_sources.market_incident_handler.${each.key}"]
   }

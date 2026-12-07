@@ -19,6 +19,8 @@ _LOG.setLevel(logging.INFO)
 _SERIALIZER = TypeSerializer()
 _DESERIALIZER = TypeDeserializer()
 _MARKET_TZ = ZoneInfo("Europe/Berlin")
+# The claim outlives the sender's 30-second Lambda timeout.
+_SEND_CLAIM_SECONDS = 60
 
 
 class _TableClient(Protocol):
@@ -215,21 +217,48 @@ def _deliver(client: _TableClient, sns: _TopicClient, table: str, topic: str, ke
     # DynamoDB Streams can deliver records for distinct transition keys out of
     # order. Send pending predecessors here so the stream can keep advancing.
     for transition in reversed(pending):
+        record = transition.transition_id
+        claim = _claim(client, table, key.scope, record)
+        if claim is None:
+            continue
         subject, message = _email(transition, test=test)
         response = sns.publish(TopicArn=topic, Subject=subject, Message=message)
-        record = transition.transition_id
         client.update_item(
             TableName=table, Key=_key(key.scope, str(record)),
-            UpdateExpression="SET sent_at = :sent, sns_message_id = :message",
-            ConditionExpression="transition_id = :id",
+            UpdateExpression="SET sent_at = :sent, sns_message_id = :message REMOVE claim_token, claim_until",
+            ConditionExpression="claim_token = :token",
             ExpressionAttributeValues={
-                ":id": {"S": str(record)},
+                ":token": {"S": str(claim)},
                 ":sent": {"S": datetime.now(tz=UTC).isoformat()},
                 ":message": {"S": response["MessageId"]},
             },
         )
         _LOG.info("market_incident_sent scope=%s transition_id=%s sns_message_id=%s",
                   key.scope, record, response["MessageId"])
+
+
+def _claim(client: _TableClient, table: str, scope: str, record: UUID) -> UUID | None:
+    claim = uuid4()
+    now = int(datetime.now(tz=UTC).timestamp())
+    try:
+        client.update_item(
+            TableName=table, Key=_key(scope, str(record)),
+            UpdateExpression="SET claim_token = :token, claim_until = :expiry",
+            ConditionExpression="attribute_exists(transition_id) AND attribute_type(sent_at, :pending) "
+                                "AND (attribute_not_exists(claim_until) OR claim_until <= :now)",
+            ExpressionAttributeValues={
+                ":token": {"S": str(claim)}, ":pending": {"S": "NULL"},
+                ":now": {"N": str(now)}, ":expiry": {"N": str(now + _SEND_CLAIM_SECONDS)},
+            },
+        )
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        saved = _Transition.model_validate(_get(client, table, scope, str(record)))
+        if saved.sent_at is not None:
+            return None
+        raise RuntimeError(f"Market alert send already claimed for {scope}/{record}") from None
+    return claim
 
 
 def _email(transition: _Transition, *, test: bool) -> tuple[str, str]:

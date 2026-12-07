@@ -49,8 +49,17 @@ class IncidentTable:
 
     def update_item(self, *, TableName, Key, UpdateExpression, ConditionExpression, ExpressionAttributeValues):
         item = self.items[self.key(Key)]
-        assert item["transition_id"] == ExpressionAttributeValues[":id"]
-        item["sent_at"] = ExpressionAttributeValues[":sent"]
+        values = ExpressionAttributeValues
+        if UpdateExpression.startswith("SET claim_token"):
+            if item["sent_at"] != {"NULL": True} or (
+                "claim_until" in item and int(item["claim_until"]["N"]) > int(values[":now"]["N"])
+            ):
+                raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "UpdateItem")
+            item.update(claim_token=values[":token"], claim_until=values[":expiry"])
+        else:
+            assert item.pop("claim_token") == values[":token"]
+            item.pop("claim_until")
+            item["sent_at"] = values[":sent"]
 
     def transitions(self):
         return [key for key, item in self.items.items() if "transition_id" in item]
@@ -64,10 +73,13 @@ class EmailTopic:
     def __init__(self) -> None:
         self.outbox = []
         self.unavailable = False
+        self.before_publish = None
 
     def publish(self, *, TopicArn, Subject, Message):
         if self.unavailable:
             raise OSError("SNS unavailable")
+        if self.before_publish:
+            self.before_publish()
         self.outbox.append((Subject, Message))
         return {"MessageId": str(uuid4())}
 
@@ -164,6 +176,8 @@ def test_delivery_retries_and_respects_the_previous_email(services):
     assert stream(recovered, alarm) == failure
     assert sns.outbox == []
     sns.unavailable = False
+    assert stream(recovered, alarm) == failure
+    table.items[alarm]["claim_until"] = {"N": "0"}
     assert stream(recovered, alarm) == {"batchItemFailures": []}
     scope, record = recovered
     alerts.notify({"scope": scope, "record": record}, None)
@@ -193,3 +207,15 @@ def test_delayed_complete_edition_closes_incident_before_newer_failure(services)
     assert stream(*table.transitions()) == {"batchItemFailures": []}
     assert [subject.split()[0] for subject, _ in sns.outbox] == ["[ALARM]", "[RECOVERED]", "[ALARM]"]
     assert third["evidence_id"] in sns.outbox[-1][1]
+
+def test_concurrent_sender_cannot_publish_the_same_transition(services):
+    table, sns = services
+    apply(observe("failure", 0))
+    alarm, = table.transitions()
+
+    def competing_sender():
+        assert stream(alarm) == {"batchItemFailures": [{"itemIdentifier": "1"}]}
+
+    sns.before_publish = competing_sender
+    assert stream(alarm) == {"batchItemFailures": []}
+    assert len(sns.outbox) == 1

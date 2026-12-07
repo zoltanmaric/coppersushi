@@ -257,7 +257,7 @@ aws dynamodb scan --table-name coppersushi-market-incidents \
   --expression-attribute-names '{"#scope":"scope","#record":"record"}'
 ```
 
-Invoke `coppersushi-trial-market-incidents-notify` synchronously with `{"scope":"publisher/YYYY-MM-DD/zone","record":"<transition ID>"}`. The sender publishes pending predecessors first. If another sender invocation is running, retry after it finishes. Confirm the sender log and each table row's `sent_at` and `sns_message_id` before clearing the queue message. These mark acceptance by SNS. Check the subscription separately when SNS accepted a message and it did not arrive in the inbox.
+Invoke `coppersushi-trial-market-incidents-notify` synchronously with `{"scope":"publisher/YYYY-MM-DD/zone","record":"<transition ID>"}`. The sender publishes pending predecessors first. A pending sender claim expires after one minute. If a send is already claimed, wait for the sender to finish or for the claim to expire before retrying. Confirm the sender log and each table row's `sent_at` and `sns_message_id` before clearing the queue message. These mark acceptance by SNS. Check the subscription separately when SNS accepted a message and it did not arrive in the inbox.
 
 ### Inspect and verify collection
 
