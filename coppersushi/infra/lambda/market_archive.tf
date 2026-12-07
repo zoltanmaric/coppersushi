@@ -173,6 +173,12 @@ resource "aws_cloudwatch_event_rule" "entsoe_alert" {
   event_pattern = var.route_market_incidents ? jsonencode(local.market_failure_pattern) : jsonencode({
     "$or" = local.market_actionable_conditions
   })
+  lifecycle {
+    precondition {
+      condition     = !var.route_market_incidents || length(jsonencode(local.market_failure_pattern)) <= 2048
+      error_message = "The market incident EventBridge pattern must fit the 2,048-character rule quota."
+    }
+  }
 }
 
 resource "aws_iam_role" "entsoe_alert" {

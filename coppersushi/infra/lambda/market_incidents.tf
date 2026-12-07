@@ -33,19 +33,11 @@ locals {
     source        = ["lambda"]
     "detail-type" = ["Lambda Function Invocation Result - Failure"]
     resources     = local.market_failure_arns
-    # Keep functionArn within each OR branch. EventBridge otherwise replaces
-    # an inner condition on this path with the rule's outer condition.
+    # Scope the rule once by resource. Repeat the function ARN only to
+    # distinguish publishers that bypass the optional timeout filters.
     "$or" = concat([
       { detail = { requestContext = { functionArn = local.market_failure_unfiltered } } }
-      ], [
-      for condition in local.market_actionable_conditions : {
-        detail = merge(condition.detail, {
-          requestContext = merge(try(condition.detail.requestContext, {}), {
-            functionArn = local.market_failure_arns
-          })
-        })
-      }
-    ])
+    ], local.market_actionable_conditions)
   }
 }
 
