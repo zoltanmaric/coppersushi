@@ -17,9 +17,8 @@ for (const url of episodes) {
   )
     throw Error("Expected selected map links for one delivery day: " + url);
 }
-for (const ext of ["mp4", "gif"])
-  if (fs.existsSync(output + "." + ext))
-    throw Error("Output already exists: " + output + "." + ext);
+const gif = output + ".gif";
+if (fs.existsSync(gif)) throw Error("Output already exists: " + gif);
 const dir = fs.mkdtempSync(
   path.join(path.dirname(path.resolve(output)), ".critical-elements-"),
 );
@@ -204,64 +203,22 @@ const dir = fs.mkdtempSync(
     }
     await client.send("Page.stopScreencast");
     await client.detach();
-    fs.writeFileSync(
-      dir + "/frames.txt",
-      frames
-        .map(
-          ([f, t], i) =>
-            "file '" +
-            path.basename(f) +
-            "'\nduration " +
-            (i + 1 < frames.length
-              ? Math.max(0.015, frames[i + 1][1] - t)
-              : 2.5),
-        )
-        .join("\n") +
-        "\nfile '" +
-        path.basename(frames.at(-1)[0]) +
-        "'\n",
-    );
-    execFileSync("ffmpeg", [
-      "-v",
-      "error",
-      "-n",
-      "-f",
-      "concat",
-      "-safe",
-      "0",
-      "-i",
-      dir + "/frames.txt",
-      "-vf",
-      "fps=10,pad=ceil(iw/2)*2:ceil(ih/2)*2",
-      "-c:v",
-      "libx264",
-      "-crf",
-      "13",
-      "-pix_fmt",
-      "yuv420p",
-      "-movflags",
-      "+faststart",
-      path.join(dir, "report.mp4"),
-    ]);
-    execFileSync("ffmpeg", [
-      "-v",
-      "error",
-      "-n",
-      "-i",
-      path.join(dir, "report.mp4"),
-      "-filter_complex",
-      "fps=5,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
-      "-loop",
-      "0",
-      path.join(dir, "report.gif"),
-    ]);
-    fs.linkSync(path.join(dir, "report.mp4"), output + ".mp4");
-    try {
-      fs.linkSync(path.join(dir, "report.gif"), output + ".gif");
-    } catch (error) {
-      fs.unlinkSync(output + ".mp4");
-      throw error;
+    // Keep at most five frames per second. Assign idle time to the displayed frame.
+    const timeline = new Map();
+    for (const [file, timestamp] of frames) {
+      const tick = Math.round((timestamp - frames[0][1]) * 5);
+      timeline.set(tick, file);
     }
+    const selected = [...timeline];
+    const args = [];
+    for (const [index, [tick, file]] of selected.entries()) {
+      const next = selected[index + 1];
+      const centiseconds = next ? (next[0] - tick) * 20 : 250;
+      args.push("-delay", String(centiseconds), file);
+    }
+    const staged = path.join(dir, "report.gif");
+    execFileSync("magick", [...args, "+dither", "-colors", "256", "-layers", "Optimize", "-loop", "0", staged]);
+    fs.linkSync(staged, gif);
   } finally {
     await b.close();
     fs.rmSync(dir, { recursive: true, force: true });
