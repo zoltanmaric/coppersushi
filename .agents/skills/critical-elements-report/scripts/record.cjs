@@ -189,9 +189,17 @@ const dir = fs.mkdtempSync(
       }
       last = pos;
       await p.waitForTimeout(600);
-      console.log("hover", await p.locator(".hoverlayer").allTextContents());
-      if (!(await p.locator(".hoverlayer").textContent()).trim())
-        throw Error("Missing tooltip for " + id);
+      const tooltipMatches = await p.evaluate((constraint) => {
+        const plot = document.querySelector(".js-plotly-plot");
+        const visible = plot.querySelector(".hoverlayer")?.textContent.trim();
+        if (!visible) return false;
+        return plot._hoverdata?.some((point) => {
+          const ids = String(point.customdata ?? "").split(",");
+          return ids.includes(constraint);
+        }) ?? false;
+      }, id);
+      if (!tooltipMatches)
+        throw Error("Tooltip does not identify " + id + " at " + p.url());
       await p.waitForTimeout(3200);
     }
     await client.send("Page.stopScreencast");
