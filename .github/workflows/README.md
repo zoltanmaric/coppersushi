@@ -64,4 +64,4 @@ sends email or applies AWS resources. The production browser journeys are not CI
 
 ## PR review checklist
 
-The read-only [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Open its job summary for the current answer digest and reviewer boxes. An independent reviewer copies them into one approving review on the current head and checks each answer they accept. The shared action reads PR metadata and the repository does not need to configure a reviewer account.
+The read-only [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Open its job summary for the current answer digest and reviewer boxes. The reviewer copies the verdict, digest and boxes into one submitted review on the current head. The PR author’s account can submit a Comment review with all eight boxes checked, or report blocking concerns with a standalone `Checklist verdict: changes requested` line. The shared action reads PR metadata and the repository does not need to configure a reviewer account.

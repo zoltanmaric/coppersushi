@@ -20,4 +20,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: zoltanmaric/zaprega/.github/actions/review-checklist@7f536c0bc3f2ab645cde92f4e2de584a15caa97c
+      - uses: zoltanmaric/zaprega/.github/actions/review-checklist@10cc2a306a167ada2a82bee9863ce73c329114d9
