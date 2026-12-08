@@ -44,45 +44,61 @@ Clone with `GIT_LFS_SKIP_SMUDGE=1` to skip the files, e.g. to run only the tests
 
 ## System design
 
+### Map publication
+
 ```mermaid
 flowchart TB
     collector["Market collector · AWS Lambda"] -->|Poll by delivery day| publishers["Market publishers"]
     publishers -->|Auction prices and border spreads| collector
     collector -->|Raw receipts and validated editions| shared["Market data · private S3 archive"]
     shared -->|Archived timeout evidence| collector
+    collector -->|Exhausted polls| incidents["Collector incident alerts · Lambda and DynamoDB"]
+    shared -->|Published edition evidence| incidents
+    incidents -->|Alarm and recovery| email["Operator email · SNS"]
+    click incidents "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#collector-incident-emails"
     grid["Grid and constraint data"] --> critical["Critical Elements ⚡️"]
     networks["Solved networks"] -->|Power Flow preparation| power["Power Flow 🍣"]
     power -->|Static results| maps["Copper Sushi maps · CloudFront"]
     critical -->|Published market days| maps
     critical -->|Origin manifest and first-publication evidence| deadline["Publication deadline check · Lambda"]
-    deadline -->|Open gaps and heartbeat| alarm["CloudWatch alarms → SNS"]
+    deadline -->|Open gaps and heartbeat| alarm["CloudWatch alarms"]
+    alarm -->|Missed publication deadline| email
     click deadline "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#critical-elements-deadline-alarms"
     monitor["Website monitoring"] -->|Checks map pages| maps
     monitor -->|Checks article pages| blog["1.21 Gigawatts"]
     shared -->|Prices and spreads| critical
-    snapshot["Frozen forecast snapshot"] --> backtest["Historical backtest · local"]
-    backtest -->|Features and trained versions| saved_models[("Saved backtest artifacts")]
-    saved_models --> evaluation["Evaluate model versions · local"]
-    snapshot -->|Price actuals| evaluation
-    snapshot -->|Monthly training and snapshot replay| forecast["DE–LU workflows · AWS Batch"]
-    shared -->|Training prices, daily issue and replay| forecast
-    forecast -->|Monthly bundles and daily editions| issued["Forecast operations · private S3"]
-    issued -->|Versioned edition and first-read receipt| reader["Forecast reader"]
-    click issued "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
     click shared "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/market_data/README.md"
     click critical "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/cnec/README.md"
     click power "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/powerflow/README.md"
     click monitor "https://github.com/zoltanmaric/coppersushi/blob/main/monitoring/README.md"
     click blog "https://github.com/zoltanmaric/coppersushi/blob/main/121gigawatts/hosting/README.md"
-    click backtest "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md"
-    click evaluation "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/evaluation/README.md"
-    click forecast "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/README.md"
-    click snapshot "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click maps "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/README.md"
+```
+
+### Day-ahead forecast
+
+```mermaid
+flowchart TB
+    inputs[("Market archive and frozen snapshots")] --> research["Tracked forecast research"]
+    inputs --> batch["DE–LU forecast · AWS Batch"]
+    research -->|Run metadata and scores| app["SageMaker MLflow App"]
+    research -->|Retained artifacts| artifacts[("MLflow artifacts · private S3")]
+    batch -->|Register and approve fitted versions| app
+    app -->|Approved version and artifact location| batch
+    batch -->|Upload model bundles| artifacts
+    artifacts -->|Download approved bundle| batch
+    batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
+    operations -->|Edition and first-read receipt| reader["Forecast reader"]
+    click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
+    click research "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md"
+    click batch "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/README.md"
+    click app "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/mlflow/README.md"
+    click reader "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
 ```
 
 Components: [Ghost hosting](121gigawatts/hosting/README.md), [CNEC browser](coppersushi/frontend/README.md), [publication](coppersushi/pipelines/cnec/README.md),
 [market data](coppersushi/pipelines/market_data/README.md), [daily forecast](forecasts/README.md),
+[forecast registry and tracking](forecasts/infra/aws/mlflow/README.md),
 [grid catalog](coppersushi/pipelines/grid/README.md), [OPF](coppersushi/pipelines/powerflow/README.md).
 Prepared CNEC data is independent of request-time Python calculations. CloudFront serves the static CNEC shell and prepared files from private S3; OPF uses the same static hosting boundary.
 The local Flask server previews those same files.
@@ -93,7 +109,7 @@ part of the repository:
 
 - [`AGENTS.md`](AGENTS.md) holds the rules the agents follow here. Every directory with rules of its own
   has one.
-- [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke. The wiki skill, pull-request skill and its supporting skills come from [Zaprega](https://github.com/zoltanmaric/zaprega). Its deployed files are checked in, so a fresh clone works in both Codex and Claude. Run `apm update --yes` to refresh the lockfile and skills from the Zaprega revision selected in `apm.yml`. CI requires the selector `zoltanmaric/zaprega#main` before merge. After updating Zaprega, run `cp .agents/skills/pull-request/references/pull_request_template.md .github/pull_request_template.md` to refresh the GitHub PR template. Every pull request checks the installed files and template. If the shared rules changed, [compile the instructions in scratch](https://github.com/zoltanmaric/zaprega/blob/921906a678d91108aeec7eede109a24e9e107912/README.md) and refresh the shared section in the root `AGENTS.md`.
+- [`.agents/skills/`](.agents/skills/) holds the skills those rules invoke. The wiki skill, pull-request skill and its supporting skills come from [Zaprega](https://github.com/zoltanmaric/zaprega). Its deployed files are checked in, so a fresh clone works in both Codex and Claude. [CI refreshes them when Zaprega main moves](.github/workflows/README.md#automatic-zaprega-updates). For a local refresh, run `apm update --yes` and `ruby .github/workflows/zaprega-sync.rb refresh`.
 - [`coppersushi-wiki/`](coppersushi-wiki/) holds domain knowledge and design decisions. [`specs/`](specs/) holds the working design specs.
 
 [Git hooks](git-hooks/README.md) owns the repository-wide checkout guard, its installer and tests.

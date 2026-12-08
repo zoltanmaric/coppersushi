@@ -8,7 +8,8 @@ from typing import Any
 
 import boto3
 
-from forecasts.operations.artifacts import ObjectPin
+from forecasts.operations.approval import require_method_approval
+from forecasts.operations.artifacts import Artifacts, ObjectPin
 from forecasts.operations.flow_inputs import deployed_config_pin, release_description, settings_from_pin
 from forecasts.provenance import ROOT
 
@@ -23,6 +24,9 @@ def main() -> None:
     args = parser.parse_args()
     pin = ObjectPin.model_validate_json(args.config_pin.read_bytes())
     settings = settings_from_pin(pin.model_dump_json(), scheduled_live="yes")
+    if settings.mlflow_app is not None:
+        require_method_approval(Artifacts(boto3.client("s3"), settings.bucket, None), settings,
+                                settings.config, settings.image_digest)
     if settings.publication_time is None:
         raise ValueError("A scheduled release needs an agreed Berlin publication time")
     terraform = json.loads(subprocess.check_output(

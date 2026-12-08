@@ -36,6 +36,27 @@ class TestRetry(TestCase):
         self.assertEqual(json.loads(json.loads(request["input"])["Parameters"]),
                          {"scheduled_at": scheduled, "scheduled_live": "yes"})
 
+    def test_replacement_requires_a_numbered_monthly_workflow_that_accepts_it(self) -> None:
+        scheduled = "2025-11-30T10:00:00Z"
+        reason = "Corrected archive evidence"
+        with self.assertRaisesRegex(ValueError, "numbered monthly workflow"):
+            retry_live(self.states, ARN, PIN, scheduled, replacement_reason=reason)
+        monthly = ARN.replace("DailyIssue", "MonthlyFit")
+        definition = self.states.describe_state_machine.return_value
+        definition["stateMachineArn"] = monthly
+        with self.assertRaisesRegex(ValueError, "does not support replacement"):
+            retry_live(self.states, monthly, PIN, scheduled, replacement_reason=reason)
+        self.states.start_execution.assert_not_called()
+        extra = json.loads(definition["definition"])
+        extra["States"]["start"]["Parameters"]["ContainerOverrides"]["Environment"][0]["Value"] = json.dumps(
+            json.loads(DEFAULTS) | {"replacement_reason": ""}
+        )
+        definition["definition"] = json.dumps(extra)
+        self.states.start_execution.return_value = {"executionArn": "started"}
+        self.assertEqual(retry_live(self.states, monthly, PIN, scheduled, replacement_reason=reason), "started")
+        request = json.loads(self.states.start_execution.call_args.kwargs["input"])
+        self.assertEqual(json.loads(request["Parameters"])["replacement_reason"], reason)
+
     def test_early_or_wrong_trigger_cannot_claim_an_edition(self) -> None:
         for at in ("2099-11-30T10:00:00Z", "2025-11-30T09:00:00Z"):
             with self.subTest(at=at), self.assertRaisesRegex(ValueError, "11:00 Berlin trigger"):

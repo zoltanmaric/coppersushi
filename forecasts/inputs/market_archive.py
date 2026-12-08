@@ -1,4 +1,5 @@
 """Use reader-visible market editions for the free-source price baseline."""
+from dataclasses import dataclass
 from datetime import date, datetime
 
 import boto3
@@ -6,25 +7,20 @@ import polars as pl
 from pandera.typing.polars import DataFrame
 
 from coppersushi.pipelines.market_data.data_sources.prices import resolve_day
-from coppersushi.pipelines.market_data.resolution import FORECAST_POLICY, PriceUnavailable
+from coppersushi.pipelines.market_data.resolution import DerivedPrice, FORECAST_POLICY, PriceUnavailable, PublishedPrice
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceHistory
 from forecasts.market import BERLIN
 
 
-class ArchiveHistory:
-    """Selected price history and its exact edition evidence for one decision."""
+@dataclass(frozen=True)
+class SelectedHistory:
+    """The price observations selected for a specific delivery day and cutoff."""
 
-    def __init__(self, bucket: str, day: date, cutoff: datetime) -> None:
-        self.day = day
-        self.cutoff = cutoff
-        client = boto3.client("s3")
-        self.results = [
-            result
-            for lag_day in required_lag_dates(day)
-            for result in resolve_day(client, bucket, lag_day, ("DE-LU",), cutoff, FORECAST_POLICY)
-        ]
+    day: date
+    cutoff: datetime
+    results: list[PublishedPrice | DerivedPrice | PriceUnavailable]
 
     def input_manifest(self) -> Report:
         return {"policy": FORECAST_POLICY.id, "cutoff": self.cutoff.isoformat(),
@@ -45,3 +41,15 @@ class ArchiveHistory:
             schema={"valid_utc": pl.Datetime("us", "UTC"), "price_eur_mwh": pl.Float64},
             orient="row",
         ))
+
+
+class ArchiveHistory(SelectedHistory):
+    """Select reader-visible price history for one forecast decision."""
+
+    def __init__(self, bucket: str, day: date, cutoff: datetime) -> None:
+        client = boto3.client("s3")
+        super().__init__(day, cutoff, [
+            result
+            for lag_day in required_lag_dates(day)
+            for result in resolve_day(client, bucket, lag_day, ("DE-LU",), cutoff, FORECAST_POLICY)
+        ])

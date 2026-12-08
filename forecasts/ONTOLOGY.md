@@ -28,6 +28,18 @@ One execution of the training workflow. The run produces a forecast model versio
 
 The saved price models and calibrated seasonal reference for one training window. The `model_version_id` begins with the first scheduled delivery date, followed by `de-lu-day-ahead` and a fingerprint suffix. The full fingerprint covers the saved files and training evidence. Replay retains the same ID. The publication record carries a separate UTC `published_at` timestamp so two publications for the same delivery month can be ordered. Training publishes model versions. A standalone evaluation reads the saved versions once and pins them for forecasting and scoring. Older forecasts used `fit_id`. [Version fingerprint](training/fit_records.py)
 
+## Training pipeline and configuration
+
+The versioned training steps and effective settings that define how to fit the forecast model. A routine refit runs the approved pipeline and configuration at a later cutoff and creates a new forecast model version.
+
+## Registered model
+
+The named collection in MLflow, `de-lu-day-ahead` for live issuance. Registering a fit adds a numbered model version and links it to the forecast fit fingerprint through its pinned fit record. The registry number identifies the registration. The forecast's `model_version_id` identifies the saved fit.
+
+## Candidate and approved model
+
+A candidate is a registered version under release validation. Promotion records the validation evidence and assigns MLflow's `champion` alias to the approved version. Rollback moves the alias to a previously approved version eligible for the delivery date. Each issued forecast retains its original numbered selection. [Forecast operations](operations/README.md)
+
 ## Selected model
 
 The prediction method that supplied the forecast in a particular row. The `selected_model` field identifies the method. The model version identifies the saved artifacts used for that forecast. [Forecast row](inference/prediction.py)

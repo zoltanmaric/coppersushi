@@ -36,7 +36,7 @@ The preliminary point-model experiment found that broader geography mattered mor
 
 ## Operation
 
-Fit once per delivery month using the labels available at the first issue cutoff. Reuse that bundle for each daily issue with fresh eligible prices. Each edition identifies its fit and snapshot. A historical reconstruction cannot establish on-time delivery. [Fit and issue](../../forecasts/README.md#on-demand-day-ahead-forecast).
+The scheduled fit uses the labels available at the first issue cutoff of the delivery month. Each daily issue saves its approved fit and uses fresh eligible prices. A replacement or rollback can change the fit for dates whose selection is still open. Each edition identifies its fit and snapshot. A historical reconstruction cannot establish on-time delivery. [Fit and issue](../../forecasts/README.md#on-demand-day-ahead-forecast).
 
 ### Continuation
 

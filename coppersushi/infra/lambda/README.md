@@ -231,6 +231,36 @@ Set `market_collector_alert_topic_arn` to a standard SNS topic in the collector 
 
 Each fresh poll gets a new attempt ID. During a cooldown the collector makes no publisher request. A Lambda retry uses its [original request ID](https://repost.aws/knowledge-center/lambda-function-async-delays) to find earlier failures from the same invocation. If one zone returned malformed data before another triggered the cooldown, the retry reports the malformed zone and its attempt ID. If a retry finds its own cooldown receipt without a completed diagnostic, it reports the unfinished archive write and the original attempt ID. Use that ID to find the failed operation in the initial invocation logs. A fully recorded throttle or an unrelated invocation defers quietly. A raw receipt alone means “response received; processing outcome unknown.” An `edition_published` event with zero rows identifies a validated empty response.
 
+### Collector incident emails
+
+With `route_market_incidents` enabled, SMARD, ENTSO-E, Electricity Maps and JAO share one incident workflow. It sends an **ALARM** email on the first actionable exhausted poll for each publisher, delivery date and zone. Repeat failures stay under the open alert. **RECOVERED** means a later edition from that publisher reached S3 with the complete expected interval grid for the same scope. JAO uses the Core spread interval grid. Individual borders are still checked by price resolution. Empty and partial editions, quiet periods, cooldowns and other publishers' editions leave the alert open. The existing verified read-timeout filters still apply when configured.
+
+The incident Lambda reads Lambda destination and S3 edition events from EventBridge. DynamoDB updates the state and queues each new email in one transaction. The sender records SNS acceptance before delivering subsequent transitions for that scope. A late edition can close the active incident and leave a newer failure open. The workflow retains the current state and the emails it issued. It does not reconstruct historical email pairs after newer evidence has superseded them. Standard SNS delivery can repeat if acceptance is ambiguous. Use the transition ID in the email to identify a repeat.
+
+#### Stage and switch the route
+
+1. From merged `main`, build the `market-collector` target and publish its immutable digest. Apply the monitoring topic policy for the new health alarms before staging. Set `market_incident_image_uri` and update `market_collector_image_uri` to that digest. Keep `route_market_incidents=false` for the first full saved plan and apply. Review the plan for archive, schedules and the existing alert subscription.
+2. Select a historical delivery date with a complete archived edition and a failure before it. Invoke `coppersushi-trial-market-incidents` synchronously with a native Lambda failure envelope, then with the S3 Object Created envelope for the archived edition. Add `"notification_test": true` at the top level of both envelopes. Use the private event and receipt details from that archive. The test scope is isolated from live incidents and both subjects start with `TEST`. Check the handler's transition logs, the sender's SNS acceptance logs and the two received emails. A repeated test of the same publisher, day and zone must use a later failure and complete edition, or use a different scope.
+3. Set `route_market_incidents=true` and review the full plan. Terraform checks the [EventBridge rule quota](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html) separately from pattern matching. Apply the plan, then check the collector destinations, EventBridge rule targets, stream event source mapping and existing transport alarms. Check the first actionable failure and matching recovery in the logs and inbox. To revert routing, set `route_market_incidents=false` and review and apply a full plan. Keep the incident image and table to preserve pending transitions and evidence.
+
+#### Recover a notification delivery
+
+Check the `coppersushi-market-incidents-dead-letter` queue when its alarm fires. For a failed EventBridge delivery, retry its original envelope with the incident handler. For an exhausted async incident-handler event, use its `requestPayload`. Check the table item for the scope before replay; older and repeated evidence is ignored.
+
+For a sender failure, find the pending transition using the sender log's scope and transition ID. If the sender did not run or its log expired, list pending table items. A stream dead-letter message itself carries stream coordinates.
+
+```sh
+aws dynamodb scan --table-name coppersushi-market-incidents \
+  --filter-expression 'attribute_exists(transition_id) AND attribute_type(sent_at, :pending)' \
+  --expression-attribute-values '{":pending":{"S":"NULL"}}' \
+  --projection-expression '#scope, #record, previous' \
+  --expression-attribute-names '{"#scope":"scope","#record":"record"}'
+```
+
+Invoke `coppersushi-trial-market-incidents-notify` synchronously with `{"scope":"publisher/YYYY-MM-DD/zone","record":"<transition ID>"}`. The sender publishes pending predecessors first. A pending sender claim expires after one minute. If a send is already claimed, wait for the sender to finish or for the claim to expire before retrying. Confirm the sender log and each table row's `sent_at` and `sns_message_id` before clearing the queue message. These mark acceptance by SNS. Check the subscription separately when SNS accepted a message and it did not arrive in the inbox.
+
+### Inspect and verify collection
+
 To witness a completed delivery day on demand, invoke each publisher's Lambda:
 `aws lambda invoke --function-name coppersushi-trial-market-entsoe --cli-binary-format raw-in-base64-out --payload '{"publisher":"entsoe","delivery_day":"2026-11-20"}' /tmp/market-poll-result.json`.
 Repeat with `electricity_maps`, `smard`, or `jao` in both the function name and payload.
@@ -277,14 +307,14 @@ For a new publisher cutover, deploy its collector image and rule before enabling
 Grant the topic's resource policy permission for the CloudWatch alarms
 `coppersushi-market-entsoe-destination-failed`, `coppersushi-market-jao-destination-failed` and
 `coppersushi-market-entsoe-alert-delivery-failed`, in addition to the product and scheduler alarms.
-The first two cover Lambda destination delivery. The third covers the shared rule's SNS target.
+The first two cover Lambda destination delivery. The third covers the shared rule's target.
 
 Verify a successful checker sample and evidence of product alarm entry, automatic recovery and a
 missing-check notification. Reuse verified rollout evidence while those alarm actions are unchanged.
 Use EventBridge's TestEventPattern on the deployed
 `coppersushi-entsoe-actionable-failure` rule. Exhausted `PublisherReadTimeoutOnly` and legacy
 `EntsoeReadTimeoutOnly` records stay quiet. Mixed, aged-out and unknown records match.
-Before cutover, send a labelled actionable record and a timeout-only control on
-`coppersushi-entsoe-failures`. Verify one rule invocation and one delivered SNS notification. Enable `route_jao_failures=true` or `route_entsoe_failures=true` for the verified
+While `route_market_incidents=false`, send a labelled actionable record and a timeout-only control on
+`coppersushi-entsoe-failures` before switching a publisher to the legacy filtered route. Verify one rule invocation and one delivered SNS notification. Enable `route_jao_failures=true` or `route_entsoe_failures=true` for the verified
 publisher and apply a reviewed full plan. Confirm the Lambda destination and retry count.
-Set that publisher's flag to false to restore direct SNS delivery.
+Set that publisher's flag to false to disable its filter. The stateful incident route, when enabled, still handles that publisher's exhausted events.

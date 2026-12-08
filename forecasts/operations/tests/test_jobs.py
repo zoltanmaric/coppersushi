@@ -5,7 +5,9 @@ from decimal import Decimal
 import hashlib
 from io import BytesIO
 import json
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import Any
 from unittest import TestCase
@@ -13,15 +15,20 @@ from unittest.mock import patch
 from uuid import UUID
 
 from botocore.exceptions import ClientError
+from mlflow.entities.model_registry import ModelVersion, ModelVersionTag
+from mlflow.store.entities.paged_list import PagedList
+from mlflow.pyfunc import PythonModelContext
 
 from coppersushi.pipelines.market_data.resolution import Evidence, FORECAST_POLICY, PublishedPrice
+from forecasts import daily
 from forecasts.config import MODEL_METHOD, QUANTILES, RunConfig
 from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
-from forecasts.operations import jobs
-from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin
+from forecasts.operations import jobs, registry, replay_issue
+from forecasts.operations.approval import MethodApproval, SeedApproval
+from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin, ReleaseBusy, release_lock, sha256
 
 
 class VersionedS3:
@@ -33,13 +40,23 @@ class VersionedS3:
         self.lock = Lock()
 
     def put_object(self, *, Bucket: str, Key: str, Body: bytes,
-                   IfNoneMatch: str, ChecksumSHA256: str) -> dict:
-        assert IfNoneMatch == "*" and ChecksumSHA256
+                   IfNoneMatch: str, ChecksumSHA256: str | None = None) -> dict:
+        assert IfNoneMatch == "*"
+        assert ChecksumSHA256 or Key.startswith("model-release-locks/")
         with self.lock:
             if (Bucket, Key) in self.objects:
                 raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
             pin = self.stage(Bucket, Key, Body)
-        return {"VersionId": pin.version_id}
+        return {"VersionId": pin.version_id, "ETag": sha256(Body)}
+
+    def delete_object(self, *, Bucket: str, Key: str, IfMatch: str) -> None:
+        with self.lock:
+            self.assert_owner(Bucket, Key, IfMatch)
+            del self.objects[Bucket, Key]
+
+    def assert_owner(self, bucket: str, key: str, etag: str) -> None:
+        if sha256(self.objects[bucket, key][-1][1]) != etag:
+            raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "DeleteObject")
 
     def get_object(self, *, Bucket: str, Key: str, VersionId: str | None = None) -> dict:
         versions = self.objects.get((Bucket, Key), [])
@@ -49,11 +66,36 @@ class VersionedS3:
         version, raw, timestamp = hits[0]
         return {"VersionId": version, "Body": BytesIO(raw), "LastModified": timestamp}
 
+    def list_objects_v2(self, *, Bucket: str, Prefix: str, MaxKeys: int) -> dict[str, list[dict[str, str]]]:
+        keys = sorted(key for bucket, key in self.objects if bucket == Bucket and key.startswith(Prefix))
+        return {"Contents": [{"Key": key} for key in keys[:MaxKeys]]}
+
     def stage(self, bucket: str, key: str, data: bytes) -> ObjectPin:
         versions = self.objects.setdefault((bucket, key), [])
         version = str(len(versions) + 1)
         versions.append((version, data, self.now))
         return ObjectPin(bucket=bucket, key=key, version_id=version, sha256=hashlib.sha256(data).hexdigest())
+
+
+class TestReplayModel(TestCase):
+    def test_batch_can_replay_the_same_delivery_date_twice(self) -> None:
+        def issue(day: date, snapshot: Path, bundle: Path, output: Path, *, replay: bool) -> bool:
+            self.assertTrue(replay)
+            self.assertEqual(bundle, Path("bundle"))
+            daily._write_edition(output, {"day": day.isoformat(), "snapshot": str(snapshot)})
+            return True
+
+        model = registry.ReplayModel()
+        context = PythonModelContext({"bundle": "bundle"}, {})
+        model.load_context(context)
+        day = "2026-12-01"
+        with patch.object(registry, "issue_day", side_effect=issue):
+            editions = model.predict(context, [
+                registry.ReplayRequest(delivery_date=day, snapshot="first"),
+                registry.ReplayRequest(delivery_date=day, snapshot="second"),
+            ])
+        self.assertEqual([json.loads(edition) for edition in editions],
+                         [{"day": day, "snapshot": "first"}, {"day": day, "snapshot": "second"}])
 
 
 class TestOperations(TestCase):
@@ -81,6 +123,348 @@ class TestOperations(TestCase):
         clock = patch.object(jobs, "_now", side_effect=lambda: self.s3.now)
         clock.start()
         self.addCleanup(clock.stop)
+
+    def test_registry_selection_pins_the_issued_version_across_alias_changes(self) -> None:
+        from forecasts.operations import registry
+
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        fit = self.store.get(jobs.fit_record_path(self.day)).pin
+        original = registry.Registration(name=settings.registry_model(), version=1, fit=fit)
+        with patch.object(registry, "approved", return_value=original) as fetch:
+            self.assertEqual(jobs._issue_registration(self.store, settings, self.day), original)
+            fetch.assert_called_once_with(settings.registry_model())
+        self._publish_issue()
+        with patch.object(registry, "approved", side_effect=RuntimeError("App unavailable")) as fetch:
+            self.assertEqual(jobs._issue_registration(self.store, settings, self.day), original)
+            witnessed = jobs.witness(settings, self.day, self.trace)
+            self.assertEqual(witnessed["fit_receipt"]["registration"], original.model_dump(mode="json"))
+            fetch.assert_not_called()
+
+    def test_edition_authority_follows_original_release_mode(self) -> None:
+        managed = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        key = f"fits/selections/{self.day.isoformat()}.json"
+        self._publish_issue()
+        with self.assertRaisesRegex(MissingArtifact, key):
+            jobs.witness(managed, self.day, self.trace)
+        jobs.witness(self.settings, self.day, self.trace)
+
+        repository = "example.dkr.ecr.eu-west-1.amazonaws.com/forecast"
+        with patch.object(replay_issue.subprocess, "run") as docker:
+            with self.assertRaisesRegex(MissingArtifact, key):
+                replay_issue.replay_issued(managed, self.day, repository)
+            docker.assert_not_called()
+        with self.assertRaisesRegex(MissingArtifact, key):
+            jobs.read(managed, self.day)
+
+        # A stray selection cannot override an edition issued by a legacy S3-only release.
+        self.s3.stage(self.bucket, key, b"not a selection for this release")
+        self.assertNotIn("registration", jobs.read(self.settings, self.day)["fit_receipt"])
+
+        def replay_container(command: list[str], *, check: bool) -> None:
+            self.assertTrue(check)
+            mount = command[command.index("--mount") + 1]
+            root = Path(mount.removeprefix("type=bind,source=").removesuffix(",target=/replay"))
+            self.assertTrue((root / "issued.json").is_file())
+            (root / "verification.json").write_text('{"prices": 0.0, "reference": 0.0}')
+
+        with patch.object(replay_issue.subprocess, "run", side_effect=replay_container):
+            self.assertEqual(replay_issue.replay_issued(self.settings, self.day, repository),
+                             {"prices": 0.0, "reference": 0.0})
+
+    def test_registry_outage_and_failed_rollover_leave_dated_misses(self) -> None:
+        from forecasts.operations import registry
+
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        old = registry.Registration(name=settings.registry_model(), version=1, fit=ObjectPin(
+            bucket=self.bucket, key="fits/2026-11.json", version_id="1", sha256="9" * 64))
+        cases = (({"side_effect": RuntimeError("Registry unavailable")}, RuntimeError, "Registry unavailable"),
+                 ({"return_value": old}, jobs.ApprovalPending, "requires fit month 2026-12-01"))
+        for kwargs, error_type, reason in cases:
+            with self.subTest(reason=reason), patch.object(registry, "approved", **kwargs):
+                with self.assertRaisesRegex(error_type, reason):
+                    jobs.issue(settings, self.day, self.trace)
+        reports = [
+            json.loads(versions[0][1])
+            for (bucket, key), versions in self.s3.objects.items()
+            if bucket == self.bucket and key.startswith(f"attempts/{self.day}/issue-") and key.endswith("/result.json")
+        ]
+        self.assertEqual(len(reports), 2)
+        for report, (_, _, reason) in zip(reports, cases, strict=True):
+            self.assertEqual((report["status"], report["day"]), ("failed", str(self.day)))
+            self.assertIn(reason, report["reason"])
+        self.assertNotIn((self.bucket, f"issues/{self.day}.json"), self.s3.objects)
+
+    def test_model_release_is_serialized(self) -> None:
+        name = self.settings.registry_model()
+        with release_lock(self.store, name), ThreadPoolExecutor(max_workers=1) as pool:
+            def attempt() -> None:
+                with release_lock(self.store, name):
+                    self.fail("A concurrent job acquired the release lock")
+
+            with self.assertRaises(ReleaseBusy):
+                pool.submit(attempt).result()
+        with release_lock(self.store, name):
+            self.assertIn((self.bucket, f"model-release-locks/{name}.json"), self.s3.objects)
+
+    def test_method_approval_rejects_changed_settings_before_registration(self) -> None:
+        from forecasts.operations import registry
+
+        approval = MethodApproval(config_sha256="e" * 64, image_digest=self.settings.image_digest,
+                                  historical_comparison="comparison", staging_run="rehearsal", decision="approved")
+        with self.assertRaisesRegex(ValueError, "approved"):
+            MethodApproval.model_validate(approval.model_dump() | {"decision": "rejected"})
+        raw = approval.model_dump_json().encode()
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+            "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
+        })
+        pointer, fit, _ = jobs._resolve_fit(self.store, settings, self.day)
+        with (TemporaryDirectory() as temporary, patch.object(registry, "approved", return_value=None),
+              patch.object(registry, "register_bundle") as register):
+            with self.assertRaisesRegex(ValueError, "lacks the approved method review"):
+                jobs._approve_monthly_fit(self.store, settings, pointer, fit, Path(temporary), {})
+            register.assert_not_called()
+
+    def test_failed_registered_replay_retains_child_price_diagnostic(self) -> None:
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "registered.json"
+            missing = {"delivery_date": str(self.day), "reason": "required_prices_unavailable_at_cutoff",
+                       "input_manifest": {"prices": [{"interval": "2026-11-30T00:00:00+00:00", "kind": "missing"}]}}
+            output.write_bytes(canonical(missing))
+            command = ["issuer"]
+            error = subprocess.CalledProcessError(1, command, stderr="issuer trace")
+            with (patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
+                  patch.object(jobs.subprocess, "run", side_effect=error),
+                  self.assertRaises(subprocess.CalledProcessError)):
+                with jobs._attempt(self.store, self.settings, self.day, "fit", self.trace) as report:
+                    jobs._run_registered_replay(command, output, report)
+        result = json.loads(self.store.get(f"{report['attempt_path']}/result.json").data)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["validation_failure"]["edition"], missing)
+        self.assertEqual(result["validation_failure"]["stderr"], "issuer trace")
+
+    def test_empty_registry_seeds_only_the_approved_older_fit_and_compares_its_witness(self) -> None:
+        self._publish_issue()
+        jobs.witness(self.settings, self.day, self.trace)
+        edition = self.store.get(f"issues/{self.day.isoformat()}.json")
+        fit = self.store.get(jobs.fit_record_path(self.day)).pin
+        image = f"sha256:{'b' * 64}"
+        name = self.settings.registry_model()
+        registration = registry.Registration(name=name, version=1, fit=fit)
+
+        def release(seed: SeedApproval | None, release_image: str = image) -> jobs.Settings:
+            approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=release_image,
+                                      historical_comparison="comparison", staging_run="rehearsal",
+                                      decision="approved", seed=seed)
+            raw = approval.model_dump_json().encode()
+            return self.settings.model_copy(update={
+                "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+                "image_digest": release_image,
+                "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
+            })
+
+        def reproduce(command: list[str], output: Path, report: jobs.Report) -> None:
+            reference = Path(command[command.index("--saved-reference") + 1])
+            saved = daily.ReconstructedEdition.model_validate_json(reference.read_bytes())
+            self.assertEqual(saved.quarters, daily.IssuedEdition.model_validate_json(edition.data).quarters)
+            self.assertEqual(command[command.index("--delivery-date") + 1], str(self.day))
+            output.write_bytes(reference.read_bytes())
+
+        seed = SeedApproval(fit=fit, delivery_date=self.day, edition_sha256=edition.pin.sha256)
+        with (patch.object(registry, "approved", return_value=None),
+              patch.object(registry, "register_bundle", return_value=registration) as register,
+              patch.object(registry.mlflow, "MlflowClient"),
+              patch.object(jobs, "_registered_bundle", return_value=Path("downloaded")),
+              patch.object(jobs, "_run_registered_replay", side_effect=reproduce),
+              patch.object(registry, "promote") as promote):
+            with self.assertRaisesRegex(ValueError, "exact owner-approved seed"):
+                jobs.fit(release(None), self.day, self.trace)
+            with self.assertRaisesRegex(ValueError, "empty registry with witnessed forecasts"):
+                jobs.fit(release(None, release_image=self.settings.image_digest), self.day, self.trace)
+            register.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Witnessed seed edition digest disagrees"):
+                jobs.fit(release(seed.model_copy(update={"edition_sha256": "c" * 64})), self.day, self.trace)
+            promote.assert_not_called()
+            report = jobs.fit(release(seed), self.day, self.trace)
+            self.assertEqual(report["release_validation"]["seed"], seed.model_dump(mode="json"))
+            self.assertEqual(report["release_validation"]["max_absolute_difference"],
+                             {"prices": 0.0, "reference": 0.0})
+            promote.assert_called_once_with(registration)
+
+    def test_candidate_validation_failure_links_registry_number_to_dated_attempt(self) -> None:
+        approval = MethodApproval(config_sha256=self.settings.config.sha256, image_digest=self.settings.image_digest,
+                                  historical_comparison="comparison", staging_run="rehearsal", decision="approved")
+        raw = approval.model_dump_json().encode()
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+            "method_approval": self.store.retain(f"inputs/{sha256(raw)}/method-approval.json", raw),
+        })
+        pointer, fit, _ = jobs._resolve_fit(self.store, settings, self.day)
+        candidate = registry.Registration(name=settings.registry_model(), version=2, fit=pointer.pin)
+        self.store.create(f"fits/references/{fit.run_id}.json", b"saved reference")
+        with (TemporaryDirectory() as temporary, patch.object(registry, "approved", return_value=None),
+              patch.object(registry, "register_bundle", return_value=candidate),
+              patch.object(registry.mlflow, "MlflowClient") as tracking,
+              patch.object(jobs, "_registered_bundle", side_effect=ValueError("registered bundle checksum mismatch")),
+              patch.object(registry, "promote") as promote):
+            with self.assertRaisesRegex(ValueError, "registered bundle checksum mismatch"):
+                with jobs._attempt(self.store, settings, self.day, "fit", self.trace) as report:
+                    jobs._approve_monthly_fit(self.store, settings, pointer, fit, Path(temporary), report)
+            promote.assert_not_called()
+        tags = tracking.return_value.set_model_version_tag
+        name, version, tag, details = tags.call_args.args
+        self.assertEqual((name, version, tag), (candidate.name, "2", "release_validation_failure"))
+        result = json.loads(self.store.get(f"{json.loads(details)['attempt']}/result.json").data)
+        self.assertEqual(result["registration"], candidate.model_dump(mode="json"))
+        self.assertEqual(result["reason"], "registered bundle checksum mismatch")
+
+    def test_registration_lookup_follows_later_pages(self) -> None:
+        fit = self.store.get(jobs.fit_record_path(self.day)).pin
+        name = "test-model"
+        recent = ModelVersion(name, "2", 0)
+        older = ModelVersion(name, "1", 0, tags=[ModelVersionTag("fit_pin", fit.model_dump_json())])
+        with patch.object(registry.mlflow, "MlflowClient") as factory:
+            search = factory.return_value.search_model_versions
+            search.side_effect = [PagedList([recent], "next"), PagedList([older], None)]
+            self.assertEqual(registry.registration_for_fit(name, fit), registry.Registration(name=name, version=1, fit=fit))
+            self.assertEqual([call.kwargs["page_token"] for call in search.call_args_list], [None, "next"])
+
+    def test_registered_archive_reference_is_portable_and_has_an_example(self) -> None:
+        import mlflow
+
+        fit_pin = self.store.get(jobs.fit_record_path(self.day)).pin
+        original_tracking = mlflow.get_tracking_uri()
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mlflow.set_tracking_uri(f"sqlite:///{root / 'registry.db'}")
+            self.addCleanup(mlflow.set_tracking_uri, original_tracking)
+            client = mlflow.MlflowClient()
+            client.create_experiment("reference", artifact_location=(root / "artifacts").as_uri())
+            bundle = root / "bundle"
+            bundle.mkdir()
+            (bundle / "model").write_text("frozen bundle")
+            reference = root / "reference.json"
+            archive = self._edition()
+            archive.update(status="reconstructed", mode="reconstruction", issued_at=None,
+                           deadline=archive["input_cutoff"])
+            reference.write_bytes(canonical(archive))
+            expected = sha256(reference.read_bytes())
+            example = registry.ReplayRequest(delivery_date=self.day.isoformat(), registered_reference=True)
+
+            def issue(day: date, snapshot: Path | None, run: Path, output: Path, *,
+                      replay: bool, saved_issue: daily.ReconstructedEdition) -> bool:
+                self.assertIsNone(snapshot)
+                self.assertTrue(replay)
+                self.assertEqual(saved_issue.delivery_date, day)
+                self.assertEqual((run / "model").read_text(), "frozen bundle")
+                daily._write_edition(output, saved_issue.model_dump(mode="json"))
+                return True
+
+            with patch.object(registry, "issue_day", side_effect=issue):
+                model = registry.register_bundle("reference", "reference", fit_pin, bundle, example, "a" * 40,
+                                                 reference=reference)
+                self.assertEqual(registry.register_bundle("reference", "reference", fit_pin, bundle, example, "a" * 40,
+                                                          reference=reference), model)
+                reference.unlink()
+                destination = root / "download"
+                destination.mkdir()
+                loaded_bundle = registry.download(model, destination, reference_sha256=expected)
+                self.assertEqual((loaded_bundle / "model").read_text(), "frozen bundle")
+                loaded = mlflow.pyfunc.load_model(f"models:/{model.name}/{model.version}")
+                examples = loaded.metadata.load_input_example()
+                self.assertEqual(examples, [{"delivery_date": self.day.isoformat(), "registered_reference": True}])
+                self.assertEqual(len([*loaded.predict(examples, params=None)]), 1)
+                self.assertEqual(loaded.metadata.signature.outputs.inputs[0].type.name, "string")
+
+    def test_replacement_retains_two_distinct_fits_for_same_month(self) -> None:
+        settings = self.settings.model_copy(update={
+            "mlflow_app": "arn:aws:sagemaker:eu-west-1:123456789012:mlflow-app/example",
+        })
+        original, original_fit, _ = jobs._resolve_fit(self.store, settings, self.day)
+        _, files = self._bundle_files(settings)
+        model_file = f"models/{self.day}/prices.cbm"
+        files[model_file] = b"distinct model bytes"
+        manifest = json.loads(files["manifest.json"])
+        del manifest["run_id"]
+        manifest["artifacts"][model_file] = sha256(files[model_file])
+        files["manifest.json"] = canonical(dict(manifest, run_id=identity(manifest)[:24]))
+        def train(day: date, snapshot: Path, config: RunConfig, bundle: Path, **kwargs: Any) -> str:
+            self.assertEqual((day, config), (self.day, self.config))
+            for name, content in files.items():
+                path = bundle / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            return identity(manifest)[:24]
+
+        with (patch.object(jobs, "checkout_identity", return_value=("a" * 40, False)),
+              patch.object(jobs, "_snapshot", return_value=Path("pinned-snapshot")),
+              patch.object(jobs, "fit_bundle", side_effect=train) as train_once,
+              patch.object(jobs, "_approve_monthly_fit",
+                           side_effect=[RuntimeError("registration response lost"), None]) as approve):
+            reason = "corrected training evidence"
+            with self.assertRaisesRegex(RuntimeError, "registration response lost"):
+                jobs.fit(settings, self.day, self.trace, reason=reason)
+            first_pin = approve.call_args.args[2].pin
+            report = jobs.fit(settings, self.day, self.trace, reason=reason)
+            self.assertEqual(approve.call_args.kwargs["reason"], reason)
+            self.assertEqual(approve.call_args.args[2].pin, first_pin)
+            train_once.assert_called_once()
+        replacement = ObjectPin.model_validate(report["fit"])
+        _, selected, _ = jobs._resolve_fit(self.store, settings, self.day, pin=replacement)
+        self.assertNotEqual(selected.model_version_id, original_fit.model_version_id)
+        self.assertEqual(self.store.get(jobs.fit_record_path(self.day)).pin, original.pin)
+        self.assertEqual(jobs._resolve_fit(self.store, settings, self.day, pin=original.pin)[1], original_fit)
+        import mlflow
+        from forecasts.operations import registry, rollback_model
+
+        old_tracking = mlflow.get_tracking_uri()
+        with TemporaryDirectory() as temporary:
+            uri = f"sqlite:///{Path(temporary) / 'registry.db'}"
+            mlflow.set_tracking_uri(uri)
+            self.addCleanup(mlflow.set_tracking_uri, old_tracking)
+            with patch.object(mlflow, "set_tracking_uri"):
+                client = mlflow.MlflowClient()
+                name = settings.registry_model()
+                client.create_experiment(name, artifact_location=(Path(temporary) / "artifacts").as_uri())
+                client.create_registered_model(name)
+                for pin in (original.pin, replacement):
+                    version = client.create_model_version(name, Path(temporary).as_uri(), tags={
+                        "fit_pin": pin.model_dump_json(), "release_validation": "verified",
+                    })
+                    registry.promote(registry.Registration(name=name, version=int(version.version), fit=pin))
+                newer = jobs._issue_registration(self.store, settings, self.day)
+                self.assertEqual(newer.fit, replacement)
+                def lose_response(selected: registry.Registration) -> None:
+                    client.set_registered_model_alias(name, "champion", str(selected.version))
+                    raise TimeoutError("App committed rollback but the response was lost")
+
+                with patch.object(rollback_model, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = self.cutoff
+                    with (patch.object(rollback_model, "promote", side_effect=lose_response),
+                          self.assertRaisesRegex(TimeoutError, "response was lost")):
+                        rollback_model.rollback(settings, 1, "Restore prior validated same-month fit")
+                    experiment = client.get_experiment_by_name(name)
+                    assert experiment is not None
+                    failed, = client.search_runs([experiment.experiment_id],
+                                                 filter_string="tags.target_version = '1'")
+                    self.assertEqual(failed.info.status, "FAILED")
+                    with self.assertRaisesRegex(ValueError, "version earlier"):
+                        rollback_model.rollback(settings, 1, "Unrelated no-op")
+                    older = rollback_model.rollback(settings, 1, "Restore prior validated same-month fit")
+                    self.assertEqual(client.get_run(failed.info.run_id).info.status, "FINISHED")
+                    self.assertEqual(len(client.search_runs([experiment.experiment_id],
+                                                           filter_string="tags.target_version = '1'")), 1)
+                self.assertEqual(older.fit, original.pin)
+                self.assertEqual(registry.approved(name), older)
+                self.assertEqual(jobs._issue_registration(self.store, settings, self.day), newer)
+                self.assertEqual(jobs._issue_registration(self.store, settings, self.day + timedelta(days=1)), older)
+
 
     def test_witness_rejects_forecast_naming_another_model_version(self) -> None:
         key = f"issues/{self.day}.json"

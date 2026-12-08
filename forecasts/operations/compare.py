@@ -1,7 +1,7 @@
 """Grade the reader's retrieved edition against a frozen local forecast."""
 import argparse
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -12,15 +12,25 @@ from forecasts.provenance import digest
 
 
 def compare(oracle: dict, actual: dict, config: RunConfig) -> dict[str, float]:
-    for field in ("delivery_date", "input_cutoff", "snapshot_id", "training_snapshot_id", "fit_month", "method", "quantiles"):
+    for field in ("delivery_date", "training_snapshot_id", "fit_month", "method", "quantiles"):
         if actual[field] != oracle[field]:
             raise ValueError(f"{field} differs from pinned local issue")
+    if actual.get("snapshot_id") != oracle.get("snapshot_id"):
+        raise ValueError("snapshot_id differs from pinned local issue")
+    if oracle.get("snapshot_id") is None:
+        evidence = oracle["input_manifest"]
+        if not evidence or actual.get("input_manifest") != evidence:
+            raise ValueError("Archive input evidence differs from pinned local issue")
+    cutoff = [datetime.fromisoformat(edition["input_cutoff"]) for edition in (oracle, actual)]
+    if any(value.utcoffset() is None for value in cutoff) or cutoff[0] != cutoff[1]:
+        raise ValueError("input_cutoff differs from pinned local issue")
     if actual["method"] != config.model_method or actual["quantiles"] != list(config.quantiles):
         raise ValueError("Expected registered CatBoost method and quantiles")
     day = date.fromisoformat(oracle["delivery_date"])
-    expected = [q.isoformat() for q in quarters(day, day + timedelta(days=1))]
+    expected = list(quarters(day, day + timedelta(days=1)))
     for forecast in (oracle, actual):
-        if [row["delivery_utc"] for row in forecast["quarters"]] != expected:
+        timestamps = [datetime.fromisoformat(row["delivery_utc"]) for row in forecast["quarters"]]
+        if timestamps != expected or any(value.utcoffset() != timedelta(0) for value in timestamps):
             raise ValueError("Incomplete or incorrect UTC delivery grid")
     differences = {}
     for method in ("prices", "reference"):

@@ -27,21 +27,13 @@ jobs:
         run: |
           apm install --frozen
           apm update --yes
-          diff -u .agents/skills/pull-request/references/pull_request_template.md .github/pull_request_template.md
           changes=$(git status --porcelain --untracked-files=all)
           if [[ -n "$changes" ]]; then
             echo "$changes"
-            echo "Run apm update --yes and commit the updated files."
+            echo "Refresh and commit the files deployed from Zaprega main."
             exit 1
           fi
-          compiled=$(mktemp -d)
-          apm compile --target codex,claude --root "$compiled"
-          diff -u <(sed '1,/^## Shared instructions from Zaprega$/d' AGENTS.md) \
-                  <(sed '1,/^## Files matching `\*\*`$/d' "$compiled/AGENTS.md")
-          ruby -ryaml -e '
-            deps = YAML.load_file("apm.yml").fetch("dependencies").fetch("apm")
-            abort "Adoption previews must switch to zoltanmaric/zaprega#main before merge." unless deps.include?("zoltanmaric/zaprega#main")
-          '
+          ruby .github/workflows/zaprega-sync.rb check
 
   checks:
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
@@ -134,3 +126,17 @@ jobs:
           platforms: linux/amd64
           outputs: type=cacheonly
           provenance: false
+
+  zaprega-merge-checks:
+    name: Zaprega update merge checks (#${{ github.event.pull_request.number }})
+    needs: [zaprega, checks, test, container]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.ref == 'automation/zaprega-pin' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "All Copper Sushi checks for this Zaprega update passed."

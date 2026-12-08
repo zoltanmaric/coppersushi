@@ -854,3 +854,47 @@ The [baseline receipt](../forecasts/reports/evaluation.json) now identifies the 
 ## [2026-12-03] verification | AWS account budget import
 
 The [account budget](../billing/README.md) was imported into its own Terraform state. A full plan against AWS reported no changes to the budget or its email alerts.
+
+## [2026-12-03] verification | Managed MLflow fit replay
+
+The [forecast storage design](price-forecasting/forecast-infrastructure.md#first-stage) records the durable access requirement and the exact November 24 replay from the managed MLflow App.
+
+## [2026-12-03] verification | MLflow release and research evidence
+
+The [forecast storage design](price-forecasting/forecast-infrastructure.md#first-stage) records shared research tracking and version selection at issuance. The AWS replay fit, issue and independent read matched all 960 prices on November 24. Ten selected legacy executions were migrated with checksum verification. An accepted run restored 42 verified artifacts and its workflow archive.
+
+## [2026-12-03] verification | First scheduled MLflow-backed forecast
+
+The [forecast MLflow runbook](../forecasts/infra/aws/mlflow/README.md#live-release-evidence) records the on-time December 4 witness and exact replay from the saved model selection and prices.
+
+## [2026-12-03] ingest | Kedro plugins in forecast workflows
+
+Recorded how [shared Kedro plugin and validation guidance](price-forecasting/forecast-infrastructure.md#plugins) applies to the forecast stack and how the [lineage examples](price-forecasting.md#inspecting-price-features) relate to interval replay.
+
+## [2026-12-03] update | Dated forecast fit selection and issued scores
+
+[DE–LU operation](price-forecasting/germany-luxembourg.md#operation) records how a same-month replacement affects future issues. The [issued scoring workflow](../forecasts/WORKFLOWS.md#score-an-issued-forecast) exposes the truth join and scoring in Kedro-Viz.
+
+## [2026-12-03] verification | Retained forecast failures
+
+[Research history](price-forecasting/forecast-infrastructure.md#research-history) records that failed runs preserve their available outputs. The regression retrieves them after deleting the original run directory and checks both successful and failed Metaflow archival.
+
+## [2026-12-03] verification | Portable registered forecast reference
+
+The [managed archive-reference trial](../forecasts/infra/aws/mlflow/README.md#trial-result) recovered the same numbered registration on retry and ran its bundled request after removing the local reference. All 960 prices reproduced exactly.
+
+## [2026-12-03] verification | Interrupted baseline evidence recovery
+
+The [retained interrupted baseline](price-forecasting/research/baseline-review.md#execution-history) recovered 35 original files and its verified Metaflow configuration in an isolated migration. The old tracking record held only the execution manifest and log.
+
+## [2026-12-03] verification | Replay of the pre-Pixi forecast baseline
+
+The [accepted baseline](price-forecasting/research/baseline-review.md#execution-history) reproduced its predictions and scores through the public command using its archived pre-Pixi environment and S3 snapshot.
+
+## [2026-12-03] decision | CI-gated adoption of Zaprega main
+
+[Agent workflow design](agent-workflow-design.md) records the consumer-side CI gate. The updater keeps a reviewed Git diff for each adoption and the merge applies only to the tested pull request head.
+
+## [2026-12-07] design | Market collector recovery emails
+
+[Forecast infrastructure](price-forecasting/forecast-infrastructure.md) links the shared archive's incident contract. Recovery requires a complete edition for the same publisher, delivery date and zone. Production rollout remains pending.

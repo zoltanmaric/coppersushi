@@ -1,10 +1,13 @@
 """Versioned S3 artifacts and immutable authority for forecast operations."""
 import base64
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
+from uuid import uuid4
 
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
@@ -46,6 +49,26 @@ class MissingArtifact(FileNotFoundError):
     def __init__(self, bucket: str, key: str, version_id: str | None) -> None:
         super().__init__(f"Missing S3 artifact s3://{bucket}/{key}" + (f" version {version_id}" if version_id else ""))
         self.key = key
+
+
+class ReleaseBusy(RuntimeError):
+    """Another process owns the model collection's approval operation."""
+
+
+@contextmanager
+def release_lock(store: "Artifacts", model: str) -> Iterator[None]:
+    """Serialize registry writes and release only the lock this process owns."""
+    key = f"model-release-locks/{model}.json"
+    try:
+        lease = store.s3.put_object(Bucket=store.bucket, Key=key, Body=uuid4().hex.encode(), IfNoneMatch="*")
+    except ClientError as error:
+        if error.response["Error"]["Code"] in {"PreconditionFailed", "412", "ConditionalRequestConflict", "409"}:
+            raise ReleaseBusy(f"Model release already in progress for {model}") from error
+        raise
+    try:
+        yield
+    finally:
+        store.s3.delete_object(Bucket=store.bucket, Key=key, IfMatch=lease["ETag"])
 
 
 class Artifacts:

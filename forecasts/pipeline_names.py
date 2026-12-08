@@ -10,3 +10,4 @@ class PipelineName(StrEnum):
     INFERENCE = "inference"
     EVALUATE_MODEL_VERSIONS = "evaluate_model_versions"
     INSPECT_DELIVERY_INTERVAL = "inspect_delivery_interval"
+    SCORE_ISSUED_FORECAST = "score_issued_forecast"
