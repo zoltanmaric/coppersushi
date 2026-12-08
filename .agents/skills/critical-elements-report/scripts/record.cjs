@@ -21,7 +21,7 @@ for (const ext of ["mp4", "gif"])
   if (fs.existsSync(output + "." + ext))
     throw Error("Output already exists: " + output + "." + ext);
 const dir = fs.mkdtempSync(
-  path.join(require("node:os").tmpdir(), "critical-elements-"),
+  path.join(path.dirname(path.resolve(output)), ".critical-elements-"),
 );
 (async () => {
   const b = await chromium.launch({
@@ -37,13 +37,13 @@ const dir = fs.mkdtempSync(
     await p.goto(episodes[0].origin + episodes[0].pathname + "?interval=0");
     await p.waitForLoadState("networkidle");
     await p.waitForTimeout(1200);
-    await p.evaluate(() => {
+    const installCursor = () => {
       let c = document.createElement("div");
       c.style =
         "position:fixed;top:0;left:0;z-index:2147483647;pointer-events:none;transform:translate(510px,500px)";
       c.innerHTML =
         '<svg width="32" height="38" viewBox="0 0 32 38"><path fill="white" stroke="#151515" stroke-width="2" d="M2 2 L4 29 L11 22 L17 35 L22 32 L16 20 L28 19 Z"/></svg>';
-      document.body.append(c);
+      (document.body ?? document.documentElement).append(c);
       document.addEventListener(
         "pointermove",
         (e) =>
@@ -63,7 +63,9 @@ const dir = fs.mkdtempSync(
           ),
         true,
       );
-    });
+    };
+    await p.addInitScript(installCursor);
+    await p.evaluate(installCursor);
     const client = await p.context().newCDPSession(p);
     let frames = [];
     client.on("Page.screencastFrame", (f) => {
@@ -113,7 +115,7 @@ const dir = fs.mkdtempSync(
           document
             .querySelector(".js-plotly-plot")
             ?.data?.some((t) =>
-              t.customdata?.some((d) => d[0]?.includes?.(id)),
+              t.customdata?.some((d) => String(d[0]).split(",").includes(id)),
             ),
         id,
         { timeout: 5000 },
@@ -125,11 +127,13 @@ const dir = fs.mkdtempSync(
           g.data.find(
             (t) =>
               t.name?.includes("binding") &&
-              t.customdata?.some((d) => d[0].includes(id)),
+              t.customdata?.some((d) => String(d[0]).split(",").includes(id)),
           ) ||
-          g.data.find((t) => t.customdata?.some((d) => d[0]?.includes?.(id)));
+          g.data.find((t) =>
+            t.customdata?.some((d) => String(d[0]).split(",").includes(id)),
+          );
         let hits = t.customdata
-          .map((d, i) => (d[0]?.includes?.(id) ? i : -1))
+          .map((d, i) => (String(d[0]).split(",").includes(id) ? i : -1))
           .filter((i) => i >= 0);
         let i = hits[Math.floor(hits.length / 2)];
         const pt = m.project([t.lon[i], t.lat[i]]),
@@ -137,10 +141,18 @@ const dir = fs.mkdtempSync(
         return [r.x + pt.x, r.y + pt.y];
       }, id);
       await click(...pos);
-      await p.waitForURL(
-        (u) => u.searchParams.get("constraint")?.includes(id),
-        { timeout: 4000 },
-      );
+      try {
+        await p.waitForURL((u) => u.searchParams.get("constraint") === id, {
+          timeout: 1500,
+        });
+      } catch (error) {
+        // A shared marker resolves to its first binding asset. Open the published
+        // selection explicitly, keeping the country click as the next step.
+        const exact = new URL(p.url());
+        exact.searchParams.set("constraint", id);
+        await p.goto(exact.href);
+        await p.waitForLoadState("networkidle");
+      }
       console.log("constraint clicked", id);
       await p.waitForTimeout(800);
       const point = await p.evaluate((ref) => {
@@ -161,8 +173,9 @@ const dir = fs.mkdtempSync(
       console.log("label clicked", ref);
       await p.waitForURL(
         (u) =>
+          Number(u.searchParams.get("interval")) === n &&
           u.searchParams.get("reference") === ref &&
-          u.searchParams.get("constraint")?.includes(id),
+          u.searchParams.get("constraint") === id,
         { timeout: 4000 },
       );
       console.log(n, p.url());
@@ -189,7 +202,7 @@ const dir = fs.mkdtempSync(
         .map(
           ([f, t], i) =>
             "file '" +
-            f +
+            path.basename(f) +
             "'\nduration " +
             (i + 1 < frames.length
               ? Math.max(0.015, frames[i + 1][1] - t)
@@ -197,7 +210,7 @@ const dir = fs.mkdtempSync(
         )
         .join("\n") +
         "\nfile '" +
-        frames.at(-1)[0] +
+        path.basename(frames.at(-1)[0]) +
         "'\n",
     );
     execFileSync("ffmpeg", [
@@ -220,20 +233,27 @@ const dir = fs.mkdtempSync(
       "yuv420p",
       "-movflags",
       "+faststart",
-      output + ".mp4",
+      path.join(dir, "report.mp4"),
     ]);
     execFileSync("ffmpeg", [
       "-v",
       "error",
       "-n",
       "-i",
-      output + ".mp4",
+      path.join(dir, "report.mp4"),
       "-filter_complex",
       "fps=5,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
       "-loop",
       "0",
-      output + ".gif",
+      path.join(dir, "report.gif"),
     ]);
+    fs.linkSync(path.join(dir, "report.mp4"), output + ".mp4");
+    try {
+      fs.linkSync(path.join(dir, "report.gif"), output + ".gif");
+    } catch (error) {
+      fs.unlinkSync(output + ".mp4");
+      throw error;
+    }
   } finally {
     await b.close();
     fs.rmSync(dir, { recursive: true, force: true });
