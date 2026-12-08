@@ -1,9 +1,7 @@
 from datetime import UTC, date, datetime
 from hashlib import sha256
-from io import BytesIO
 import json
 from uuid import uuid4
-from typing import Any
 
 import pytest
 from botocore.exceptions import ClientError
@@ -14,31 +12,6 @@ from coppersushi.pipelines.market_data.data_sources.responses import (
     NoResponseBody, read_attempt, read_response, save_failure, save_response,
 )
 from coppersushi.pipelines.market_data.response_models import FailedAttempt, Poll
-
-
-class MemoryS3:
-    def __init__(self) -> None:
-        self.objects: dict[str, bytes] = {}
-        self.metadata: dict[str, dict[str, str]] = {}
-        self.interrupt_receipt = True
-
-    def put_object(self, *, Bucket: str, Key: str, Body: bytes, IfNoneMatch: str | None, Metadata: dict[str, str] | None = None) -> None:
-        assert IfNoneMatch == "*"
-        if self.interrupt_receipt and "/attempts/" in Key:
-            self.interrupt_receipt = False
-            raise TimeoutError("interrupted before receipt")
-        if Key in self.objects:
-            raise ClientError({"Error": {"Code": "PreconditionFailed"},
-                               "ResponseMetadata": {"HTTPStatusCode": 412, "HTTPHeaders": {},
-                                                    "HostId": "", "RequestId": "", "RetryAttempts": 0}}, "PutObject")
-        self.objects[Key] = Body
-        self.metadata[Key] = Metadata or {}
-
-    def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
-        return {"Body": BytesIO(self.objects[Key]), **self.head_object(Bucket=Bucket, Key=Key)}
-
-    def head_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
-        return {"Metadata": self.metadata[Key]}
 
 
 @pytest.mark.parametrize(("http_status", "body"), [(200, b""), (503, b"maintenance"), (599, b"\xff")])

@@ -1,4 +1,4 @@
-"""Shared fixtures for repository tests."""
+"""S3 fixtures for market data tests."""
 
 from collections.abc import Iterator
 

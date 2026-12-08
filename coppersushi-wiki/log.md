@@ -901,4 +901,4 @@ The [accepted baseline](price-forecasting/research/baseline-review.md#execution-
 
 ## [2026-12-08] change | Repository-wide Python type checking
 
-The locked mypy task discovers repository Python, including tests and the agent tools. Two deliberately invalid Python inputs are excluded by path. Moto backs the receipt storage tests, and Stubber injects selected S3 errors.
+The locked mypy task discovers repository Python, including tests and project-owned agent tools. Mypy excludes two deliberately invalid Python inputs and vendored Python owned by Zaprega. Moto backs the receipt storage tests, and Stubber injects selected S3 errors.

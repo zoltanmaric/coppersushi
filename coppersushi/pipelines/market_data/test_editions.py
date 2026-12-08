@@ -1,5 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from io import BytesIO
+from botocore.exceptions import ClientError
 from uuid import uuid4
 
 from typing import Any, Literal, cast
@@ -13,45 +15,56 @@ from coppersushi.pipelines.market_data.data_sources.parquet import encode_table
 from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics, save_diagnostic, save_response
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, Poll, Publisher, ResponseReceipt
-from coppersushi.pipelines.market_data.test_receipts import MemoryS3
 
 DAY = date(2026, 11, 20)
 QUARTER = datetime(2026, 11, 19, 23, tzinfo=UTC)
 T = datetime(2026, 11, 19, 10, tzinfo=UTC)  # 11:00 Berlin
 
 
-class ArchiveS3(MemoryS3):
+class ArchiveS3:
     @property
     def client(self) -> S3Client:
         # This fake models the archive calls and injects write failures and publication times.
         return cast(S3Client, self)
 
     def __init__(self) -> None:
-        super().__init__()
-        self.interrupt_receipt = False
+        self.objects: dict[str, bytes] = {}
+        self.metadata: dict[str, dict[str, str]] = {}
         self.now = T
         self.modified: dict[str, datetime] = {}
         self.lose_ack: str | None = None
         self.interrupt_edition = False
         self.reads: list[str] = []
 
-    def put_object(self, **request: Any) -> None:
-        key = request["Key"]
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, IfNoneMatch: str,
+                   Metadata: dict[str, str] | None = None) -> None:
+        key = Key
         if self.interrupt_edition and key.endswith(".parquet"):
             self.interrupt_edition = False
             raise TimeoutError("interrupted before edition PUT")
-        super().put_object(**request)
+        assert IfNoneMatch == "*"
+        if key in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "PreconditionFailed"},
+                 "ResponseMetadata": {"HTTPStatusCode": 412, "HTTPHeaders": {},
+                                      "HostId": "", "RequestId": "", "RetryAttempts": 0}},
+                "PutObject",
+            )
+        self.objects[key] = Body
+        self.metadata[key] = Metadata or {}
         self.modified[key] = self.now.replace(microsecond=0)
         if self.lose_ack and self.lose_ack in key:
             self.lose_ack = None
             raise TimeoutError("lost S3 acknowledgement after PUT")
 
     def get_object(self, **request: Any) -> dict[str, Any]:
-        return {**super().get_object(**request), "LastModified": self.modified[request["Key"]]}
+        key = request["Key"]
+        return {"Body": BytesIO(self.objects[key]), **self.head_object(**request),
+                "LastModified": self.modified[key]}
 
     def head_object(self, **request: Any) -> dict[str, Any]:
         self.reads.append(request["Key"])
-        return super().head_object(**request)
+        return {"Metadata": self.metadata[request["Key"]]}
 
     def get_paginator(self, operation: str) -> "ArchiveS3":
         assert operation == "list_objects_v2"

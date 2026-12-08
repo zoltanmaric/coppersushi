@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from bisect import bisect_right
 import math
-from typing import Iterator, NamedTuple
+from typing import NamedTuple
 
 WEEK = 7 * 86400
 FULL = 10000  # basis points of the weekly allowance
@@ -45,7 +45,7 @@ def parse_forecast(data: object) -> Forecast:
     if WEEK % step:
         raise ValueError("blockSeconds must divide a week")
     discount = data.get("discountPerBlock")
-    if (type(discount) is not int and type(discount) is not float) or not 0 < discount < 1:
+    if type(discount) not in (int, float) or not 0 < discount < 1:
         raise ValueError("discountPerBlock must be between zero and one (exclusive)")
 
     def work(row: object) -> Work:
@@ -122,7 +122,7 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
             due += ((at - due) // WEEK + 1) * WEEK
         return points, due, bisect_right(credits, at, lo=credit)
 
-    def transitions(index: int, state: State, job: Work) -> Iterator[tuple[str, bool, int, State]]:
+    def transitions(index: int, state: State, job: Work):
         points, due, credit = state
         at = now + index * step
         for redeem in (False, True):
@@ -140,7 +140,7 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
     layers = [{initial}]
     state_count = 1
     for i, block in enumerate(forecast.blocks):
-        following: set[State] = set()
+        following = set()
         for state in layers[-1]:
             for _, job in block.outcomes:
                 following.update(after for *_, after in transitions(i, state, job))
