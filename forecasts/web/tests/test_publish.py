@@ -20,7 +20,7 @@ class Links(HTMLParser):
 
 def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
     objects: dict[str, str] = {}
-    entry = "data/forecasts/site/index.html"
+    entry = "site/forecasts/index.html"
     template = Path(publish.__file__).with_name("index.html")
     links = Links()
     links.feed(template.read_text())
@@ -52,6 +52,6 @@ def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
     for original, url in zip(links.urls, published.urls, strict=True):
         if original in local:
             assert url.endswith("/" + original)
-            assert objects["data/forecasts/site/" + url.split("?")[0]] == "first"
+            assert objects["site/forecasts/" + url.split("?")[0]] == "first"
         else:
             assert url == original
