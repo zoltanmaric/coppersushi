@@ -81,7 +81,9 @@ def domain(hour, sources):
         if row["presolved"] is not True or not physical(row, "cneEic", "cneName"):
             continue
         key = (row["cneEic"], row["direction"], row["contName"])
-        candidate = (number(row["ram"]), row["cneName"].strip())
+        location = {field: row.get(field) for field in
+                    ("elementType", "substationFrom", "hubFrom", "substationTo", "hubTo")}
+        candidate = (number(row["ram"]), row["cneName"].strip(), location)
         if key in selected and selected[key] != candidate:
             raise ValueError(f"Ambiguous domain row at {hour}: {key}")
         selected[key] = candidate
@@ -120,7 +122,7 @@ def report(args):
         for t in stamps(midnight(day), midnight(day + DAY), HOUR):
             h = t.astimezone(ZONE).hour
             if h in args.hours:
-                for key, (ram, _) in domain(t, sources).items():
+                for key, (ram, _, _) in domain(t, sources).items():
                     past[h, key].append((day, ram))
                 sampled[h] += 1
                 if t >= week_start:
@@ -131,13 +133,13 @@ def report(args):
         if h not in args.hours:
             continue
         candidates = []
-        for key, (ram, name) in domain(t, sources).items():
+        for key, (ram, name, location) in domain(t, sources).items():
             eic, direction, contingency = key
             values = [value for _, value in past[h, key]]
             week_values = [value for day, value in past[h, key] if day >= args.history_end - 7 * DAY]
             week_median = median(week_values) if week_values else None
             typical = median(values) if values else None
-            candidates.append(dict(element=name, eic=eic, direction=direction, contingency=contingency,
+            candidates.append(dict(element=name, location=location, eic=eic, direction=direction, contingency=contingency,
                                    ram_mw=ram, asset_direction_binding_quarters=frequency[h, eic, direction],
                                    trailing_7_days=dict(binding_quarters=weekly_frequency[h, eic, direction],
                                                         matching_samples=len(week_values), median_ram_mw=week_median,
