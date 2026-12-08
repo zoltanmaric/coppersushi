@@ -902,3 +902,7 @@ The [accepted baseline](price-forecasting/research/baseline-review.md#execution-
 ## [2026-12-08] change | Repository-wide Python type checking
 
 The locked mypy task discovers repository Python, including tests and project-owned agent tools. Mypy excludes two deliberately invalid Python inputs and vendored Python owned by Zaprega. Moto backs the receipt storage tests, and Stubber injects selected S3 errors.
+
+## [2026-12-08] design | Forecast dataset layers
+
+[Local forecast design principles](forecasting-system-design.md#how-we-apply-these-principles-in-copper-sushi) describe how source editions, normalized forecasts and consumer-specific datasets support training, inference and exploration.
