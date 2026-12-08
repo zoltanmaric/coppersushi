@@ -2,8 +2,10 @@
 import argparse
 import gzip
 import mimetypes
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 import boto3
 
@@ -16,14 +18,26 @@ def publish(run: Path, bucket: str) -> None:
         site = Path(temporary) / "site"
         index = export(run, site)
         client = boto3.client("s3")
-        assets = sorted(path for path in site.rglob("*") if path.is_file() and path != index)
-        for path in [*assets, index]:
+        release = f"releases/{uuid4().hex}/"
+
+        def upload(key: str, body: bytes) -> None:
             client.put_object(
-                Bucket=bucket, Key=f"data/forecasts/site/{path.relative_to(site).as_posix()}",
-                Body=gzip.compress(path.read_bytes(), mtime=0),
-                ContentType=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
+                Bucket=bucket, Key=f"data/forecasts/site/{key}",
+                Body=gzip.compress(body, mtime=0),
+                ContentType=mimetypes.guess_type(key)[0] or "application/octet-stream",
                 ContentEncoding="gzip", CacheControl="public,max-age=0,must-revalidate",
             )
+
+        for path in sorted(site.rglob("*")):
+            if path.is_file():
+                upload(release + path.relative_to(site).as_posix(), path.read_bytes())
+
+        # Keep same-page fragment navigation at /forecasts/. Point relative file
+        # references at the complete release, including the graph page.
+        entry = re.sub(r'(?:src|href)="([a-zA-Z0-9_.-][^"#:?]*)(?:[?#][^"]*)?"',
+                       lambda match: match.group().replace('="', f'="{release}', 1),
+                       index.read_text())
+        upload("index.html", entry.encode())
 
 
 if __name__ == "__main__":
