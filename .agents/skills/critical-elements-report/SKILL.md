@@ -3,7 +3,7 @@ name: critical-elements-report
 description: Drafts a short daily LinkedIn report from Critical Elements ⚡️, identifying regional day-ahead price splits and the constraints that explain them.
 ---
 
-Read the delivery day's published manifest, metadata and every interval using the paths in `coppersushi/frontend/pages/cnec/data/api.ts`. Check interval identities, zone coverage and attribution notes against the published calendar.
+Read the delivery day's manifest, metadata and every interval from https://coppersushi.121gigawatts.org using the paths in `coppersushi/frontend/pages/cnec/data/api.ts`. Match interval identities and zone coverage to the published calendar. If required inputs are missing or invalid, identify the affected intervals and reason before reporting any affected result. Carry attribution notes into the assessment and keep unavailable contributions distinct from zero.
 
 For each quarter, rank zones by cleared price and separately by each binding asset’s signed contribution against one common reference, using `coppersushi/frontend/pages/cnec/market/contributions.ts`. Compare magnitudes as well as ranks. Look for price bands, isolated zones and gradual increases across several zones. Where the rankings diverge, check which other constraints offset the asset. Compare membership, spread and duration across consecutive quarters before choosing the day’s stories.
 
