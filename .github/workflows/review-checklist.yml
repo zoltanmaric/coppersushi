@@ -16,8 +16,13 @@ concurrency:
 
 jobs:
   checklist:
+    # The generated pin update has its own full-suite merge gate in tests.yml.
+    if: >-
+      !(github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.ref == 'automation/zaprega-pin' &&
+        github.event.pull_request.head.repo.full_name == github.repository)
     name: review-checklist
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: zoltanmaric/zaprega/.github/actions/review-checklist@10cc2a306a167ada2a82bee9863ce73c329114d9
+      - uses: zoltanmaric/zaprega/.github/actions/review-checklist@16e46d5860f84c250fd3378c9d08c088e9cc8e0f

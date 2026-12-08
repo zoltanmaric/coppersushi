@@ -64,4 +64,4 @@ sends email or applies AWS resources. The production browser journeys are not CI
 
 ## PR review checklist
 
-The read-only [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Open its job summary for the current answer digest and reviewer boxes. The reviewer copies the verdict, digest and boxes into one submitted review on the current head. The PR author’s account can submit a Comment review with all eight boxes checked, or report blocking concerns with a standalone `Checklist verdict: changes requested` line. The shared action reads PR metadata and the repository does not need to configure a reviewer account.
+The [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Copper Sushi’s own `automation/zaprega-pin` branch targeting `main` skips this job and follows the automated update checks above. For other PRs, the job summary supplies the current answer digest and reviewer boxes. Follow the [shared review protocol](../../.agents/skills/pull-request/SKILL.md#review-findings) when submitting a verdict.

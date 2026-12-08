@@ -146,6 +146,13 @@ resource "aws_cloudfront_function" "cnec_static" {
       var request = event.request;
       var path = request.uri;
       var prefix = '/data/cnec/v1/ui/';
+      if (path === '/forecasts') {
+        return {statusCode: 302, statusDescription: 'Found', headers: {location: {value: '/forecasts/'}}};
+      }
+      if (path.indexOf('/forecasts/') === 0) {
+        request.uri = '/data/forecasts/site/' + (path.slice('/forecasts/'.length) || 'index.html');
+        return request;
+      }
       if (path.indexOf('/assets/') === 0) {
         request.uri = prefix + path.slice(1);
       } else if (/^\/(embed\/)?opf-2024\/?$/.test(path)) {

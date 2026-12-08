@@ -1,5 +1,7 @@
 """Prepare and check the evidence record for a large PR. Uses the local skill as its rubric."""
 import argparse
+from dataclasses import asdict, dataclass, field
+from enum import Enum
 import json
 from pathlib import Path
 import re
@@ -13,12 +15,12 @@ def git(*args: str) -> str:
 def template_prompts(template: str) -> list[str]:
     """Keep section instructions as well as separately actionable bullet questions."""
     prompts = []
-    for section in re.split(r"(?m)(?=^## )", template):
+    for section in re.split(r"(?m)(?=^## |^### [0-9]+\. )", template):
         lines = [line.strip() for line in section.replace("<!--", "").replace("-->", "").splitlines()
                  if line.strip() and line.strip() != "None"]
         if not lines:
             continue
-        title = lines.pop(0)[3:].strip() if lines[0].startswith("## ") else ""
+        title = lines.pop(0).split(" ", 1)[1].strip() if lines[0].startswith(("## ", "### ")) else ""
         instructions = []
         for line in lines:
             if line.startswith("- ") and line.endswith("?"):
@@ -57,38 +59,100 @@ def questions(head: str, tree: set[str]) -> dict[str, str]:
     return result
 
 
-def scope(base: str, head: str) -> dict:
+@dataclass(frozen=True)
+class ReviewScope:
+    base: str
+    head: str
+    changed: list[str]
+    owner_readmes: list[str]
+    questions: dict[str, str]
+
+
+class Disposition(Enum):
+    SUPPORTED = "supported"
+    FINDING = "finding"
+    EXCLUDED = "excluded"
+    OPEN = "open"
+
+
+@dataclass(frozen=True)
+class Answer:
+    status: Disposition
+    evidence: str
+    judgment: str
+    counterexample: str = ""
+
+
+@dataclass(frozen=True)
+class Critic:
+    reviewer: str = ""
+    challenge: str = ""
+    disposition: str = ""
+
+
+@dataclass(frozen=True)
+class EvidenceRecord:
+    scope: ReviewScope
+    answers: dict[str, Answer] = field(default_factory=dict)
+    critic: Critic = field(default_factory=Critic)
+
+
+def scope(base: str, head: str) -> ReviewScope:
     start, end = (git("rev-parse", "--verify", f"{rev}^{{commit}}") for rev in (base, head))
     paths = git("diff", "--name-only", f"{start}...{end}").splitlines()
     tree = set(git("ls-tree", "-r", "--name-only", end).splitlines())
     owners = {str(parent / "README.md") for path in paths for parent in Path(path).parents}
-    return {"base": start, "head": end, "changed": paths, "owner_readmes": sorted(owners & tree),
-            "questions": questions(end, tree), "answers": {},
-            "critic": {"reviewer": "", "challenge": "", "disposition": ""}}
+    return ReviewScope(start, end, paths, sorted(owners & tree), questions(end, tree))
 
 
-def gaps(record: dict, expected: dict) -> list[str]:
-    errors = [key + " differs from current review scope" for key in expected
-              if key not in {"answers", "critic"} and expected[key] != record.get(key)]
-    critic = record.get("critic", {})
-    for field in expected["critic"]:
-        value = critic.get(field) if isinstance(critic, dict) else None
-        if not isinstance(value, str) or not value.strip():
-            errors.append(f"critic: missing {field}")
-    answers = record.get("answers", {})
-    if isinstance(answers, dict):
-        errors.extend(f"{key}: unknown question" for key in answers.keys() - expected["questions"].keys())
-    for key in expected["questions"]:
-        answer = answers.get(key, {}) if isinstance(answers, dict) else {}
-        if not isinstance(answer, dict) or answer.get("status") not in {"supported", "finding", "excluded", "open"}:
+def load_record(path: Path, expected: ReviewScope) -> EvidenceRecord:
+    """Validate editable JSON and bind its answers to the exact reviewed questions."""
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict):
+        raise ValueError("expected an evidence object")
+    for key, value in asdict(expected).items():
+        if data.get(key) != value:
+            raise ValueError(f"{key} differs from current review scope. Move {path} to an unused backup "
+                             "path and rerun prepare. Reuse evidence only after matching the question text.")
+    critic = data.get("critic")
+    if not isinstance(critic, dict) or not all(isinstance(critic.get(k, ""), str)
+                                                for k in ("reviewer", "challenge", "disposition")):
+        raise ValueError("critic: expected an object with text fields")
+    answers = data.get("answers")
+    if not isinstance(answers, dict):
+        raise ValueError("answers: expected an object keyed by question")
+    decoded = {}
+    for key, answer in answers.items():
+        if key not in expected.questions:
+            raise ValueError(f"{key}: unknown question")
+        if not isinstance(answer, dict):
+            raise ValueError(f"{key}: expected an answer object")
+        try:
+            status = Disposition(answer.get("status"))
+        except ValueError as error:
+            raise ValueError(f"{key}: missing or invalid disposition") from error
+        fields = {}
+        for name in ("evidence", "judgment", "counterexample"):
+            text = answer.get(name, "")
+            if not isinstance(text, str):
+                raise ValueError(f"{key}: {name} must be text")
+            fields[name] = text
+        decoded[key] = Answer(status, **fields)
+    return EvidenceRecord(expected, decoded, Critic(**{k: critic.get(k, "") for k in asdict(Critic())}))
+
+
+def gaps(record: EvidenceRecord) -> list[str]:
+    errors = [f"critic: missing {name}" for name, value in asdict(record.critic).items() if not value.strip()]
+    for key in record.scope.questions:
+        answer = record.answers.get(key)
+        if answer is None:
             errors.append(f"{key}: missing disposition")
-        elif not all(isinstance(answer.get(field), str) and answer[field].strip()
-                     for field in ("evidence", "judgment")):
+        elif not answer.evidence.strip() or not answer.judgment.strip():
             errors.append(f"{key}: missing evidence or judgment")
-        elif answer["status"] == "supported" and not str(answer.get("counterexample") or "").strip():
+        elif answer.status == Disposition.SUPPORTED and not answer.counterexample.strip():
             errors.append(f"{key}: missing counterexample examined")
-        elif answer["status"] == "open":
-            errors.append(f"{key}: open: {answer['judgment']}")
+        elif answer.status == Disposition.OPEN:
+            errors.append(f"{key}: open: {answer.judgment}")
     return errors
 
 
@@ -100,15 +164,21 @@ def main() -> None:
     args = parser.parse_args()
     expected = scope(args.base, args.head)
     directory = Path(git("rev-parse", "--show-toplevel")) / "data" / "reviews"
-    record = directory / f"coverage-{expected['head']}.json"
-    if not args.check:
-        if not record.exists():
+    record = directory / f"coverage-{expected.head}.json"
+    try:
+        if not args.check and not record.exists():
             directory.mkdir(parents=True, exist_ok=True)
-            record.write_text(json.dumps(expected, indent=2) + "\n")
+            with record.open("x") as out:
+                json.dump({**asdict(expected), "answers": {}, "critic": asdict(Critic())}, out, indent=2)
+                out.write("\n")
+        evidence = load_record(record, expected)
+    except (ValueError, OSError) as error:
+        raise SystemExit(f"{record}: {error}") from error
+    if not args.check:
         print(record.resolve())
         print(record.read_text())
         return
-    errors = gaps(json.loads(record.read_text()), expected)
+    errors = gaps(evidence)
     if errors:
         raise SystemExit("\n".join(errors))
     print("Every question has a disposition. Verify evidence and outstanding findings before sign-off.")
