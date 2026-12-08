@@ -35,7 +35,7 @@ def active_fb() -> list[dict]:
     return rows("active-fb-day.json")
 
 
-def test_non_physical_rows_are_filtered_from_final_computation_too():
+def test_non_physical_rows_are_filtered_from_final_computation_too() -> None:
     elements = cnecs.elements(final_computation())
     assert not elements.eic.eq(cnecs.PLACEHOLDER).any()
     assert not elements.name.str.startswith(cnecs.NON_PHYSICAL).any()
@@ -43,38 +43,38 @@ def test_non_physical_rows_are_filtered_from_final_computation_too():
     assert len(externals) >= 2
 
 
-def test_names_are_stripped():
+def test_names_are_stripped() -> None:
     elements = cnecs.elements(final_computation())
     assert (elements.name == elements.name.str.strip()).all()
     assert (elements.substation_from == elements.substation_from.str.strip()).all()
     assert elements.name.eq("Elmridge - Fernhollow 247").any()
 
 
-def test_one_row_per_element_hour_and_direction():
+def test_one_row_per_element_hour_and_direction() -> None:
     elements = cnecs.elements(final_computation())
     assert not elements.duplicated(subset=["hour", "eic", "direction"]).any()
     assert set(elements.element_type) <= {"Line", "TieLine", "Transformer", "PST", ""}
 
 
-def test_hour_is_utc_aware():
+def test_hour_is_utc_aware() -> None:
     assert str(cnecs.elements(final_computation()).hour.dt.tz) == "UTC"
 
 
-def test_timestamp_type_requires_an_explicit_timezone():
+def test_timestamp_type_requires_an_explicit_timezone() -> None:
     with pytest.raises(TypeError, match="tz"):
-        ZonedTimestamp()
+        ZonedTimestamp()  # type: ignore[call-arg]
     with pytest.raises(TypeError, match="explicit timezone"):
-        ZonedTimestamp(tz=None)
+        ZonedTimestamp(tz=None)  # type: ignore[call-arg]
 
 
-def test_a_naive_hour_is_rejected_rather_than_localised():
+def test_a_naive_hour_is_rejected_rather_than_localised() -> None:
     elements = cnecs.elements(final_computation())
     naive = elements.assign(hour=elements.hour.dt.tz_localize(None))
     with pytest.raises(pandera.errors.SchemaErrors):
         Elements.validate(naive)
 
 
-def test_two_tsos_disagreeing_yields_the_tighter_limit_and_a_flag():
+def test_two_tsos_disagreeing_yields_the_tighter_limit_and_a_flag() -> None:
     elements = cnecs.elements(final_computation())
     shared = elements[elements.eic == "99T1001C--00101B"]
     assert not shared.empty
@@ -82,7 +82,7 @@ def test_two_tsos_disagreeing_yields_the_tighter_limit_and_a_flag():
     assert shared.tso_disagreement.all()
 
 
-def test_a_differing_fmax_without_a_differing_tso_is_an_error():
+def test_a_differing_fmax_without_a_differing_tso_is_an_error() -> None:
     raw = [dict(r) for r in final_computation()]
     for row in raw:
         if row.get("cneEic") == "99T1001C--00101B":
@@ -91,7 +91,7 @@ def test_a_differing_fmax_without_a_differing_tso_is_an_error():
         cnecs.elements(raw)
 
 
-def test_element_ends_keep_each_tsos_own_orientation():
+def test_element_ends_keep_each_tsos_own_orientation() -> None:
     """`Cindervale - Dunmoor` is published from Cindervale by MERIDIA and from Dunmoor by VOLTRA."""
     ends = cnecs.element_ends(final_computation())
     assert list(ends.columns) == cnecs.END_COLUMNS
@@ -101,7 +101,7 @@ def test_element_ends_keep_each_tsos_own_orientation():
     assert both.loc["VOLTRA", "substation_from"] == "Dunmoor"
 
 
-def test_one_tso_can_publish_separately_named_y_line_legs_under_one_eic():
+def test_one_tso_can_publish_separately_named_y_line_legs_under_one_eic() -> None:
     feed = final_computation()
     element = next(row for row in feed if row["cneEic"] == "99T-AA-BB-00003P")
     other_leg = {
@@ -115,14 +115,14 @@ def test_one_tso_can_publish_separately_named_y_line_legs_under_one_eic():
     assert len(shared) == 2
 
 
-def test_one_named_element_with_two_pairs_is_refused():
+def test_one_named_element_with_two_pairs_is_refused() -> None:
     feed = final_computation()
     element = next(row for row in feed if row["cneEic"] == "99T-AA-BB-00003P")
     with pytest.raises(ValueError, match="99T-AA-BB-00003P"):
         cnecs.element_ends(feed + [{**element, "substationTo": "Nowhere"}])
 
 
-def test_contingencies_come_from_the_structured_field():
+def test_contingencies_come_from_the_structured_field() -> None:
     conts = cnecs.contingencies(final_computation())
     monitored = conts[conts.eic == "99T-AA-BB-00003P"]
     assert not monitored.empty
@@ -130,13 +130,13 @@ def test_contingencies_come_from_the_structured_field():
     assert monitored.branch_eic.notna().all()
 
 
-def test_tso_casing_is_normalised_across_the_two_feeds():
+def test_tso_casing_is_normalised_across_the_two_feeds() -> None:
     assert list(cnecs.normalise_tso(pd.Series(["Avalon", "NordekGmbh", "NA", None]))) == [
         "AVALON", "NORDEKGMBH", "", ""
     ]
 
 
-def test_shadow_prices_join_one_to_one():
+def test_shadow_prices_join_one_to_one() -> None:
     elements = cnecs.elements(final_computation())
     prices = cnecs.shadow_prices(rows("shadow-prices-day.json"))
     joined = cnecs.with_shadow_prices(elements, prices)
@@ -145,17 +145,17 @@ def test_shadow_prices_join_one_to_one():
     assert "binding_contingency" in joined
 
 
-def test_an_unmatched_shadow_price_is_an_error_not_a_silent_drop():
+def test_an_unmatched_shadow_price_is_an_error_not_a_silent_drop() -> None:
     elements = cnecs.elements(final_computation())
     prices = cnecs.shadow_prices(rows("shadow-prices-day.json"))
     stray = prices[prices.hour.isin(elements.hour)].copy()
     assert not stray.empty, "the fixture needs a physical shadow price in the elements' hour"
-    stray.iloc[0, stray.columns.get_loc("eic")] = "NOT-AN-ELEMENT"
+    stray.loc[stray.index[0], "eic"] = "NOT-AN-ELEMENT"
     with pytest.raises(ValueError, match="NOT-AN-ELEMENT"):
         cnecs.with_shadow_prices(elements, stray)
 
 
-def test_two_prices_for_one_element_name_it_rather_than_failing_in_the_merge():
+def test_two_prices_for_one_element_name_it_rather_than_failing_in_the_merge() -> None:
     elements = cnecs.elements(final_computation())
     prices = cnecs.shadow_prices(rows("shadow-prices-day.json"))
     within = prices[prices.hour.isin(elements.hour)]
@@ -165,12 +165,12 @@ def test_two_prices_for_one_element_name_it_rather_than_failing_in_the_merge():
         cnecs.with_shadow_prices(elements, doubled)
 
 
-def test_an_element_with_no_type_is_not_an_external_constraint():
+def test_an_element_with_no_type_is_not_an_external_constraint() -> None:
     """Classification follows the handbook's definition, not the presence of metadata."""
     assert cnecs.external_constraints(untyped_element()).empty
 
 
-def test_an_element_with_no_type_keeps_its_eic_and_its_limit():
+def test_an_element_with_no_type_keeps_its_eic_and_its_limit() -> None:
     elements = cnecs.elements(untyped_element())
     assert list(elements.eic) == ["94T-220-0-00919F"]
     assert elements.fmax.iloc[0] == 648.0
@@ -180,13 +180,13 @@ def test_an_element_with_no_type_keeps_its_eic_and_its_limit():
     assert elements.direction.iloc[0] == ""
 
 
-def test_the_na_placeholder_never_survives_as_a_value():
+def test_the_na_placeholder_never_survives_as_a_value() -> None:
     elements = cnecs.elements(final_computation() + untyped_element())
     for column in ["direction", "hub_from", "hub_to", "substation_from", "substation_to", "element_type"]:
         assert not elements[column].eq(cnecs.PLACEHOLDER).any()
 
 
-def test_a_constraint_that_bound_is_one_row_carrying_its_price():
+def test_a_constraint_that_bound_is_one_row_carrying_its_price() -> None:
     hourly = cnecs.external_constraints(final_computation())
     priced = cnecs.external_constraints(rows("shadow-prices-day.json"))
     joined = cnecs.with_constraint_prices(hourly, priced)
@@ -195,7 +195,7 @@ def test_a_constraint_that_bound_is_one_row_carrying_its_price():
     assert set(joined.loc[joined.shadow_price.notna(), "binding_direction"]) == {"OPPOSITE"}
 
 
-def test_a_constraint_assessed_under_several_contingencies_is_one_row_with_the_tightest_margin():
+def test_a_constraint_assessed_under_several_contingencies_is_one_row_with_the_tightest_margin() -> None:
     feed = final_computation()
     constraint = next(row for row in feed if row["cneName"] == "External Constraint AA_XL_export")
     under_outage = {**constraint, "contName": "Grayspire - Dunmoor", "ram": constraint["ram"] - 250}
@@ -206,17 +206,17 @@ def test_a_constraint_assessed_under_several_contingencies_is_one_row_with_the_t
     assert rows_for.fmax.iloc[0] == constraint["fmax"]
 
 
-def test_a_price_for_a_constraint_the_domain_feed_never_published_is_an_error():
+def test_a_price_for_a_constraint_the_domain_feed_never_published_is_an_error() -> None:
     hourly = cnecs.external_constraints(final_computation())
     priced = cnecs.external_constraints(rows("shadow-prices-day.json"))
     stray = priced[priced.hour.isin(hourly.hour)].copy()
     assert not stray.empty, "the fixture needs a priced constraint in the domain feed's hour"
-    stray.iloc[0, stray.columns.get_loc("name")] = "External Constraint NOWHERE"
+    stray.loc[stray.index[0], "name"] = "External Constraint NOWHERE"
     with pytest.raises(ValueError, match="NOWHERE"):
         cnecs.with_constraint_prices(hourly, stray)
 
 
-def test_active_fb_keeps_two_contingencies_on_one_element_as_two_constraints():
+def test_active_fb_keeps_two_contingencies_on_one_element_as_two_constraints() -> None:
     active = cnecs.active_constraints(active_fb())
     assert len(active) == 2
     assert active.eic.nunique() == 1
@@ -225,13 +225,13 @@ def test_active_fb_keeps_two_contingencies_on_one_element_as_two_constraints():
     assert str(active.interval.dt.tz) == "UTC"
 
 
-def test_active_fb_ptdfs_are_one_row_per_constraint_and_core_zone():
+def test_active_fb_ptdfs_are_one_row_per_constraint_and_core_zone() -> None:
     ptdfs = cnecs.constraint_ptdfs(active_fb())
     assert len(ptdfs) == 2 * 12
     assert set(ptdfs.zone) == {"AT", "BE", "CZ", "DE", "FR", "HR", "HU", "NL", "PL", "RO", "SI", "SK"}
 
 
-def test_a_repeated_active_row_identifier_is_refused():
+def test_a_repeated_active_row_identifier_is_refused() -> None:
     duplicate = active_fb() + [dict(active_fb()[0])]
     with pytest.raises(ValueError, match="repeated active"):
         cnecs.active_constraints(duplicate)

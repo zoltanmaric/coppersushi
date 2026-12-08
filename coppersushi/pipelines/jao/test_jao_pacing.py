@@ -1,4 +1,6 @@
+from typing import Any
 """Parallel feed requests share pacing and publisher cooldowns."""
+from pytest import MonkeyPatch
 from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from io import BytesIO
@@ -17,10 +19,10 @@ PAYLOAD = REPO / 'coppersushi/pipelines/jao/testdata/synthetic-jao/active-fb-day
 
 
 @pytest.mark.parametrize('rate', [40, 90, 180])
-def test_parallel_endpoints_share_request_start_pacing(monkeypatch, rate):
+def test_parallel_endpoints_share_request_start_pacing(monkeypatch: MonkeyPatch, rate: int) -> None:
     monkeypatch.setattr(jao, '_pacer', jao.RequestPacer(requests_per_minute=rate))
     starts = []
-    def open_request(*args, **kwargs):
+    def open_request(*args: Any, **kwargs: Any) -> BytesIO:
         starts.append(time.monotonic())
         return BytesIO(PAYLOAD.read_bytes())
     monkeypatch.setattr(jao.urllib.request, 'urlopen', open_request)
@@ -31,7 +33,7 @@ def test_parallel_endpoints_share_request_start_pacing(monkeypatch, rate):
 
 
 @pytest.mark.parametrize('header,seconds', [(None,60), ('invalid',60), ('nan',60), ('-1',60), ('12',12)])
-def test_429_blocks_other_feeds_then_allows_recovery(monkeypatch, header, seconds):
+def test_429_blocks_other_feeds_then_allows_recovery(monkeypatch: MonkeyPatch, header: str | None, seconds: int) -> None:
     now = [100.]
     monkeypatch.setattr(jao.time, 'monotonic', lambda: now[0])
     monkeypatch.setattr(jao, '_pacer', jao.RequestPacer())
@@ -39,7 +41,7 @@ def test_429_blocks_other_feeds_then_allows_recovery(monkeypatch, header, second
     if header is not None:
         headers['Retry-After'] = header
     calls = []
-    def open_request(*args, **kwargs):
+    def open_request(*args: Any, **kwargs: Any) -> BytesIO:
         calls.append(args)
         if len(calls) == 1:
             raise urllib.error.HTTPError('https://example.invalid',429,'limited',headers,None)
@@ -55,7 +57,7 @@ def test_429_blocks_other_feeds_then_allows_recovery(monkeypatch, header, second
     assert len(calls) == 2
 
 
-def test_http_date_cooldown_and_overlapping_429_do_not_shorten_wait(monkeypatch):
+def test_http_date_cooldown_and_overlapping_429_do_not_shorten_wait(monkeypatch: MonkeyPatch) -> None:
     from datetime import datetime, UTC
     from email.utils import format_datetime
     pacer = jao.RequestPacer()
@@ -66,7 +68,7 @@ def test_http_date_cooldown_and_overlapping_429_do_not_shorten_wait(monkeypatch)
 
 
 @pytest.mark.parametrize('rate', [90, 180])
-def test_backfill_retries_429_after_shared_cooldown(monkeypatch, rate):
+def test_backfill_retries_429_after_shared_cooldown(monkeypatch: MonkeyPatch, rate: int) -> None:
     now = [0.]
     monkeypatch.setattr(jao.time, 'monotonic', lambda: now[0])
     monkeypatch.setattr(jao.time, 'sleep', lambda delay: now.__setitem__(0, now[0] + delay))
@@ -75,7 +77,7 @@ def test_backfill_retries_429_after_shared_cooldown(monkeypatch, rate):
     starts = []
     headers = Message()
     headers['Retry-After'] = '12'
-    def open_request(*args, **kwargs):
+    def open_request(*args: Any, **kwargs: Any) -> BytesIO:
         starts.append(now[0])
         if len(starts) == 1:
             raise urllib.error.HTTPError('https://example.invalid',429,'limited',headers,None)
@@ -87,7 +89,7 @@ def test_backfill_retries_429_after_shared_cooldown(monkeypatch, rate):
     assert starts[2] - starts[1] == pytest.approx((60 / rate) * 1.25)
 
 
-def test_backfill_retry_budget_is_finite(monkeypatch):
+def test_backfill_retry_budget_is_finite(monkeypatch: MonkeyPatch) -> None:
     now = [0.]
     monkeypatch.setattr(jao.time, 'monotonic', lambda: now[0])
     monkeypatch.setattr(jao.time, 'sleep', lambda delay: now.__setitem__(0, now[0] + delay))
@@ -95,7 +97,7 @@ def test_backfill_retry_budget_is_finite(monkeypatch):
     headers = Message()
     headers['Retry-After'] = '1'
     starts = []
-    def open_request(*args, **kwargs):
+    def open_request(*args: Any, **kwargs: Any) -> None:
         starts.append(now[0])
         raise urllib.error.HTTPError('https://example.invalid',429,'limited',headers,None)
     monkeypatch.setattr(jao.urllib.request, 'urlopen', open_request)
@@ -105,7 +107,7 @@ def test_backfill_retry_budget_is_finite(monkeypatch):
     assert all(b - a >= 1 for a, b in zip(starts, starts[1:]))
 
 
-def test_repeated_429s_do_not_reduce_backfill_below_conservative_rate(monkeypatch):
+def test_repeated_429s_do_not_reduce_backfill_below_conservative_rate(monkeypatch: MonkeyPatch) -> None:
     now = [0.]
     monkeypatch.setattr(jao.time, 'monotonic', lambda: now[0])
     monkeypatch.setattr(jao.time, 'sleep', lambda delay: now.__setitem__(0, now[0] + delay))

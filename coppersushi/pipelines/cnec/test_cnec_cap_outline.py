@@ -9,7 +9,7 @@ from coppersushi import REPO
 from coppersushi.pipelines.grid.country_outline import country_rings
 
 
-def test_real_polish_riverbanks_do_not_become_an_inland_cap_border():
+def test_real_polish_riverbanks_do_not_become_an_inland_cap_border() -> None:
     fixture = REPO / 'coppersushi/pipelines/cnec/testdata/cnec-price-map/poland-inland-channel.geojson'
     land = shape(json.loads(fixture.read_text())['geometry'])
     inland = box(18.1, 52.6, 19.4, 54.0)
@@ -18,7 +18,7 @@ def test_real_polish_riverbanks_do_not_become_an_inland_cap_border():
     assert not displayed.boundary.intersects(inland)
 
 
-def test_lakes_are_not_outlined_and_nearby_islands_remain_separate():
+def test_lakes_are_not_outlined_and_nearby_islands_remain_separate() -> None:
     mainland = Polygon(box(18, 52, 18.2, 52.2).exterior.coords,
                        [box(18.05, 52.05, 18.1, 52.1).exterior.coords])
     island = box(18.205, 52.05, 18.22, 52.1)

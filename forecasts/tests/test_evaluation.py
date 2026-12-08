@@ -1,7 +1,7 @@
 """Scores and the complete selection, fit and prediction boundaries."""
 from forecasts.inference.contracts import Predictions
 from forecasts.evaluation.contracts import ForecastsWithActuals
-from forecasts.model.contracts import FloatArray, Reference
+from forecasts.model.contracts import FloatArray, Predictor, Reference
 from forecasts.inputs.input_types import Row
 from forecasts.model.tables import Features
 from kedro.framework.project import configure_project
@@ -41,7 +41,7 @@ from forecasts.model.prediction import predict_day
 from forecasts.training.fit import PublishedFit
 from forecasts.inference.pipeline import run_inference
 from forecasts.training.pipeline import run_training
-from forecasts.inputs.schemas import SCHEMAS, validate
+from forecasts.inputs.schemas import PriceVersions, SCHEMAS, validate
 from forecasts.evaluation.score_pipeline import score_forecasts, join_price_actuals
 from forecasts.evaluation.scoring import metrics, paired_blocks, wis
 from forecasts.inputs.selection import InputReader, LOCATIONS, select_records
@@ -203,7 +203,7 @@ class EvaluationTests(unittest.TestCase):
         window = required_training_window(date(2026, 9, 30), settings.train_start)
         self.assertEqual(window.end_exclusive, date(2026, 9, 1))
         self.assertEqual(window, required_training_window(date(2026, 9, 1), settings.train_start))
-        fit = PublishedFit({}, {}, window, config(), "september")
+        fit = PublishedFit({}, {"medians": {}, "offsets": [], "calibration_rows": 0, "excluded_rows": 0}, window, config(), "september")
         self.assertIs(_validate_fit(fit, window, settings), fit)
         october = required_training_window(date(2026, 10, 1), settings.train_start)
         self.assertEqual(october.end_exclusive, date(2026, 10, 1))
@@ -364,31 +364,31 @@ class EvaluationTests(unittest.TestCase):
             assert_frame_equal(pl.read_parquet(partial_dir / "predictions.parquet"), expected)
             ForecastsWithActuals.validate(scored)
             from forecasts.backtest.fit_dataset import FitBundleDataset
-            published = FitBundleDataset(original).load()
+            bundle = FitBundleDataset(original).load()
             with self.assertRaisesRegex(ValueError, "2876 missing quarters"):
-                score_forecasts(ForecastsWithActuals.validate(scored.head(96)), published, c)
+                score_forecasts(ForecastsWithActuals.validate(scored.head(96)), bundle, c)
             missing_target = scored.with_columns(
                 pl.when(pl.int_range(pl.len()) == 0).then(None).otherwise(pl.col("target")).alias("target"),
                 (pl.int_range(pl.len()) == 0).cast(pl.Int64).alias("target_missing"))
             with self.assertRaisesRegex(ValueError, "Missing realised scoring target for 1 quarter"):
-                score_forecasts(ForecastsWithActuals.validate(missing_target), published, c)
+                score_forecasts(ForecastsWithActuals.validate(missing_target), bundle, c)
             crossed = scored.with_columns((pl.col("prices_raw_q0.25") + 1).alias("prices_raw_q0.025"))
-            crossed_report = score_forecasts(ForecastsWithActuals.validate(crossed), published, c)
+            crossed_report = score_forecasts(ForecastsWithActuals.validate(crossed), bundle, c)
             self.assertEqual(crossed_report["raw_crossing_rows"], {"prices": len(scored)})
             self.assertEqual(crossed_report["raw_crossing_fraction"], {"prices": 1.})
             rows = Predictions.validate(scored.drop("target", "target_missing"))
             incomplete_truth = r.price_snapshot.filter(pl.col("valid_utc") != rows["delivery_utc"][-1])
             with self.assertRaisesRegex(ValueError, "Realised SMARD prices.*1 missing quarter"):
-                join_price_actuals(rows, incomplete_truth, c, published)
+                join_price_actuals(rows, PriceVersions.validate(incomplete_truth), c, bundle)
             fallback = Predictions.validate(rows.with_columns(pl.lit("seasonal-reference").alias("selected_model")))
             with self.assertRaisesRegex(ValueError, "rejects a fallback on 2026-03-01"):
-                join_price_actuals(fallback, r.price_snapshot, c, published)
+                join_price_actuals(fallback, r.price_snapshot, c, bundle)
             missing_input = Predictions.validate(rows.with_columns(
                 pl.when(pl.int_range(0, pl.len()) == 0).then(1).otherwise(pl.col("price_lag_1_missing"))
                 .alias("price_lag_1_missing")
             ))
             with self.assertRaisesRegex(ValueError, "missing input price_lag_1 on 2026-03-01"):
-                join_price_actuals(missing_input, r.price_snapshot, c, published)
+                join_price_actuals(missing_input, r.price_snapshot, c, bundle)
             with self.assertRaises(SchemaError):
                 ForecastsWithActuals.validate(scored.with_columns(pl.lit(1).cast(pl.Int64).alias('target_missing')))
             with self.assertRaises(SchemaError):
@@ -402,11 +402,11 @@ class EvaluationTests(unittest.TestCase):
         records = history()
         rows = build_day_ahead_price_features(reader(records), (historical_feature_request(day, True),))
         class Model:
-            def predict(self, x: FloatArray) -> FloatArray:
-                return np.tile([2., -2., 0., -1., 1.], (len(x), 1))
+            def predict(self, data: FloatArray) -> FloatArray:
+                return np.tile([2., -2., 0., -1., 1.], (len(data), 1))
         reference: Reference = dict(medians={q: -5. for q in range(96)}, offsets=[-2, -1, 0, 1, 2],
                                     calibration_rows=96, excluded_rows=0)
-        models = {name: Model() for name in FEATURES}
+        models: dict[str, Predictor] = {name: Model() for name in FEATURES}
         forecast = predict_day(rows, models, reference, c)
         self.assertEqual(forecast.selected_model, "catboost-price-lags")
         self.assertEqual(set(forecast.ordered), {"prices", "reference"})

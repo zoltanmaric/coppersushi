@@ -1,4 +1,5 @@
 """Verify the scheduler can bind only inspected immutable workflow revisions."""
+from typing import Any
 from copy import deepcopy
 import json
 from unittest import TestCase
@@ -39,7 +40,7 @@ class TestPrepareRelease(TestCase):
             MONTHLY: self._workflow(MONTHLY, JOB_WORKER),
             DAILY: self._workflow(DAILY, JOB_WITNESS),
         }
-        self.jobs = {
+        self.jobs: dict[str, Any] = {
             job: {"jobDefinitionArn": job, "type": "container", "status": "ACTIVE", "platformCapabilities": ["FARGATE"],
                   "containerProperties": {"image": IMAGE, "jobRoleArn": OUTPUTS[role]}}
             for job, role in ((JOB_WORKER, "batch_task_role_arn"), (JOB_WITNESS, "witness_task_role_arn"))
@@ -115,7 +116,7 @@ class TestPrepareRelease(TestCase):
 
     @staticmethod
     def _workflow(arn: str, final_job: str, pin: ObjectPin = PIN) -> dict:
-        states = {
+        states: dict[str, Any] = {
             name: {"Type": "Task", "Resource": "arn:aws:states:::batch:submitJob.sync",
                    "Parameters": {"JobDefinition": job, "JobQueue": "forecast"}}
             for name, job in (("start", JOB_WORKER), ("end", final_job))

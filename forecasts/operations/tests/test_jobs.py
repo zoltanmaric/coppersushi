@@ -1,4 +1,5 @@
 """Exercise immutable issue authority and trusted remote timing."""
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -705,7 +706,7 @@ class TestOperations(TestCase):
         day = self.day
         selected = cutoff(day)
         prices = [0.0] * len(QUANTILES)
-        edition = {"delivery_date": day.isoformat(), "fit_month": day.replace(day=1).isoformat(),
+        edition: dict[str, Any] = {"delivery_date": day.isoformat(), "fit_month": day.replace(day=1).isoformat(),
                    "created_at": selected.isoformat(), "input_cutoff": selected.isoformat(),
                    "training_snapshot_id": self.settings.snapshot_id, "run_id": self.authority.run_id,
                    "run_manifest_sha256": self.authority.files["manifest.json"].sha256,

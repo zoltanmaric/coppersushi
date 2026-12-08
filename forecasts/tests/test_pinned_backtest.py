@@ -35,8 +35,8 @@ def test_pinned_partial_runs_verify_settings_before_reusing_or_replacing_feature
         directory = tmp_path / name
         directory.mkdir()
         with patch("forecasts.inputs.tests.test_snapshot.history", return_value=records):
-            snapshot = write_snapshot(directory)
-        snapshots.append((directory, replace(settings, snapshot_id=SnapshotId(snapshot["snapshot_id"]))))
+            manifest = write_snapshot(directory)
+        snapshots.append((directory, replace(settings, snapshot_id=SnapshotId(manifest["snapshot_id"]))))
         records["prices"][0]["price_eur_mwh"] += 1.0
 
     def run(snapshot: Path, settings: RunConfig, **selection: list[str]) -> None:

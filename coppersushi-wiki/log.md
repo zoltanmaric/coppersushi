@@ -898,3 +898,7 @@ The [accepted baseline](price-forecasting/research/baseline-review.md#execution-
 ## [2026-12-07] design | Market collector recovery emails
 
 [Forecast infrastructure](price-forecasting/forecast-infrastructure.md) links the shared archive's incident contract. Recovery requires a complete edition for the same publisher, delivery date and zone. Production rollout remains pending.
+
+## [2026-12-08] change | Repository-wide Python type checking
+
+The locked mypy task discovers repository Python, including tests and project-owned agent tools. Mypy excludes two deliberately invalid Python inputs and vendored Python owned by Zaprega. Moto backs the receipt storage tests, and Stubber injects selected S3 errors.

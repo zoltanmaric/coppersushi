@@ -1,5 +1,7 @@
 from coppersushi import REPO
 """Real published inputs survive the day-data boundary without figure construction."""
+from typing import Any
+from datetime import date
 import json
 from pathlib import Path
 import pandas as pd
@@ -17,12 +19,12 @@ from coppersushi.pipelines.market_day import MARKET_TZ
 
 ROOT = REPO / 'coppersushi/pipelines/cnec/testdata/cnec-attribution/observed'
 
-def table(name, schema):
+def table(name: str, schema: Any) -> Any:
     frame = pd.read_csv(ROOT / f'{name}.csv')
-    frame.interval = pd.to_datetime(frame.interval, utc=True)
+    frame['interval'] = pd.to_datetime(frame['interval'], utc=True)
     return schema.validate(frame)
 
-def test_bundle_preserves_published_coefficients_and_explicit_interval_identity():
+def test_bundle_preserves_published_coefficients_and_explicit_interval_identity() -> None:
     constraints = table('physical', ActiveConstraints)
     ptdfs = table('ptdfs', ConstraintPtdfs)
     prices = table('prices', ZonalPrices)
@@ -48,26 +50,26 @@ def test_bundle_preserves_published_coefficients_and_explicit_interval_identity(
     assert decoded.intervals[0].alpha == context[context.interval.eq(timestamp)].alpha.iloc[0]
 
 
-def test_empty_upstream_attribution_cannot_be_published_as_a_quiet_day():
+def test_empty_upstream_attribution_cannot_be_published_as_a_quiet_day() -> None:
     from coppersushi.pipelines.cnec.models import MarketInterval
     import pytest
     interval = MarketInterval(index=0,label='00:00',prices={'DE':100},constraints=[],alpha=None,caps=[],notes=[])
-    bundle = DayBundle(day='2026-11-01',labels=['00:00'],zones=[],elements={},intervals=[interval],price_range=[100,100])
+    bundle = DayBundle(day=date(2026, 11, 1),labels=['00:00'],zones=[],elements={},intervals=[interval],price_range=[100,100])
     with pytest.raises(ValueError,match='Attribution publication is incomplete'):
         cnec_bundle.validate_publication(bundle)
 
 
-def test_partial_interval_set_cannot_replace_the_day_manifest():
+def test_partial_interval_set_cannot_replace_the_day_manifest() -> None:
     import pytest
-    bundle = DayBundle(day='2026-11-01',labels=['00:00'],zones=[],elements={},intervals=[],price_range=[100,100])
+    bundle = DayBundle(day=date(2026, 11, 1),labels=['00:00'],zones=[],elements={},intervals=[],price_range=[100,100])
     with pytest.raises(ValueError,match='Only complete days'):
         cnec_bundle.validate_publication(bundle)
 
 
-def test_publication_shares_metadata_and_uses_one_shape_per_interval():
+def test_publication_shares_metadata_and_uses_one_shape_per_interval() -> None:
     from coppersushi.pipelines.cnec.models import MarketInterval
     intervals = [MarketInterval(index=i,label=str(i),prices={'DE':100+i},constraints=[],alpha=1,caps=[],notes=[]) for i in range(2)]
-    bundle = DayBundle(day='2026-11-01',labels=['0','1'],zones=[],elements={},intervals=intervals,price_range=[100,101])
+    bundle = DayBundle(day=date(2026, 11, 1),labels=['0','1'],zones=[],elements={},intervals=intervals,price_range=[100,101])
     generation, files = cnec_bundle.publication_files(bundle)
     assert len(generation) == 24
     assert files[-1][0].endswith('/manifest.json')
@@ -77,7 +79,7 @@ def test_publication_shares_metadata_and_uses_one_shape_per_interval():
     assert all('zones' not in json.loads(content) for _,content in files[1:-1])
 
 
-def test_geometry_budget_retains_locations_and_every_interval():
+def test_geometry_budget_retains_locations_and_every_interval() -> None:
     from coppersushi.pipelines.cnec.data_sources.bundles import resolve_day_geometry
     from coppersushi.pipelines.grid.data_sources.element_catalog import mapped_elements
     from coppersushi import REPO
@@ -91,7 +93,7 @@ def test_geometry_budget_retains_locations_and_every_interval():
     ticks = iter([0., 0., 30., 61.])
     calls = []
 
-    def resolve(hour, required, previous, pending):
+    def resolve(hour: Any, required: Any, previous: Any, pending: Any) -> Any:
         calls.append(hour)
         assert list(required.interval) == list(pd.date_range(hour, periods=4, freq='15min'))
         if len(calls) == 2:
@@ -104,13 +106,13 @@ def test_geometry_budget_retains_locations_and_every_interval():
     assert all(frame.equals(located) for frame in geometry.values())
 
 
-def test_partial_attribution_requires_explicit_policy_and_preserves_note():
+def test_partial_attribution_requires_explicit_policy_and_preserves_note() -> None:
     import pytest
     from coppersushi.pipelines.cnec.models import MarketInterval
     note = 'Poland cap attribution unavailable for this interval.'
     interval = MarketInterval(index=0, label='00:00', prices={'DE':100},
                               constraints=[], alpha=1, caps=[], notes=[note])
-    day = DayBundle(day='2025-11-05', labels=['00:00'], zones=[], elements={},
+    day = DayBundle(day=date(2025, 11, 5), labels=['00:00'], zones=[], elements={},
                     intervals=[interval], price_range=[100,100])
     with pytest.raises(ValueError, match='Attribution publication is incomplete'):
         cnec_bundle.publication_files(day)

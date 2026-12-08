@@ -15,7 +15,8 @@ from kedro.io import DatasetError
 from forecasts.config import RunConfig
 from forecasts.catalog import CONFIG_LOADER_ARGS, PROJECT, ReplayConfigLoader, forecast_catalog
 from forecasts.inputs.sources import PAYLOADS
-from forecasts.backtest.from_sources import bind_snapshot_to_run_config
+from forecasts.backtest.from_sources import BoundRunConfigDataset, bind_snapshot_to_run_config
+from forecasts.datasets import SnapshotJSONHandoff, SnapshotPriceHandoff
 from forecasts.inputs.declared_snapshot import (
     SnapshotDeclarationDataset, publish_price_snapshot, load_verified_snapshot_prices,
 )
@@ -52,15 +53,23 @@ def test_receipted_collection_and_replay_bind_same_source(tmp_path: Path) -> Non
     assert loader["parameters"]["snapshot_path"] == snapshot_path
     catalog = forecast_catalog(params)
     assert catalog.load("verified_price_snapshot").equals(rows)
-    assert json.loads(catalog["snapshot_declaration"].preview())["archive_root"] == "source"
-    assert json.loads(catalog["prepare_backtest_snapshot.collected_snapshot"].preview())["snapshot_id"] == snapshot.snapshot_id
-    assert json.loads(catalog["snapshot_run_config"].preview()) == bound.to_dict()
-    preview = catalog["verified_snapshot_prices"].preview(nrows=2)
+    declaration = catalog["snapshot_declaration"]
+    collected = catalog["prepare_backtest_snapshot.collected_snapshot"]
+    run_config = catalog["snapshot_run_config"]
+    prices = catalog["verified_snapshot_prices"]
+    assert isinstance(declaration, SnapshotDeclarationDataset)
+    assert isinstance(collected, SnapshotJSONHandoff)
+    assert isinstance(run_config, BoundRunConfigDataset)
+    assert isinstance(prices, SnapshotPriceHandoff)
+    assert json.loads(declaration.preview())["archive_root"] == "source"
+    assert json.loads(collected.preview())["snapshot_id"] == snapshot.snapshot_id
+    assert json.loads(run_config.preview()) == bound.to_dict()
+    preview = prices.preview(nrows=2)
     assert len(preview["data"]) == 2
     assert preview["data"][0] == list(rows.row(0))
     assert preview["columns"] == [f"{name} · {dtype}" for name, dtype in rows.schema.items()]
 
-    previews = [catalog["prepare_backtest_snapshot.collected_snapshot"], catalog["verified_snapshot_prices"]]
+    previews = (collected, prices)
     config_path.write_text(json.dumps({**bound.to_dict(), "snapshot_id": "0" * 64}))
     for dataset in previews:
         with pytest.raises(DatasetError, match="configured input snapshot"):
@@ -113,6 +122,7 @@ def test_stock_failed_backtest_can_retry_with_bound_snapshot(tmp_path: Path, mon
               "config_path": str(cfg), "backtest_output": str(output)}
     with KedroSession.create(project_path=project, runtime_params=params) as session:
         with pytest.raises(ValueError, match="missing quarters") as first:
+            assert isinstance(session, KedroSession)
             session.run(pipeline_names=["backtest_from_sources"])
     bound = json.loads((output / "config.json").read_bytes())
     identity = json.loads((snapshot / "manifest.json").read_bytes())["snapshot_id"]

@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import json
 from pathlib import Path
 import unittest
+from typing import Any
 
 from forecasts.config import RunConfig
 from forecasts.market import quarters
@@ -14,7 +15,7 @@ class ParityTests(unittest.TestCase):
     def test_mutations(self) -> None:
         config = RunConfig.from_dict(json.loads((Path(__file__).parents[2] / "run-config.json").read_bytes()))
         day = date(2026, 11, 24)
-        oracle = dict(delivery_date=day.isoformat(), input_cutoff="2026-11-23T10:00:00Z",
+        oracle: dict[str, Any] = dict(delivery_date=day.isoformat(), input_cutoff="2026-11-23T10:00:00Z",
                       snapshot_id=config.snapshot_id, training_snapshot_id=config.snapshot_id,
                       fit_month="2026-11-01", method=config.model_method, quantiles=list(config.quantiles),
                       quarters=[dict(delivery_utc=ts.isoformat(), prices=[0.0]*5, reference=[0.0]*5)

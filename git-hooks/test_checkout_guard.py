@@ -11,7 +11,7 @@ FIXTURES = ROOT / 'testdata'
 
 
 class CheckoutGuardTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
@@ -34,10 +34,10 @@ class CheckoutGuardTests(unittest.TestCase):
         self.git(self.seed, "commit", "-m", "fixture update")
         self.git(self.seed, "push", "origin", "main")
 
-    def git(self, repo, *args, check=True):
+    def git(self, repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         return subprocess.run(["git", "-C", str(repo), *args], check=check, capture_output=True, text=True)
 
-    def test_stale_worktree_creation_returns_failure_and_fetches_remote(self):
+    def test_stale_worktree_creation_returns_failure_and_fetches_remote(self) -> None:
         worktree = self.directory / "stale"
         result = self.git(self.clone, "worktree", "add", "-b", "stale", str(worktree), "main", check=False)
         self.assertNotEqual(result.returncode, 0)
@@ -45,22 +45,22 @@ class CheckoutGuardTests(unittest.TestCase):
         self.assertTrue(worktree.exists())
         self.assertEqual(self.git(self.clone, "rev-parse", "origin/main").stdout, self.git(self.seed, "rev-parse", "main").stdout)
 
-    def test_fresh_remote_base_passes(self):
+    def test_fresh_remote_base_passes(self) -> None:
         self.git(self.clone, "fetch", "origin")
         result = self.git(self.clone, "worktree", "add", "-b", "fresh", str(self.directory / "fresh"), "origin/main", check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_ordinary_branch_switch_does_not_fetch_or_fail(self):
+    def test_ordinary_branch_switch_does_not_fetch_or_fail(self) -> None:
         result = self.git(self.clone, "checkout", "-b", "existing-base", "main", check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_unreachable_remote_fails_new_creation(self):
+    def test_unreachable_remote_fails_new_creation(self) -> None:
         self.git(self.clone, "remote", "set-url", "origin", str(self.directory / "missing"))
         result = self.git(self.clone, "worktree", "add", "-b", "offline", str(self.directory / "offline"), "main", check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("fetching origin/main failed", result.stderr)
 
-    def test_existing_hook_is_preserved_and_install_is_idempotent(self):
+    def test_existing_hook_is_preserved_and_install_is_idempotent(self) -> None:
         hooks = self.clone / ".git/hooks"
         shutil.copyfile(FIXTURES / "previous-hook", hooks / "post-checkout")
         (hooks / "post-checkout").chmod(0o755)

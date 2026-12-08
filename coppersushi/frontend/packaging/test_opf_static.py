@@ -1,6 +1,7 @@
+from pytest import MonkeyPatch
 from coppersushi.frontend.packaging.shell import render_shell
 
-def test_standalone_opf_routes_need_no_dash(monkeypatch):
+def test_standalone_opf_routes_need_no_dash(monkeypatch: MonkeyPatch) -> None:
     from coppersushi.frontend.packaging.preview import server
     monkeypatch.setenv('MAPBOX_TOKEN', 'test-token')
     for path, embed in [('/opf-2024', False), ('/embed/opf-2024', True)]:

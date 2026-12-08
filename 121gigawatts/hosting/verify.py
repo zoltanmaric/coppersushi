@@ -3,31 +3,41 @@
 import argparse
 from html.parser import HTMLParser
 import json
+from typing import TypedDict
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
 
-class Assets(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.urls = set()
+class Verification(TypedDict):
+    pages: int
+    assets: int
+    failures: list[dict[str, str]]
+    scope: str
 
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
+
+class Assets(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.urls: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
         if tag in ('img', 'script', 'source', 'video', 'audio'):
             for key in ('src', 'poster'):
-                if attrs.get(key):
-                    self.urls.add(attrs[key])
-            for entry in attrs.get('srcset', '').split(','):
+                value = attributes.get(key)
+                if value:
+                    self.urls.add(value)
+            for entry in (attributes.get('srcset') or '').split(','):
                 if entry.strip():
                     self.urls.add(entry.strip().split()[0])
-        if tag == 'link' and attrs.get('rel') in ('stylesheet', 'icon'):
-            if attrs.get('href'):
-                self.urls.add(attrs['href'])
+        if tag == 'link' and attributes.get('rel') in ('stylesheet', 'icon'):
+            href = attributes.get('href')
+            if href:
+                self.urls.add(href)
 
 
-def verify(base):
+def verify(base: str) -> Verification:
     base = base.rstrip('/') + '/'
     origin = urlsplit(base).netloc
     if urlsplit(base).scheme not in ('http', 'https'):
@@ -38,7 +48,7 @@ def verify(base):
     assets = set()
     failures = []
 
-    def read(url):
+    def read(url: str) -> bytes:
         with urlopen(url, timeout=30) as response:
             if urlsplit(response.url).netloc != origin:
                 raise ValueError('Redirect left requested origin: ' + response.url)

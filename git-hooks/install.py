@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 
-def install(repo):
+def install(repo: Path) -> None:
     configured = subprocess.run(["git", "-C", str(repo), "config", "--get", "core.hooksPath"], capture_output=True, text=True)
     if configured.returncode == 0:
         raise RuntimeError("core.hooksPath is configured; preserve that hook setup and install the guard there manually")

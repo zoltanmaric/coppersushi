@@ -1,4 +1,7 @@
+from typing import Any
 """Synthetic cache imports and backfill coverage."""
+from pytest import MonkeyPatch
+from pathlib import Path
 from coppersushi import REPO
 FIXTURE = REPO / 'coppersushi/pipelines/grid/testdata/element-catalog'
 
@@ -7,12 +10,12 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def synthetic_templates(monkeypatch):
+def synthetic_templates(monkeypatch: pytest.MonkeyPatch) -> None:
     from coppersushi.pipelines.grid.data_sources import osm_locator
     monkeypatch.setattr(osm_locator, 'EXPECTED_TEMPLATES', frozenset({'AT'}))
 
 
-def test_sweep_is_repeatable_and_keeps_conflicting_source_names(tmp_path):
+def test_sweep_is_repeatable_and_keeps_conflicting_source_names(tmp_path: Path) -> None:
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
     root = FIXTURE.parent / 'catalog-sweep'
     result = sweep(root/'cache', root/'backfill', tmp_path, root/'config')
@@ -28,7 +31,7 @@ def test_sweep_is_repeatable_and_keeps_conflicting_source_names(tmp_path):
     assert before == {name: (tmp_path/f'{name}.csv').read_bytes() for name in before}
 
 
-def test_backfill_includes_nonpresolved_physical_elements():
+def test_backfill_includes_nonpresolved_physical_elements() -> None:
     import json
     from coppersushi.pipelines.grid.data_sources.catalog_backfill import endpoints
     path = REPO/'coppersushi/pipelines/jao/testdata/synthetic-jao'/'final-computation-hour.json'
@@ -38,7 +41,7 @@ def test_backfill_includes_nonpresolved_physical_elements():
     assert line.substation_to == 'Thornwick'
 
 
-def test_backfill_advances_past_retained_hours_but_retries_transient_failures(tmp_path, monkeypatch):
+def test_backfill_advances_past_retained_hours_but_retries_transient_failures(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     import gzip
     import json
     import pandas as pd
@@ -50,7 +53,7 @@ def test_backfill_advances_past_retained_hours_but_retries_transient_failures(tm
         stream.write((FIXTURE.parent/'catalog-sweep/annual.json').read_bytes())
     output=tmp_path/'backfill'
     calls=[]
-    def fail(*args,**kwargs):
+    def fail(*args: Any,**kwargs: Any) -> None:
         calls.append(args[1])
         raise OSError('transient outage')
     monkeypatch.setattr(jao,'_get',fail)
@@ -58,13 +61,13 @@ def test_backfill_advances_past_retained_hours_but_retries_transient_failures(tm
     catalog_backfill.backfill(tmp_path/'cache',output,1)
     catalog_backfill.backfill(tmp_path/'cache',output,1)
     assert calls == [pd.Timestamp('2026-01-01',tz='UTC')]*2
-    with gzip.open(output/'raw-20260101T00Z.json.gz','wt') as stream:
-        json.dump([],stream)
+    with gzip.open(output/'raw-20260101T00Z.json.gz','wt') as text_stream:
+        json.dump([],text_stream)
     catalog_backfill.backfill(tmp_path/'cache',output,1)
     assert calls[-1] == pd.Timestamp('2026-01-02',tz='UTC')
 
 
-def test_verified_polygon_adds_a_site_absent_from_old_bus_cache(tmp_path):
+def test_verified_polygon_adds_a_site_absent_from_old_bus_cache(tmp_path: Path) -> None:
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
     from coppersushi.pipelines.grid.data_sources.element_catalog import load
@@ -79,7 +82,7 @@ def test_verified_polygon_adds_a_site_absent_from_old_bus_cache(tmp_path):
         assert tuple(row) == (5.1,47.1)
 
 
-def test_missing_polygon_node_is_rejected_instead_of_using_partial_geometry(tmp_path):
+def test_missing_polygon_node_is_rejected_instead_of_using_partial_geometry(tmp_path: Path) -> None:
     import shutil
     import json
     import pytest
@@ -95,7 +98,7 @@ def test_missing_polygon_node_is_rejected_instead_of_using_partial_geometry(tmp_
         sweep(source/'cache',source/'backfill',tmp_path/'output',source/'config')
 
 
-def test_substation_site_relation_uses_complete_member_boundaries(tmp_path):
+def test_substation_site_relation_uses_complete_member_boundaries(tmp_path: Path) -> None:
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
     from coppersushi.pipelines.grid.data_sources.element_catalog import load
@@ -111,7 +114,7 @@ def test_substation_site_relation_uses_complete_member_boundaries(tmp_path):
         assert 'openstreetmap.org/relation/424242' in row['evidence']
 
 
-def test_assessment_resolves_missing_sites_without_fabricating_publication(tmp_path):
+def test_assessment_resolves_missing_sites_without_fabricating_publication(tmp_path: Path) -> None:
     import csv
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
@@ -140,7 +143,7 @@ def test_assessment_resolves_missing_sites_without_fabricating_publication(tmp_p
     assert (line.x0,line.x1)==(4.,3.)
 
 
-def test_assessment_cannot_overwrite_a_resolved_published_pair(tmp_path):
+def test_assessment_cannot_overwrite_a_resolved_published_pair(tmp_path: Path) -> None:
     import csv
     import shutil
     import pytest
@@ -160,7 +163,7 @@ def test_assessment_cannot_overwrite_a_resolved_published_pair(tmp_path):
         sweep(source/'cache',source/'backfill',tmp_path/'output',source/'config')
 
 
-def test_orientation_assessment_applies_without_replacing_resolved_sites():
+def test_orientation_assessment_applies_without_replacing_resolved_sites() -> None:
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import ElementAssessment, apply_assessments
     import pytest
     sites = {'s1': {'site_id': 's1', 'display_name': 'Alpha'},
@@ -180,7 +183,7 @@ def test_orientation_assessment_applies_without_replacing_resolved_sites():
         apply_assessments({('E', 'T', 'Line'): assessment}, sites, [element], endpoints, {'e': 'source'})
 
 
-def test_audit_credits_the_endpoint_evidence_actually_used(tmp_path):
+def test_audit_credits_the_endpoint_evidence_actually_used(tmp_path: Path) -> None:
     import csv
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
@@ -199,7 +202,7 @@ def test_audit_credits_the_endpoint_evidence_actually_used(tmp_path):
     assert 'name lookup' in row['endpoint_evidence']
 
 
-def test_assessment_preserves_evidence_for_the_already_resolved_terminal(tmp_path):
+def test_assessment_preserves_evidence_for_the_already_resolved_terminal(tmp_path: Path) -> None:
     import csv
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
@@ -220,7 +223,7 @@ def test_assessment_preserves_evidence_for_the_already_resolved_terminal(tmp_pat
         assert 'reviewed guess' in rows[1]['evidence']
 
 
-def test_audit_counts_unknown_orientation_as_unmapped(tmp_path):
+def test_audit_counts_unknown_orientation_as_unmapped(tmp_path: Path) -> None:
     import csv
     import gzip
     import shutil
@@ -244,7 +247,7 @@ def test_audit_counts_unknown_orientation_as_unmapped(tmp_path):
     assert summary['fully_resolved_elements'] == 1
 
 
-def test_reviewed_mapping_bootstraps_without_annual_or_domain_observation(tmp_path):
+def test_reviewed_mapping_bootstraps_without_annual_or_domain_observation(tmp_path: Path) -> None:
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
     from coppersushi.pipelines.grid.data_sources.element_catalog import load
@@ -262,7 +265,7 @@ def test_reviewed_mapping_bootstraps_without_annual_or_domain_observation(tmp_pa
 
 
 @pytest.mark.parametrize('damage', ['missing', 'bad_header', 'truncated', 'broken_current'])
-def test_sweep_rebuilds_damaged_generated_catalog(tmp_path, damage):
+def test_sweep_rebuilds_damaged_generated_catalog(tmp_path: Path, damage: str) -> None:
     import shutil
     from coppersushi.pipelines.grid.data_sources.catalog_sweep import sweep
     from coppersushi.pipelines.grid.data_sources.element_catalog import load, snapshot
