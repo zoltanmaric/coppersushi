@@ -3,6 +3,16 @@
 <body><header><a class="brand" href="#design">COPPER SUSHI <span>/ HOSTING</span></a><span class="status">PROPOSED</span></header>
 <main id="design"><div class="intro"><p class="eyebrow">PRODUCT PUBLISHING</p><h1>Publish at the<br><em>public path.</em></h1><p class="dek">A product places a page in its output tree. Its directory supplies the URL. Adding a page requires one product release and zero Terraform edits.</p></div>
 <section><h2>One page, end to end</h2><p>For example, the Forecasts build emits a page at <code>forecasts/method/index.html</code>. The publisher writes its stable entry to <code>site/forecasts/method/index.html</code> after uploading its release files. A request for <code>/forecasts/method/</code> reads that object through the existing CloudFront distribution and private S3 origin.</p>
+<figure>
+<pre aria-label="Build uploads the whole release, then commits the stable entry. CloudFront uses the requested URL to find that entry. The browser then requests files from that edition.">Product build
+  ↓ Upload complete edition under releases/&lt;id&gt;/
+  ↓ Commit the stable index
+Private S3 · site/forecasts/method/index.html
+  ↑ Directory lookup through CloudFront
+Browser · /forecasts/method/
+  → Fetch that edition’s assets from releases/&lt;id&gt;/</pre>
+<figcaption>The stable URL selects the page. Links in that page select its edition.</figcaption>
+</figure>
 <p>The smallest change for one page is another condition in the viewer function. The next page would still require an infrastructure deployment. Adopt one directory-index rule and one shared upload operation. Products keep their build commands and decide what belongs in their public output.</p></section>
 <section><h2>What serves each URL</h2><p>On main at <code>e99b3754</code>, the map publisher uploads dependencies first and seven shells last under <code>data/cnec/v1/ui/</code>. The default CloudFront function selects the shell. The assets behavior uses the same function and a separate query-aware cache policy. Two higher-priority data behaviors read S3 directly.</p>
 <table><thead><tr><th>Public request</th><th>Proposed resolution</th></tr></thead><tbody>
@@ -25,4 +35,5 @@
 <li><strong>Move map shells and assets.</strong> Stage the new tree alongside the old keys. Switch each family after comparing response bytes, MIME, encoding and cache behavior. Exercise both embeds, both Polish components, the root and a dated CNEC link with saved query state. Confirm the selected day’s manifest and generation requests succeed. Restore the old routing revision if a comparison fails.</li>
 <li><strong>Switch Forecasts to the shared route.</strong> Main treats Forecasts interfaces as unpublished. Update repository callers and documentation to use <code>/forecasts/</code>. Pause releases while staging the stable entry and all retained release trees at <code>site/forecasts/</code>. Keep identical release suffixes and response metadata. In staging, load graph and data from a saved older entry and from the current entry across the routing switch. Verify both slash forms, fragment navigation and the interrupted-upload cases. Publish the example nested Forecasts page through the real publisher and load it with the unchanged staging routing revision. Switch the writer and remove both bespoke route branches in the same cutover. Invalidate <code>/forecasts*</code> and verify the canonical URL before resuming releases. During this check, the previous routing revision, scoped grant and keys provide rollback. After verification, close the cutover by removing the scoped grant and retire obsolete Forecasts objects through the owning publisher’s cleanup. Existing published map and Ghost URLs, embeds and behavior remain supported.</li></ol>
 <p>Implementation updates the hosting runbook and its serving diagram, plus the product build instructions where output ownership changes. Product discovery, navigation and forecast releases remain with their owners.</p></section>
+<p><a href="../coppersushi/infra/lambda/README.md" target="_blank" rel="noopener">Hosting runbook</a> · <a href="../forecasts/web/README.md#public-observatory" target="_blank" rel="noopener">Forecasts publisher</a> · <a href="../AGENTS.md#published-interfaces" target="_blank" rel="noopener">Published interfaces</a></p>
 </main></body></html>
