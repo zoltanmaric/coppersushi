@@ -3,16 +3,20 @@
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 import gzip
 import json
 import math
+from pathlib import Path
 import sys
 from typing import NotRequired, TypeGuard, TypedDict, TypeVar, cast
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 SITE = "https://coppersushi.121gigawatts.org"
+MARKET_TZ = ZoneInfo("Europe/Brussels")
+CONTRACT = Path(__file__).resolve().parents[4] / "coppersushi/frontend/pages/cnec/data/contracts.json"
 
 
 class Manifest(TypedDict):
@@ -154,7 +158,9 @@ def interval_evidence(
     notes = interval["notes"]
     require(isinstance(notes, list) and all(isinstance(note, str) for note in notes), "invalid attribution notes")
     grouped: dict[str, list[Constraint]] = defaultdict(list)
-    for row in interval["constraints"]:
+    constraints = interval["constraints"]
+    require(isinstance(constraints, list), "invalid constraint list")
+    for row in constraints:
         grouped[row["eic"]].append(row)
 
     map_url = f"{SITE}/cnec/{day}?" + urlencode({"interval": index, "reference": reference})
@@ -198,6 +204,33 @@ def interval_evidence(
     }
 
 
+def validate_metadata(metadata: Metadata, day: str, expected_zones: set[str]) -> None:
+    require(metadata["day"] == day, "metadata belongs to another day")
+    delivery = date.fromisoformat(day)
+    start = datetime.combine(delivery, time.min, MARKET_TZ).astimezone(UTC)
+    end = datetime.combine(delivery + timedelta(days=1), time.min, MARKET_TZ).astimezone(UTC)
+    quarter = timedelta(minutes=15)
+    expected_labels = [
+        (start + index * quarter).astimezone(MARKET_TZ).strftime("%a %d %b %Y · %H:%M %Z")
+        for index in range((end - start) // quarter)
+    ]
+    labels = metadata["labels"]
+    require(isinstance(labels, list), "invalid interval calendar")
+    require(len(labels) == len(expected_labels),
+            f"interval calendar has {len(labels)} quarters, expected {len(expected_labels)}")
+    for index, (actual, expected) in enumerate(zip(labels, expected_labels)):
+        require(actual == expected, f"interval {index} label {actual!r}, expected {expected!r}")
+
+    zone_records = metadata["zones"]
+    require(isinstance(zone_records, list), "invalid zone metadata")
+    zones = {record["zone"] for record in zone_records}
+    missing = sorted(expected_zones - zones)
+    unexpected = sorted(zones - expected_zones)
+    require(not missing and not unexpected and len(zones) == len(zone_records),
+            f"invalid zone coverage (missing: {missing}, unexpected: {unexpected}, "
+            f"duplicates: {len(zone_records) - len(zones)})")
+
+
 def collect(day: str, reference: str) -> DayEvidence:
     prefix = f"/data/cnec/v3/{day}"
     manifest = cast(Manifest, fetch(f"{prefix}/manifest.json"))
@@ -206,14 +239,10 @@ def collect(day: str, reference: str) -> DayEvidence:
     require(isinstance(generation, str) and generation.isascii() and generation.isalnum(), "invalid generation")
     base = f"{prefix}/{generation}"
     metadata = cast(Metadata, fetch(f"{base}/metadata.json"))
-    require(metadata["day"] == day, "metadata belongs to another day")
-    labels = metadata["labels"]
-    require(isinstance(labels, list) and bool(labels) and all(isinstance(label, str) and label for label in labels),
-            "invalid interval calendar")
-    zone_records = metadata["zones"]
-    zones = {record["zone"] for record in zone_records}
-    require(len(zones) == len(zone_records) and reference in zones,
-            f"invalid zone metadata or unknown reference {reference}")
+    schema = json.loads(CONTRACT.read_text())
+    zones = set(schema["$defs"]["ZoneGeometry"]["properties"]["zone"]["enum"])
+    validate_metadata(metadata, day, zones)
+    require(reference in zones, f"unknown reference {reference}")
 
     def read(item: tuple[int, str]) -> IntervalEvidence | IntervalFailure:
         index, label = item
@@ -224,7 +253,7 @@ def collect(day: str, reference: str) -> DayEvidence:
             return {"index": index, "label": label, "error": str(error)}
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        intervals = list(pool.map(read, enumerate(labels)))
+        intervals = list(pool.map(read, enumerate(metadata["labels"])))
     return {"day": day, "generation": generation, "reference": reference, "intervals": intervals}
 
 

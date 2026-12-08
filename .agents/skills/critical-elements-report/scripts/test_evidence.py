@@ -1,6 +1,11 @@
+from datetime import datetime, timedelta
+from typing import cast
+
+from re import escape
+
 import pytest
 
-from evidence import Constraint, Interval, IntervalEvidence, interval_evidence
+from evidence import MARKET_TZ, Constraint, Interval, IntervalEvidence, Metadata, interval_evidence, validate_metadata
 
 
 @pytest.fixture
@@ -51,3 +56,44 @@ def test_missing_alpha_leaves_cap_contribution_available(interval: Interval) -> 
     line, cap = make_evidence(interval)["assets"]
     assert dict(line["contributions"]) == {"CZ": None, "DE": None, "PL": None}
     assert dict(cap["contributions"]) == {"CZ": 0, "DE": 0, "PL": -60}
+
+
+def test_rejects_malformed_constraint_list(interval: Interval) -> None:
+    malformed = cast(Interval, {**interval, "constraints": {}})
+    with pytest.raises(ValueError, match="invalid constraint list"):
+        make_evidence(malformed)
+
+
+def metadata_for_day(day: str, count: int, start_label: str) -> Metadata:
+    start = datetime.strptime(start_label, "%a %d %b %Y %H:%M %z")
+    return {
+        "day": day,
+        "labels": [
+            (start + timedelta(minutes=15 * index)).astimezone(MARKET_TZ).strftime("%a %d %b %Y · %H:%M %Z")
+            for index in range(count)
+        ],
+        "zones": [{"zone": "DE"}, {"zone": "PL"}],
+        "elements": {},
+    }
+
+
+def test_checks_repeated_quarter_hours_and_rejects_truncation() -> None:
+    data = metadata_for_day("2026-10-25", 100, "Sat 24 Oct 2026 22:00 +0000")
+    assert data["labels"][8:13:4] == [
+        "Sun 25 Oct 2026 · 02:00 CEST", "Sun 25 Oct 2026 · 02:00 CET",
+    ]
+    validate_metadata(data, data["day"], {"DE", "PL"})
+    data["labels"].pop(12)
+    with pytest.raises(ValueError, match="99 quarters, expected 100"):
+        validate_metadata(data, data["day"], {"DE", "PL"})
+
+
+def test_rejects_missing_zone_and_wrong_calendar_label() -> None:
+    data = metadata_for_day("2026-03-29", 92, "Sat 28 Mar 2026 23:00 +0000")
+    validate_metadata(data, data["day"], {"DE", "PL"})
+    data["zones"].pop()
+    with pytest.raises(ValueError, match=escape("missing: ['PL']")):
+        validate_metadata(data, data["day"], {"DE", "PL"})
+    data["labels"][8] = "Sun 29 Mar 2026 · 02:00 CET"
+    with pytest.raises(ValueError, match="interval 8 label"):
+        validate_metadata(data, data["day"], {"DE", "PL"})
