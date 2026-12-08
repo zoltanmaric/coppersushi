@@ -88,10 +88,16 @@ def domain(hour, sources):
     return selected
 
 
+def percent_below(value, baseline):
+    return round(100 * (1 - value / baseline), 1) if baseline is not None and baseline > 0 else None
+
+
 def report(args):
     first = midnight(args.history_end - args.history_days * DAY)
     end = midnight(args.history_end)
+    week_start = midnight(args.history_end - 7 * DAY)
     frequency = Counter()
+    weekly_frequency = Counter()
     denominator = Counter(t.astimezone(ZONE).hour for t in stamps(first, end, QUARTER))
     sources = []
     for a in stamps(first, end, 2 * DAY):
@@ -99,6 +105,7 @@ def report(args):
         hits = {(instant(r["dateTimeUtc"]), r["cnecEic"], r["direction"]) for r in rows
                 if physical(r, "cnecEic", "cnecName") and number(r["shadowPrice"]) > 0}
         frequency.update((t.astimezone(ZONE).hour, e, direction) for t, e, direction in hits)
+        weekly_frequency.update((t.astimezone(ZONE).hour, e, direction) for t, e, direction in hits if t >= week_start)
 
     start = midnight(args.delivery)
     stop = midnight(args.delivery + DAY)
@@ -108,13 +115,16 @@ def report(args):
         raise ValueError(f"Incomplete or duplicated Polish limit intervals for {args.delivery}")
     past = defaultdict(list)
     sampled = Counter()
+    weekly_sampled = Counter()
     for day in args.sample_dates:
         for t in stamps(midnight(day), midnight(day + DAY), HOUR):
             h = t.astimezone(ZONE).hour
             if h in args.hours:
                 for key, (ram, _) in domain(t, sources).items():
-                    past[h, key].append(ram)
+                    past[h, key].append((day, ram))
                 sampled[h] += 1
+                if t >= week_start:
+                    weekly_sampled[h] += 1
     hours = []
     for t in stamps(start, stop, HOUR):
         h = t.astimezone(ZONE).hour
@@ -123,17 +133,23 @@ def report(args):
         candidates = []
         for key, (ram, name) in domain(t, sources).items():
             eic, direction, contingency = key
-            values = past[h, key]
+            values = [value for _, value in past[h, key]]
+            week_values = [value for day, value in past[h, key] if day >= args.history_end - 7 * DAY]
+            week_median = median(week_values) if week_values else None
             typical = median(values) if values else None
             candidates.append(dict(element=name, eic=eic, direction=direction, contingency=contingency,
                                    ram_mw=ram, asset_direction_binding_quarters=frequency[h, eic, direction],
+                                   trailing_7_days=dict(binding_quarters=weekly_frequency[h, eic, direction],
+                                                        matching_samples=len(week_values), median_ram_mw=week_median,
+                                                        percent_below_median=percent_below(ram, week_median)),
                                    matching_samples=len(values), median_ram_mw=typical,
-                                   percent_below_median=round(100*(1-ram/typical), 1) if typical and typical > 0 else None))
+                                   percent_below_median=percent_below(ram, typical)))
         candidates.sort(key=lambda c: -c["asset_direction_binding_quarters"])
         limits = [dict(local=q.astimezone(ZONE).isoformat(), export_mw=number(by_time[q]["limitUp_PL"]),
                        import_mw=number(by_time[q]["limitDown_PL"])) for q in stamps(t, t+HOUR, QUARTER)]
         hours.append(dict(local=t.astimezone(ZONE).isoformat(), historical_quarters=denominator[h],
-                          sampled_domains=sampled[h], physical_candidates=candidates, polish_limits=limits))
+                          trailing_7_day_quarters=sum(q.astimezone(ZONE).hour == h for q in stamps(week_start, end, QUARTER)),
+                          trailing_7_day_domains=weekly_sampled[h], sampled_domains=sampled[h], physical_candidates=candidates, polish_limits=limits))
     return dict(delivery=str(args.delivery), retrieved_at=datetime.now(UTC).isoformat(),
                 history_start=str(first.astimezone(ZONE).date()), history_end_exclusive=str(args.history_end),
                 sample_dates=list(map(str,args.sample_dates)), sources=sources, hours=hours)
@@ -146,12 +162,12 @@ def main():
     parser.add_argument("--history-days", type=int, default=30)
     parser.add_argument("--history-end", type=date.fromisoformat, help="Exclusive local date (default: delivery date)")
     parser.add_argument("--sample-dates", type=date.fromisoformat, nargs="+",
-                        help="Historical final domains for RAM medians (default: same weekday 1–4 weeks earlier)")
+                        help="Historical final domains for RAM medians (default: every day in the historical window)")
     args = parser.parse_args()
     args.history_end = args.history_end or args.delivery
-    args.sample_dates = sorted(set(args.sample_dates or [args.delivery - n*7*DAY for n in range(1,5)]))
-    if args.history_days < 1 or args.history_end > args.delivery or max(args.sample_dates) >= args.delivery:
-        parser.error("Use positive history length and strictly earlier evidence dates")
+    args.sample_dates = sorted(set(args.sample_dates or [args.history_end - n * DAY for n in range(1, args.history_days + 1)]))
+    if args.history_days < 7 or args.history_end > args.delivery or max(args.sample_dates) >= args.history_end or min(args.sample_dates) < args.history_end - args.history_days * DAY:
+        parser.error("Use at least seven historical days and sample dates inside the historical window")
     if args.history_end - args.history_days*DAY < date(2025,10,1):
         parser.error("Binding frequency requires quarter-hour delivery from 2025-10-01")
     try:
