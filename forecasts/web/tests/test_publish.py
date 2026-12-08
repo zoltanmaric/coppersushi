@@ -14,19 +14,19 @@ class Links(HTMLParser):
         super().__init__()
         self.urls: list[str] = []
 
-    def handle_starttag(self, tag, attrs):
-        self.urls.extend(value for key, value in attrs if key in {"href", "src"})
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.urls.extend(value for key, value in attrs if value is not None and key in {"href", "src"})
 
 
 def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
-    objects = {}
+    objects: dict[str, str] = {}
     entry = "data/forecasts/site/index.html"
     template = Path(publish.__file__).with_name("index.html")
     links = Links()
     links.feed(template.read_text())
     local = [url for url in links.urls if not url.startswith(("#", "https:"))]
 
-    def export(run, site):
+    def export(run: Path, site: Path) -> Path:
         site.mkdir()
         index = site / "index.html"
         index.write_bytes(template.read_bytes())
@@ -36,7 +36,7 @@ def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
             asset.write_text(run.name)
         return index
 
-    def put(*, Key, Body, **kwargs):
+    def put(*, Key: str, Body: bytes, **kwargs: object) -> None:
         if Key == entry and Key in objects:
             raise OSError("interrupted")
         objects[Key] = gzip.decompress(Body).decode()
