@@ -38,7 +38,7 @@ def test_unknown_routes_cannot_reach_private_s3_objects(path: str) -> None:
 def test_forecast_site_routes(path: str, key: str) -> None:
     event = json.dumps({'request': {'uri': path}})
     result = subprocess.check_output(['node', '-e', SOURCE + f'\nconsole.log(JSON.stringify(handler({event})));'], text=True)
-    assert json.loads(result)['uri'] == f'/data/forecasts/site/{key}'
+    assert json.loads(result)['uri'] == f'/site/forecasts/{key}'
 
 
 def test_forecast_entry_redirects_for_relative_assets() -> None:

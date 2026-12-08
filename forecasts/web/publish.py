@@ -22,7 +22,7 @@ def publish(run: Path, bucket: str) -> None:
 
         def upload(key: str, body: bytes) -> None:
             client.put_object(
-                Bucket=bucket, Key=f"data/forecasts/site/{key}",
+                Bucket=bucket, Key=f"site/forecasts/{key}",
                 Body=gzip.compress(body, mtime=0),
                 ContentType=mimetypes.guess_type(key)[0] or "application/octet-stream",
                 ContentEncoding="gzip", CacheControl="public,max-age=0,must-revalidate",
