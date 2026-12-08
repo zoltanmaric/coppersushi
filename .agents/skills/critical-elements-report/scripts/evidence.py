@@ -8,35 +8,125 @@ import gzip
 import json
 import math
 import sys
+from typing import NotRequired, TypeGuard, TypedDict, TypeVar, cast
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 SITE = "https://coppersushi.121gigawatts.org"
 
 
-def fetch(path):
+class Manifest(TypedDict):
+    day: str
+    generation: str
+
+
+class Zone(TypedDict):
+    zone: str
+
+
+class Geometry(TypedDict):
+    kind: str
+
+
+class Metadata(TypedDict):
+    day: str
+    labels: list[str]
+    zones: list[Zone]
+    elements: dict[str, Geometry]
+
+
+class Constraint(TypedDict):
+    eic: str
+    name: str
+    geometry: str | None
+    shadow_price: float
+    ptdfs: dict[str, float]
+
+
+class Cap(TypedDict):
+    name: str
+    direction: str
+    delta: float
+    capacity: float
+
+
+class Interval(TypedDict):
+    index: int
+    label: str
+    prices: dict[str, float]
+    alpha: float | None
+    notes: list[str]
+    constraints: list[Constraint]
+    caps: list[Cap]
+
+
+class AssetEvidence(TypedDict):
+    id: str
+    name: str
+    kind: str | None
+    contributions: list[tuple[str, float | None]]
+    url: str
+    direction: NotRequired[str]
+    capacity_mw: NotRequired[float]
+
+
+class PriceGap(TypedDict):
+    lower: str
+    higher: str
+    spread: float
+
+
+class IntervalEvidence(TypedDict):
+    index: int
+    label: str
+    url: str
+    notes: list[str]
+    prices: list[tuple[str, float]]
+    adjacent_gaps: list[PriceGap]
+    assets: list[AssetEvidence]
+
+
+class IntervalFailure(TypedDict):
+    index: int
+    label: str
+    error: str
+
+
+class DayEvidence(TypedDict):
+    day: str
+    generation: str
+    reference: str
+    intervals: list[IntervalEvidence | IntervalFailure]
+
+
+Price = TypeVar("Price", float, float | None)
+
+
+def fetch(path: str) -> object:
     request = Request(f"{SITE}{path}", headers={"Accept-Encoding": "gzip"})
     with urlopen(request, timeout=10) as response:
         body = response.read()
     return json.loads(gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body)
 
 
-def require(condition, reason):
+def require(condition: bool, reason: str) -> None:
     if not condition:
         raise ValueError(reason)
 
 
-def number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+def number(value: object) -> TypeGuard[float]:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def ranking(values):
+def ranking(values: dict[str, Price]) -> list[tuple[str, Price]]:
     return sorted(values.items(), key=lambda item: (
         item[1] is None, item[1] if item[1] is not None else 0, item[0]
     ))
 
 
-def contributions(interval, rows, zones, reference):
+def contributions(
+    interval: Interval, rows: list[Constraint], zones: set[str], reference: str,
+) -> dict[str, float | None]:
     # Keep the normalized flow-based calculation in sync with market/contributions.ts.
     alpha = interval["alpha"]
     require(alpha is None or number(alpha), "invalid alpha")
@@ -54,22 +144,28 @@ def contributions(interval, rows, zones, reference):
     }
 
 
-def interval_evidence(interval, day, index, label, zones, elements, reference):
+def interval_evidence(
+    interval: Interval, day: str, index: int, label: str, zones: set[str],
+    elements: dict[str, Geometry], reference: str,
+) -> IntervalEvidence:
     require(interval["index"] == index and interval["label"] == label, "interval identity mismatch")
     prices = interval["prices"]
     require(set(prices) == zones and all(map(number, prices.values())), "invalid zonal prices or coverage")
     notes = interval["notes"]
     require(isinstance(notes, list) and all(isinstance(note, str) for note in notes), "invalid attribution notes")
-    grouped = defaultdict(list)
+    grouped: dict[str, list[Constraint]] = defaultdict(list)
     for row in interval["constraints"]:
         grouped[row["eic"]].append(row)
 
     map_url = f"{SITE}/cnec/{day}?" + urlencode({"interval": index, "reference": reference})
-    assets = []
+    assets: list[AssetEvidence] = []
+    selection_url = map_url + "&"
     for eic, rows in grouped.items():
-        kinds = {elements.get(str(row["geometry"]), {}).get("kind") for row in rows}
+        kinds = {elements[key]["kind"] if key in elements else None
+                 for key in (str(row["geometry"]) for row in rows)}
         assets.append({
             "id": eic,
+            "url": selection_url + urlencode({"constraint": eic}),
             "name": rows[0]["name"],
             "kind": kinds.pop() if len(kinds) == 1 else None,
             "contributions": ranking(contributions(interval, rows, zones, reference)),
@@ -82,14 +178,13 @@ def interval_evidence(interval, day, index, label, zones, elements, reference):
         require("PL" in zones and number(cap["delta"]) and number(cap["capacity"]), "invalid Polish cap")
         assets.append({
             "id": "cap:PL", "name": cap["name"], "kind": "allocation cap",
+            "url": selection_url + urlencode({"constraint": "cap:PL"}),
             "direction": cap["direction"], "capacity_mw": cap["capacity"],
             "contributions": ranking({
                 zone: cap["delta"] * ((zone == "PL") - (reference == "PL"))
                 for zone in zones
             }),
         })
-    for asset in assets:
-        asset["url"] = map_url + "&" + urlencode({"constraint": asset["id"]})
 
     sorted_prices = ranking(prices)
     return {
@@ -103,27 +198,27 @@ def interval_evidence(interval, day, index, label, zones, elements, reference):
     }
 
 
-def collect(day, reference):
+def collect(day: str, reference: str) -> DayEvidence:
     prefix = f"/data/cnec/v3/{day}"
-    manifest = fetch(f"{prefix}/manifest.json")
+    manifest = cast(Manifest, fetch(f"{prefix}/manifest.json"))
     generation = manifest["generation"]
     require(manifest["day"] == day, "manifest belongs to another day")
     require(isinstance(generation, str) and generation.isascii() and generation.isalnum(), "invalid generation")
     base = f"{prefix}/{generation}"
-    metadata = fetch(f"{base}/metadata.json")
+    metadata = cast(Metadata, fetch(f"{base}/metadata.json"))
     require(metadata["day"] == day, "metadata belongs to another day")
     labels = metadata["labels"]
-    require(isinstance(labels, list) and labels and all(isinstance(label, str) and label for label in labels),
+    require(isinstance(labels, list) and bool(labels) and all(isinstance(label, str) and label for label in labels),
             "invalid interval calendar")
     zone_records = metadata["zones"]
     zones = {record["zone"] for record in zone_records}
     require(len(zones) == len(zone_records) and reference in zones,
             f"invalid zone metadata or unknown reference {reference}")
 
-    def read(item):
+    def read(item: tuple[int, str]) -> IntervalEvidence | IntervalFailure:
         index, label = item
         try:
-            interval = fetch(f"{base}/{index}.json")
+            interval = cast(Interval, fetch(f"{base}/{index}.json"))
             return interval_evidence(interval, day, index, label, zones, metadata["elements"], reference)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             return {"index": index, "label": label, "error": str(error)}
@@ -133,7 +228,7 @@ def collect(day, reference):
     return {"day": day, "generation": generation, "reference": reference, "intervals": intervals}
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("day", type=date.fromisoformat, help="delivery date (YYYY-MM-DD)")
     parser.add_argument("--reference", default="DE", help="reference bidding zone (default DE)")
