@@ -51,7 +51,7 @@ resource "aws_s3_bucket_policy" "cache" {
     Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }], var.custom_domain == null ? [] : [{
     Effect    = "Allow", Principal = { Service = "cloudfront.amazonaws.com" }, Action = "s3:GetObject",
-    Resource  = ["${aws_s3_bucket.cache.arn}/data/cnec/*", "${aws_s3_bucket.cache.arn}/data/opf/*", "${aws_s3_bucket.cache.arn}/site/forecasts/*"],
+    Resource  = ["${aws_s3_bucket.cache.arn}/data/cnec/*", "${aws_s3_bucket.cache.arn}/data/opf/*", "${aws_s3_bucket.cache.arn}/site/*"],
     Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.app[0].arn } }
   }]) })
 }

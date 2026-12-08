@@ -149,10 +149,6 @@ resource "aws_cloudfront_function" "cnec_static" {
       if (path === '/forecasts') {
         return {statusCode: 302, statusDescription: 'Found', headers: {location: {value: '/forecasts/'}}};
       }
-      if (path.indexOf('/forecasts/') === 0) {
-        request.uri = '/site/forecasts/' + (path.slice('/forecasts/'.length) || 'index.html');
-        return request;
-      }
       if (path.indexOf('/assets/') === 0) {
         request.uri = prefix + path.slice(1);
       } else if (/^\/(embed\/)?opf-2024\/?$/.test(path)) {
@@ -163,6 +159,15 @@ resource "aws_cloudfront_function" "cnec_static" {
         request.uri = prefix + (path.indexOf('/breakdown') !== -1 ? 'polish-cap-breakdown.html' : 'polish-cap-intervals.html');
       } else if (path === '/' || /^\/(embed\/)?cnec(\/\d{4}-\d{2}-\d{2})?\/?$/.test(path)) {
         request.uri = prefix + (path.indexOf('/embed/') === 0 ? 'embed.html' : 'index.html');
+      } else if (!/^\/(data|site)(\/|$)/.test(path) &&
+                 /^(\/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)+\/?$/.test(path)) {
+        var name = path.slice(path.lastIndexOf('/') + 1);
+        request.uri = '/site' + path;
+        if (name === '') {
+          request.uri += 'index.html';
+        } else if (name.indexOf('.') === -1) {
+          request.uri += '/index.html';
+        }
       } else {
         return {statusCode: 404, statusDescription: 'Not Found',
           headers: {'content-type': {value: 'text/plain'}}, body: 'Not found'};

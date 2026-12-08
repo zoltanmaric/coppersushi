@@ -70,7 +70,7 @@ and production state belong to the [site runbook](../../coppersushi/infra/lambda
 flowchart LR
     run["Verified historical run"] --> publisher["Observatory publisher"]
     publisher -->|Page, graph and forecast data| site[("Website S3 bucket · site prefix")]
-    site -->|Published files| edge["Copper Sushi CloudFront"]
+    site -->|Published files| edge["CloudFront directory lookup"]
     edge -->|/forecasts/| reader["Reader's browser"]
     click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"

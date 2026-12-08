@@ -22,23 +22,34 @@ def test_static_shell_routes(path: str, filename: str) -> None:
     assert json.loads(result)['uri'] == f'/data/cnec/v1/ui/{filename}'
 
 
-@pytest.mark.parametrize('path', ['/cache/v1/private', '/ui-rollback/release/index.html', '/_dash-update-component', '/missing', '/candidates/private'])
-def test_unknown_routes_cannot_reach_private_s3_objects(path: str) -> None:
+@pytest.mark.parametrize('path', [
+    '/data', '/data/forecasts/private.json', '/site/forecasts/', '/notes//index.html',
+    '/notes/../private.json', '/notes/%2e%2e/private.json', '/notes/a%2Fb.js',
+])
+def test_reserved_or_invalid_paths_are_rejected(path: str) -> None:
     event = json.dumps({'request': {'uri': path}})
     result = subprocess.check_output(['node', '-e', SOURCE + f'\nconsole.log(JSON.stringify(handler({event})));'], text=True)
     assert json.loads(result)['statusCode'] == 404
 
 
 @pytest.mark.parametrize('path,key', [
-    ('/forecasts/', 'index.html'),
-    ('/forecasts/app.js', 'app.js'),
-    ('/forecasts/theme/article.css', 'theme/article.css'),
-    ('/forecasts/graph/viewer.js', 'graph/viewer.js'),
+    ('/forecasts/', 'forecasts/index.html'),
+    ('/forecasts/releases/release/app.js', 'forecasts/releases/release/app.js'),
+    ('/forecasts/releases/release/graph/viewer.js', 'forecasts/releases/release/graph/viewer.js'),
+    ('/notes/method', 'notes/method/index.html'),
+    ('/notes/method/', 'notes/method/index.html'),
+    ('/notes/method/plot.js', 'notes/method/plot.js'),
+    ('/another-page/', 'another-page/index.html'),
+    ('/cache/v1/private', 'cache/v1/private/index.html'),
+    ('/ui-rollback/release/index.html', 'ui-rollback/release/index.html'),
+    ('/candidates/private', 'candidates/private/index.html'),
 ])
-def test_forecast_site_routes(path: str, key: str) -> None:
-    event = json.dumps({'request': {'uri': path}})
+def test_site_routes_stay_inside_site_prefix(path: str, key: str) -> None:
+    event = json.dumps({'request': {'uri': path, 'querystring': {'day': {'value': '2026-11-10'}}}})
     result = subprocess.check_output(['node', '-e', SOURCE + f'\nconsole.log(JSON.stringify(handler({event})));'], text=True)
-    assert json.loads(result)['uri'] == f'/site/forecasts/{key}'
+    assert json.loads(result) == {
+        'uri': f'/site/{key}', 'querystring': {'day': {'value': '2026-11-10'}},
+    }
 
 
 def test_forecast_entry_redirects_for_relative_assets() -> None:
