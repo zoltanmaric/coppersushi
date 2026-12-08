@@ -12,6 +12,7 @@ coppersushi.121gigawatts.org, including their frontend, pipelines and infrastruc
 [1.21 Gigawatts](121gigawatts/README.md) contains the blog at 121gigawatts.org.
 [Forecasting](forecasts/README.md) owns the DE–LU day-ahead model, daily issue command and historical evaluation.
 [Monitoring](monitoring/README.md) owns cross-product browser checks and outage emails.
+[Billing](billing/README.md) owns the AWS account budget and spend alerts.
 
 The web app is deployed
 [**here**](https://121gigawatts.org/copper-sushi-power-flow-european-grid/),
