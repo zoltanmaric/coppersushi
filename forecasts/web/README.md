@@ -53,3 +53,22 @@ The [operations reader](../operations/README.md) checks the edition, monthly fit
 and on-time first read. Each due date appears even if verification fails.
 The browser opens the latest day and can switch between the two methods.
 The export is a dated offline snapshot. Run the command again to include new issues.
+
+## Public Observatory
+
+The direct route is `/forecasts`. After building the graph viewer, publish from the
+release checkout with `python -m forecasts.web.publish --run RUN_DIRECTORY --bucket WEBSITE_BUCKET`.
+Choose the baseline approved for public display. The command builds the page in a
+temporary directory and uploads its runtime assets before its entry page. Invalidate
+`/forecasts*` on the website distribution after publication. The hosting configuration
+and production state belong to the [site runbook](../../coppersushi/infra/lambda/README.md).
+
+```mermaid
+flowchart LR
+    run["Verified historical run"] --> publisher["Observatory publisher"]
+    publisher -->|Page, graph and forecast data| site[("Website S3 bucket · site prefix")]
+    site -->|Published files| edge["Copper Sushi CloudFront"]
+    edge -->|/forecasts/| reader["Reader's browser"]
+    click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
+    click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
+```
