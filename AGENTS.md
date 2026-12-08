@@ -100,6 +100,8 @@ Use domain types in public operations. When a name needs an explanation, say wha
 
 Before adding a project-local extension to a third-party tool, check its stock capabilities and supported configuration. Explain the remaining gap and maintenance cost, and obtain the owner’s agreement before implementing the extension.
 
+Prefer brief disruption over adding complexity to keep an unpublished interface continuously available, unless a dependent workflow requires continuity.
+
 Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
 
 For a product’s core pipelines, make the executable graph reachable from the product. When a change affects a visible handoff, use that graph in the reviewer handoff.
