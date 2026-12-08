@@ -894,3 +894,7 @@ The [accepted baseline](price-forecasting/research/baseline-review.md#execution-
 ## [2026-12-07] design | Market collector recovery emails
 
 [Forecast infrastructure](price-forecasting/forecast-infrastructure.md) links the shared archive's incident contract. Recovery requires a complete edition for the same publisher, delivery date and zone. Production rollout remains pending.
+
+## [2026-12-07] verification | Westtirol asset type
+
+[JAO constraint types](jao-constraint-types.md#westtirol-transformer-and-line-contingency) records the source evidence for the Westtirol transformer and its line contingency.

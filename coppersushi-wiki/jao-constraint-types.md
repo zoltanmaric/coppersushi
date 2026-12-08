@@ -19,6 +19,10 @@ The [Core handbook](literature/jao-core-publication-handbook.md) owns publicatio
 
 The [virtual-hub guide](virtual-hub-interconnectors.md) owns interface mapping and endpoint-price decomposition.
 
+### Westtirol transformer and line contingency
+
+For delivery on 2026-12-07 at 15:00 CET, [JAO’s final domain](https://publicationtool.jao.eu/core/api/data/finalComputation?FromUtc=2026-12-07T14:00:00.000Z&ToUtc=2026-12-07T14:15:00.000Z&Take=100000) lists `Westtirol 1 - Westtirol 2 WTRHU41` (`14T-38220-WT041O`) with `elementType=Transformer`. Its matching contingency names the Leupolz–Westtirol circuit. The [active-constraint matrix](https://active-constraints.coreflowbased.eu/matrix/2026-12-07) lists the transformer under the monitored element and the line outage under the contingency. The published Copper Sushi map marks the monitored asset as a transformer.
+
 ### Domain-audit
 
 Direct audit on **2026-10-09**, delivery **2026-09-12 00:00–00:15 CEST**, endpoint `finalComputation`. All **19,904** returned rows were retained; `totalRows` confirms completeness for this interval. Counts below use published types, supplemented only by an unambiguous type for the same EIC in cached domain rows. Names alone do not set the type.
