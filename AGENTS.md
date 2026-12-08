@@ -62,7 +62,7 @@
 
 ## Published interfaces
 
-Preserve public URLs, embeds, and externally visible behavior for Power Flow 🍣, Critical Elements ⚡️, and the Ghost blog. Forecast interfaces are unpublished. For unpublished interfaces, prefer updating our callers and removing the obsolete path.
+Preserve public URLs, embeds, and externally visible behavior for Power Flow 🍣, Critical Elements ⚡️, and the Ghost blog. Forecast interfaces are unpublished. For unpublished interfaces, prefer updating our callers and removing the obsolete path. Prefer brief disruption over adding complexity to keep an unpublished interface continuously available, unless a dependent workflow requires continuity.
 
 ## Shared instructions from Zaprega
 
