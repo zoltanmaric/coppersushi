@@ -14,6 +14,8 @@ bounds — don't paste in your intent or the answer you hope for.
 
 Carry each explicit review question into the brief at the scope the user named. Before reporting readiness, check that the verdict answers each question at that scope or names what remains unassessed.
 
+For a named PR review, follow the pull-request skill’s review findings protocol. The fresh reviewer decides which concerns block acceptance or whether all answers pass. The lead may submit that verdict through the same GitHub account as the implementer.
+
 Facets — a menu, not a mandate; pick by stakes. Run the deleter before critic and
 readiness: optimizing a thing that shouldn't exist is the classic mistake.
 
