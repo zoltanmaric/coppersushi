@@ -59,7 +59,7 @@ The export is a dated offline snapshot. Run the command again to include new iss
 The direct route is `/forecasts`. After building the graph viewer, publish from the
 release checkout with `python -m forecasts.web.publish --run RUN_DIRECTORY --bucket WEBSITE_BUCKET`.
 Choose the baseline approved for public display. The command builds the page in a
-temporary directory, uploads a complete edition under a unique release prefix, then
+temporary directory, uploads a complete edition under a unique release prefix in `site/forecasts/`, then
 replaces the public entry page. Readers already on an edition keep its files.
 The saved-run graph requires matching pipeline source. When the release checkout
 differs, the historical graph page displays the exporter’s reason. Invalidate

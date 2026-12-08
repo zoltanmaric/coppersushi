@@ -150,7 +150,7 @@ resource "aws_cloudfront_function" "cnec_static" {
         return {statusCode: 302, statusDescription: 'Found', headers: {location: {value: '/forecasts/'}}};
       }
       if (path.indexOf('/forecasts/') === 0) {
-        request.uri = '/data/forecasts/site/' + (path.slice('/forecasts/'.length) || 'index.html');
+        request.uri = '/site/forecasts/' + (path.slice('/forecasts/'.length) || 'index.html');
         return request;
       }
       if (path.indexOf('/assets/') === 0) {
