@@ -2,6 +2,7 @@
 
 CloudFront serves app shells, shared assets and prepared CNEC/OPF files from
 the private S3 bucket at [coppersushi.121gigawatts.org](https://coppersushi.121gigawatts.org).
+The [Forecast Observatory publisher](../../../forecasts/web/README.md#public-observatory) owns the historical edition served at `/forecasts/`.
 The native CNEC publisher Lambda and its Step Functions schedule prepare market data.
 Python prepares sanctioned OPF hours offline; no public app server is required.
 

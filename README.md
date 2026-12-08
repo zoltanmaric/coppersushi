@@ -89,6 +89,10 @@ flowchart TB
     artifacts -->|Download approved bundle| batch
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
     operations -->|Edition and first-read receipt| reader["Forecast reader"]
+    research -->|Verified historical run| web["Forecast Observatory publisher"]
+    web -->|Historical edition| website[("Website S3 bucket")]
+    website -->|Via CloudFront| browser["Observatory reader"]
+    click web "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click research "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md"
     click batch "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/README.md"

@@ -27,3 +27,20 @@ def test_unknown_routes_cannot_reach_private_s3_objects(path: str) -> None:
     event = json.dumps({'request': {'uri': path}})
     result = subprocess.check_output(['node', '-e', SOURCE + f'\nconsole.log(JSON.stringify(handler({event})));'], text=True)
     assert json.loads(result)['statusCode'] == 404
+
+
+@pytest.mark.parametrize('path,key', [
+    ('/forecasts/', 'index.html'),
+    ('/forecasts/app.js', 'app.js'),
+    ('/forecasts/theme/article.css', 'theme/article.css'),
+    ('/forecasts/graph/viewer.js', 'graph/viewer.js'),
+])
+def test_forecast_site_routes(path: str, key: str) -> None:
+    event = json.dumps({'request': {'uri': path}})
+    result = subprocess.check_output(['node', '-e', SOURCE + f'\nconsole.log(JSON.stringify(handler({event})));'], text=True)
+    assert json.loads(result)['uri'] == f'/data/forecasts/site/{key}'
+
+
+def test_forecast_entry_redirects_for_relative_assets() -> None:
+    result = subprocess.check_output(['node', '-e', SOURCE + "\nconsole.log(JSON.stringify(handler({request:{uri:'/forecasts'}})));"], text=True)
+    assert json.loads(result)['headers']['location']['value'] == '/forecasts/'
