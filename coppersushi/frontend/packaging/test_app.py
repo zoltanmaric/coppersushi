@@ -1,3 +1,4 @@
+from pytest import MonkeyPatch
 import pytest
 
 from coppersushi.frontend.packaging import preview as app
@@ -5,7 +6,7 @@ from coppersushi import REPO
 
 
 @pytest.fixture(autouse=True)
-def synthetic_catalog(monkeypatch):
+def synthetic_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('COPPERSUSHI_ELEMENT_CATALOG', str(REPO/'coppersushi/pipelines/grid/testdata/element-catalog'))
 
 
@@ -19,7 +20,7 @@ def synthetic_catalog(monkeypatch):
 
 
 
-def test_page_shell_does_not_load_the_opf_runtime(monkeypatch):
+def test_page_shell_does_not_load_the_opf_runtime(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("MAPBOX_TOKEN", "test-public-token")
     import subprocess
     import sys
@@ -30,7 +31,7 @@ def test_page_shell_does_not_load_the_opf_runtime(monkeypatch):
     assert result.returncode == 0, result.stderr
 
 
-def test_unsupported_cnec_dates_redirect_to_undated_view(monkeypatch):
+def test_unsupported_cnec_dates_redirect_to_undated_view(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("MAPBOX_TOKEN", "test-public-token")
     client = app.server.test_client()
     response = client.get('/cnec/2025-11-04')
@@ -44,7 +45,7 @@ def test_unsupported_cnec_dates_redirect_to_undated_view(monkeypatch):
     ('/embed/polish-export-caps/intervals',True,True),
     ('/embed/polish-export-caps/breakdown',True,False),
 ])
-def test_investigation_shells_share_the_existing_navigation(monkeypatch,path,embed,plotly):
+def test_investigation_shells_share_the_existing_navigation(monkeypatch: MonkeyPatch, path: str, embed: bool, plotly: bool) -> None:
     monkeypatch.setenv('MAPBOX_TOKEN','test-public-token')
     response=app.server.test_client().get(path)
     assert response.status_code==200

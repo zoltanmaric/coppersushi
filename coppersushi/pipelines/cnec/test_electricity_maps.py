@@ -1,3 +1,6 @@
+from typing import Any, Callable
+from datetime import datetime
+from pytest import MonkeyPatch
 import json
 from io import BytesIO
 
@@ -32,7 +35,7 @@ def one_hour() -> list[ElectricityMapsPriceResponse]:
             json.loads((FIXTURES / "day-ahead-prices-hour.json").read_text())["responses"]]
 
 
-def test_the_request_asks_for_the_day_at_its_market_time_unit():
+def test_the_request_asks_for_the_day_at_its_market_time_unit() -> None:
     assert electricity_maps.query("AT", MarketDay.on("2024-08-29")) == {
         "zone": "AT",
         "start": "2024-08-28T22:00:00Z",
@@ -42,10 +45,10 @@ def test_the_request_asks_for_the_day_at_its_market_time_unit():
     assert electricity_maps.query("AT", MarketDay.on("2026-09-10"))["temporalGranularity"] == "15_minutes"
 
 
-def test_fetch_day_uses_the_market_day_window_and_does_not_put_the_token_in_data(monkeypatch):
+def test_fetch_day_uses_the_market_day_window_and_does_not_put_the_token_in_data(monkeypatch: MonkeyPatch) -> None:
     calls = []
 
-    def fake_get(zone, day, token):
+    def fake_get(zone: str, day: MarketDay, token: str) -> ElectricityMapsPriceResponse:
         calls.append((zone, day, token))
         return hourly_day()
 
@@ -56,24 +59,24 @@ def test_fetch_day_uses_the_market_day_window_and_does_not_put_the_token_in_data
     assert "secret" not in prices.to_string()
 
 
-def test_a_quarter_hourly_day_is_fetched_whole(monkeypatch):
+def test_a_quarter_hourly_day_is_fetched_whole(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(electricity_maps, "_get", lambda zone, day, token: quarter_hourly_day())
     prices = electricity_maps.fetch_day("2026-09-10", zones=("AT",), token="secret")
     assert len(prices) == 96
     assert prices.interval.iloc[1] - prices.interval.iloc[0] == pd.Timedelta(minutes=15)
 
 
-def test_an_answer_at_another_resolution_than_asked_is_refused():
+def test_an_answer_at_another_resolution_than_asked_is_refused() -> None:
     with pytest.raises(RuntimeError, match="came 'hourly', asked '15_minutes'"):
         electricity_maps.check_answered_as_asked("AT", MarketDay.on("2026-09-10"), hourly_day())
 
 
-def test_an_answer_for_another_zone_is_refused():
+def test_an_answer_for_another_zone_is_refused() -> None:
     with pytest.raises(RuntimeError, match="zone 'AT', expected 'BE'"):
         electricity_maps.check_answered_as_asked("BE", MarketDay.on("2024-08-29"), hourly_day())
 
 
-def test_price_cache_round_trip_restores_aware_timestamps(tmp_path, monkeypatch):
+def test_price_cache_round_trip_restores_aware_timestamps(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(electricity_maps, "CACHE_DIR", tmp_path)
     prices = market.day_ahead_prices(one_hour())
     path = electricity_maps.write_day("2024-08-29", prices)
@@ -83,7 +86,7 @@ def test_price_cache_round_trip_restores_aware_timestamps(tmp_path, monkeypatch)
     assert restored.price.tolist() == [50.0, 70.0]
 
 
-def test_an_hourly_cache_of_a_quarter_hourly_day_is_fetched_again(tmp_path, monkeypatch):
+def test_an_hourly_cache_of_a_quarter_hourly_day_is_fetched_again(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(electricity_maps, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(market, "CORE_ZONES", ("AT",))  # the fixture's Core is one zone
     day = "2026-09-10"
@@ -91,19 +94,22 @@ def test_an_hourly_cache_of_a_quarter_hourly_day_is_fetched_again(tmp_path, monk
     # What the adapter cached before it asked for the market time unit: the route's hourly default.
     electricity_maps.write_day(day, current[current.interval.dt.minute.eq(0)])
     fetched = []
-    monkeypatch.setattr(electricity_maps, "fetch_day", lambda d: fetched.append(d) or current)
+    def fetch(d: str) -> Any:
+        fetched.append(d)
+        return current
+    monkeypatch.setattr(electricity_maps, "fetch_day", fetch)
     assert len(electricity_maps.load_day(day)) == 96
     assert len(electricity_maps.load_day(day)) == 96
     assert fetched == [day]
 
 
-def test_retained_price_cache_restores_and_validates_a_complete_day(tmp_path, monkeypatch):
+def test_retained_price_cache_restores_and_validates_a_complete_day(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(electricity_maps, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(market, "CORE_ZONES", ("AT",))
     day = MarketDay.on("2026-09-10")
     prices = market.day_ahead_prices([quarter_hourly_day()])
 
-    def restore(key, directory, names):
+    def restore(key: str, directory: Path, names: tuple[str, ...]) -> bool:
         assert key == "prices/core/2026-09-10"
         assert directory == tmp_path
         assert names == ("2026-09-10.csv",)
@@ -119,28 +125,31 @@ def test_retained_price_cache_restores_and_validates_a_complete_day(tmp_path, mo
     [lambda prices: prices.drop(index=40), lambda prices: pd.concat([prices, prices.iloc[[40]]])],
     ids=["a row missing", "a row doubled"],
 )
-def test_a_damaged_cache_is_fetched_again(tmp_path, monkeypatch, damage):
+def test_a_damaged_cache_is_fetched_again(tmp_path: Path, monkeypatch: MonkeyPatch, damage: Callable[[Any], Any]) -> None:
     monkeypatch.setattr(electricity_maps, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(market, "CORE_ZONES", ("AT",))
     day = "2026-09-10"
     current = market.day_ahead_prices([quarter_hourly_day()])
     electricity_maps.write_day(day, damage(current))
     fetched = []
-    monkeypatch.setattr(electricity_maps, "fetch_day", lambda d: fetched.append(d) or current)
+    def fetch(d: str) -> Any:
+        fetched.append(d)
+        return current
+    monkeypatch.setattr(electricity_maps, "fetch_day", fetch)
     assert len(electricity_maps.load_day(day)) == 96
     assert fetched == [day]
 
 
-def test_stamp_is_utc_api_format():
+def test_stamp_is_utc_api_format() -> None:
     assert electricity_maps._stamp(pd.Timestamp("2024-08-28T22:00:00Z")) == "2024-08-28T22:00:00Z"
 
 
-def test_zone_requests_overlap_and_still_return_a_complete_day(monkeypatch):
+def test_zone_requests_overlap_and_still_return_a_complete_day(monkeypatch: MonkeyPatch) -> None:
     payloads = json.loads((FIXTURES / "day-ahead-prices-core-day.json").read_text())
     by_zone = {payload["zone"]: ElectricityMapsPriceResponse.model_validate(payload) for payload in payloads}
     all_started = Barrier(len(by_zone), timeout=5)
 
-    def get(zone, day, token):
+    def get(zone: str, day: MarketDay, token: str) -> ElectricityMapsPriceResponse:
         all_started.wait()  # No response arrives until every request has started.
         return by_zone[zone]
 
@@ -149,13 +158,13 @@ def test_zone_requests_overlap_and_still_return_a_complete_day(monkeypatch):
     assert prices.groupby("zone").size().to_dict() == dict.fromkeys(by_zone, 24)
 
 
-def test_one_failed_zone_does_not_cache_a_partial_day(tmp_path, monkeypatch):
+def test_one_failed_zone_does_not_cache_a_partial_day(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     payloads = json.loads((FIXTURES / "day-ahead-prices-core-day.json").read_text())
     by_zone = {payload["zone"]: ElectricityMapsPriceResponse.model_validate(payload) for payload in payloads}
     monkeypatch.setattr(electricity_maps, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(electricity_maps, "api_token", lambda: "secret")
 
-    def get(zone, day, token):
+    def get(zone: str, day: MarketDay, token: str) -> ElectricityMapsPriceResponse:
         if zone == "BE":
             raise OSError("prices unavailable")
         return by_zone[zone]
@@ -166,7 +175,7 @@ def test_one_failed_zone_does_not_cache_a_partial_day(tmp_path, monkeypatch):
     assert not electricity_maps.day_path("2024-08-29").exists()
 
 
-def test_http_boundary_returns_validated_price_records(monkeypatch):
+def test_http_boundary_returns_validated_price_records(monkeypatch: MonkeyPatch) -> None:
     content = (FIXTURES / "day-ahead-prices-day.json").read_bytes()
     monkeypatch.setattr(electricity_maps.urllib.request, "urlopen",
                         lambda *args, **kwargs: BytesIO(content))
@@ -177,7 +186,7 @@ def test_http_boundary_returns_validated_price_records(monkeypatch):
 
 
 @pytest.mark.parametrize("field,value", [("value", None), ("datetime", "2024-08-28T22:00:00")])
-def test_http_boundary_rejects_missing_price_or_timezone(monkeypatch, field, value):
+def test_http_boundary_rejects_missing_price_or_timezone(monkeypatch: MonkeyPatch, field: str, value: Any) -> None:
     payload = json.loads((FIXTURES / "day-ahead-prices-day.json").read_text())
     payload["data"][0][field] = value
     monkeypatch.setattr(electricity_maps.urllib.request, "urlopen",
@@ -188,16 +197,16 @@ def test_http_boundary_rejects_missing_price_or_timezone(monkeypatch, field, val
 
 
 @pytest.mark.parametrize("failure", [None, "conflict", "disconnected"])
-def test_fallback_uses_signed_spreads_and_requires_consistent_anchors(monkeypatch, failure):
+def test_fallback_uses_signed_spreads_and_requires_consistent_anchors(monkeypatch: MonkeyPatch, failure: str | None) -> None:
     from coppersushi.pipelines.cnec.spread_prices import SOURCE
     payload = quarter_hourly_day()
 
-    def get(zone, day, token):
+    def get(zone: str, day: MarketDay, token: str) -> ElectricityMapsPriceResponse:
         if zone == "AT":
             return payload
         raise market.IncompletePrices("No data for zone")
 
-    def spreads(endpoint, start, end):
+    def spreads(endpoint: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
         assert endpoint == "priceSpread"
         rows = [dict(dateTimeUtc=row.datetime, border_HU_AT=2, border_HU_RO=-3)
                 for row in payload.data]
@@ -221,14 +230,14 @@ def test_fallback_uses_signed_spreads_and_requires_consistent_anchors(monkeypatc
 
 
 @pytest.mark.parametrize("second_spread", [3, 4], ids=["agree", "conflict"])
-def test_two_neighbors_for_one_missing_quarter_hour(monkeypatch, second_spread):
+def test_two_neighbors_for_one_missing_quarter_hour(monkeypatch: MonkeyPatch, second_spread: int) -> None:
     from coppersushi.pipelines.cnec.spread_prices import SOURCE
 
     day = quarter_hourly_day()
     missing = day.data[1].datetime
     prices = {"AT": 10, "HU": 12, "RO": 15}
 
-    def get(zone, market_day, token):
+    def get(zone: str, market_day: MarketDay, token: str) -> ElectricityMapsPriceResponse:
         rows = [row.model_copy(update={"zone": zone, "value": prices[zone]})
                 for row in day.data if zone != "HU" or row.datetime != missing]
         return day.model_copy(update={"zone": zone, "data": rows})

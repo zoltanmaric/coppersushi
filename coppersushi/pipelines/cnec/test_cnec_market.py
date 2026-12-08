@@ -1,6 +1,9 @@
 import json
 
 import pandas as pd
+from pandera.typing import DataFrame
+from coppersushi.pipelines.data_model.jao import ActiveConstraints
+from coppersushi.pipelines.data_model.market import DayAheadPrices
 
 from coppersushi import REPO
 from coppersushi.pipelines.cnec import interval as cnec_market
@@ -22,7 +25,7 @@ def price_payloads() -> list[ElectricityMapsPriceResponse]:
     return [ElectricityMapsPriceResponse.model_validate_json(PRICE_FIXTURE.read_text())]
 
 
-def inputs():
+def inputs() -> tuple[DataFrame[ActiveConstraints], DataFrame[DayAheadPrices]]:
     rows = active_rows()
     return (
         cnecs.active_constraints(rows),
@@ -30,7 +33,8 @@ def inputs():
     )
 
 
-def test_an_interval_with_no_binding_row_still_has_its_published_prices():
-    view = cnec_market.snapshot(*inputs(), pd.Timestamp("2024-08-28T23:00:00Z"))
+def test_an_interval_with_no_binding_row_still_has_its_published_prices() -> None:
+    constraints, prices = inputs()
+    view = cnec_market.snapshot(constraints, prices, pd.Timestamp("2024-08-28T23:00:00Z"))
     assert view.constraints.empty
     assert view.prices.set_index("zone").price.to_dict() == {"AT": 41.0}

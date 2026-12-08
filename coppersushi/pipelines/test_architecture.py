@@ -52,7 +52,7 @@ def direct_io_violations(path: Path) -> list[str]:
     return violations
 
 
-def test_transformations_do_not_perform_direct_io():
+def test_transformations_do_not_perform_direct_io() -> None:
     violations = [
         violation
         for path in PACKAGE.rglob("*.py")
@@ -62,7 +62,7 @@ def test_transformations_do_not_perform_direct_io():
     assert violations == []
 
 
-def test_io_boundary_detects_a_covered_call():
+def test_io_boundary_detects_a_covered_call() -> None:
     assert direct_io_violations(ILLEGAL_TRANSFORM) == ["illegal_transform.py:7: call read_csv"]
 
 # Timestamp constructors state their timezone explicitly (tz=/tzinfo=/utc=).
@@ -86,7 +86,7 @@ def implicit_timezone_violations(path: Path) -> list[str]:
     return violations
 
 
-def test_timestamps_state_their_timezone():
+def test_timestamps_state_their_timezone() -> None:
     violations = [
         violation
         for path in PACKAGE.rglob("*.py")
@@ -96,5 +96,5 @@ def test_timestamps_state_their_timezone():
     assert violations == []
 
 
-def test_timezone_check_detects_a_naive_constructor():
+def test_timezone_check_detects_a_naive_constructor() -> None:
     assert implicit_timezone_violations(NAIVE_TIME) == ["naive_time.py:7: naive Timestamp"]

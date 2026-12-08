@@ -36,7 +36,7 @@ def questions(head: str, tree: set[str]) -> dict[str, str]:
     lifecycle = text.split("## Lifecycle protocol\n", 1)[1].split("\n## ", 1)[0]
     handoff = text.split("## Merge readiness for large changes\n", 1)[1].split("\n## ", 1)[0]
     review = text.split("## Review findings\n", 1)[1].split("\n## ", 1)[0]
-    result = {}
+    result: dict[str, str] = {}
     for prefix, rows in [("lifecycle", re.split(r"(?m)^- ", lifecycle)),
                          ("review", re.split(r"\n\s*\n|\n- ", review)),
                          ("handoff", handoff.split("\n\n"))]:

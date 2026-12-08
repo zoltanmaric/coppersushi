@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, time, UTC
 from pathlib import Path
+from typing import Any
 from urllib.request import urlopen
 from pydantic import BaseModel, AwareDatetime, FiniteFloat, field_validator
 
@@ -40,11 +41,11 @@ class Observation(BaseModel):
 
     @field_validator('polish_alt', mode='before')
     @classmethod
-    def missing_alternative(cls,value):
+    def missing_alternative(cls, value: object) -> object:
         return None if value=='' else value
 
 
-def cached_json(path: Path, url: str):
+def cached_json(path: Path, url: str) -> object:
     if not path.exists():
         for attempt in range(4):
             try:
@@ -66,23 +67,23 @@ def cached_json(path: Path, url: str):
     return json.loads(path.read_text())
 
 
-def eligible(day: date, required: float, purchased: float, required_at: datetime, purchased_at: datetime):
+def eligible(day: date, required: float, purchased: float, required_at: datetime, purchased_at: datetime) -> None:
     cutoff=datetime.combine(day-timedelta(days=1),time(10,30),MARKET_TZ).astimezone(UTC)
     if min(required,purchased)<0 or required_at>=cutoff or purchased_at>=cutoff:
         raise ValueError(f'Invalid reserve evidence for {day}')
 
 
-def downward_products(records, fields, day):
+def downward_products(records: list[dict[str, Any]], fields: tuple[str, str, str, str], day: date) -> dict[datetime, tuple[float | None, float | None, float | None, float | None]]:
     """Keep the latest eligible publication per UTC hour, independently per endpoint."""
     from coppersushi.pipelines.cnec.reserves import ReserveRecord
     cutoff = datetime.combine(day - timedelta(days=1), time(10, 30), MARKET_TZ)
-    versions = {}
+    versions: dict[datetime, dict[datetime, set[tuple[float | None, float | None, float | None, float | None]]]] = {}
     for row in records:
         if row['business_date'] != str(day):
             raise ValueError('Wrong PSE delivery day')
         record = ReserveRecord(end=datetime.fromisoformat(row['dtime_utc']).replace(tzinfo=UTC),
                                published=datetime.fromisoformat(row['publication_ts_utc']).replace(tzinfo=UTC),
-                               products=tuple(row[f] for f in fields))
+                               products=(row[fields[0]], row[fields[1]], row[fields[2]], row[fields[3]]))
         if record.published < cutoff:
             versions.setdefault(record.end, {}).setdefault(record.published, set()).add(record.products)
     result = {}
@@ -120,7 +121,7 @@ def build(baseline: Path, extension: Path, directory: Path, end: date = date(202
         if not known or not r.binding_known or r.binding_export!=inferred or r.export_limit<0:
             raise ValueError(f'Unknown or inconsistent binding classification at {r.interval}')
         if inferred:
-            index=list(MarketDay.on(day).market_time_units()).index(r.interval)
+            index=[t.to_pydatetime() for t in MarketDay.on(day).market_time_units()].index(r.interval)
             binding_by_day.setdefault(day,[]).append((index,r))
     maps=directory/'data/cnec/v3'
     generations={}
@@ -128,7 +129,7 @@ def build(baseline: Path, extension: Path, directory: Path, end: date = date(202
                             retrieved_at=None,url=None)]
     rows=[]
     overlap=0
-    def one_day(day:date):
+    def one_day(day: date) -> tuple[date, str, list[BindingInterval], int, int, list[datetime]]:
         # Preserve the exact extension generations used by the investigated prototype.
         src=extension/str(day)
         if date(2026,11,13)<=day<=frozen_end:
@@ -138,7 +139,7 @@ def build(baseline: Path, extension: Path, directory: Path, end: date = date(202
         if manifest.day!=day:raise ValueError('Wrong manifest day')
         folder=maps/str(day)/manifest.generation
         folder.mkdir(parents=True,exist_ok=True)
-        def part(name):
+        def part(name: int | str) -> object:
             target=folder/f'{name}.json'
             if date(2026,11,13)<=day<=frozen_end and not target.exists():
                 target.write_bytes((src/f'{name}.json').read_bytes())
@@ -167,7 +168,9 @@ def build(baseline: Path, extension: Path, directory: Path, end: date = date(202
                 if (bool(caps)!=old.binding_export or r.mw!=old.required_mw or p.mw!=old.procured_mw or
                     r.published_at!=old.required_published or p.published_at!=old.procured_published):
                     raise ValueError(f'Baseline/map evidence mismatch {day}/{i}')
-                if caps and (abs(caps[0].shadow_price-(old.polish_alt-old.PL))>1e-6 or caps[0].capacity!=old.export_limit or x.prices['PL']!=old.PL):
+                if caps and old.polish_alt is None:
+                    raise ValueError(f'Missing baseline alternative price {day}/{i}')
+                if caps and old.polish_alt is not None and (abs(caps[0].shadow_price-(old.polish_alt-old.PL))>1e-6 or caps[0].capacity!=old.export_limit or x.prices['PL']!=old.PL):
                     raise ValueError(f'Baseline/map market mismatch {day}/{i}')
                 compared+=day==date(2026,11,13)
             else:
@@ -184,8 +187,8 @@ def build(baseline: Path, extension: Path, directory: Path, end: date = date(202
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures={pool.submit(one_day,d):d for d in days}
         for future in as_completed(futures):
-            day,generation,selected,compared,count,imports=future.result()
-            import_times.extend(imports)
+            day,generation,selected,compared,count,day_imports=future.result()
+            import_times.extend(day_imports)
             generations[str(day)]=generation;rows.extend(selected);overlap+=compared;extension_count+=count
             print(f'{len(generations)}/{len(days)} {day}: {len(selected)} binding map rows reconciled',flush=True)
     expected=sum(len(MarketDay.on(day).market_time_units()) for day in days)
@@ -227,7 +230,9 @@ def build(baseline: Path, extension: Path, directory: Path, end: date = date(202
             req, bought = (source[hour_end] for source in totals)
             if any(v is None for v in req) or any(v is None for v in bought[:3]) or req[3] != 0:
                 raise ValueError(f'Incomplete downward three-product comparison at {t}')
-            down_short += sum(req[:3]) > sum(bought[:3])
+            required_total = sum(v for v in req[:3] if v is not None)
+            purchased_total = sum(v for v in bought[:3] if v is not None)
+            down_short += required_total > purchased_total
     imports = ImportBreakdown(shortfall=down_short, no_shortfall=len(import_times)-down_short, unconfirmed=unknown_imports)
     coverage=Coverage(imports=imports,expected=expected,observed=len(old)+extension_count,unknown=0,binding=len(rows),nonbinding=expected-len(rows),
                       shortfall_binding=shortfall,no_shortfall_binding=len(rows)-shortfall)
@@ -267,7 +272,7 @@ def publish(directory: Path, bucket: str) -> None:
                           ContentEncoding='gzip',CacheControl=lifetime)
 
 
-def main():
+def main() -> None:
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='command',required=True)
     builder=commands.add_parser('build')

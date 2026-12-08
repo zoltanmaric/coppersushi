@@ -1,4 +1,5 @@
 """Standalone Viz previews follow one published Kedro session, including after another fit."""
+from typing import Any
 import json
 from pathlib import Path
 import shutil
@@ -33,7 +34,7 @@ def test_standalone_training_preview_and_stats_follow_the_selected_fit(tmp_path:
     store = project / "data/fits/monthly_fit"
     labels = project / "data/training/fit_labels.parquet"
     final = project / "data/issues/2026-09-30/final_forecast.parquet"
-    selection = {"filename": str(final), "filepath": str(store), "config_path": str(config_path), "delivery_date": "2026-09-30", "fit_version": None,
+    selection: Any = {"filename": str(final), "filepath": str(store), "config_path": str(config_path), "delivery_date": "2026-09-30", "fit_version": None,
                  "snapshot_path": str(snapshot)}
     window = {"start": config["train_start"], "end_exclusive": "2026-09-01"}
     for version, count in [("A", 2), ("B", 3)]:
@@ -106,7 +107,7 @@ def test_named_jobs_require_the_verified_snapshot_and_reject_unbound_legacy_fit(
     path = fit_store / "legacy" / fit_store.name
     path.mkdir(parents=True)
     (path / "manifest.json").write_text(json.dumps({"config": settings, "fit_day": "2026-09-01"}))
-    selection = {"filename": str(tmp_path / "final.parquet"), "filepath": str(fit_store), "snapshot_path": str(snapshot), "config_path": str(config),
+    selection: Any = {"filename": str(tmp_path / "final.parquet"), "filepath": str(fit_store), "snapshot_path": str(snapshot), "config_path": str(config),
                  "delivery_date": "2026-09-30", "fit_version": "legacy"}
     # Even a matching snapshot ID in the old manifest cannot vouch for a different price table.
     with pytest.raises(DatasetError, match="training prices differ"):
@@ -252,6 +253,7 @@ def test_catalog_and_stock_nodes_share_yaml_and_cli_overrides(tmp_path: Path, mo
         if name == "yaml":
             (local / "parameters.yml").write_text(json.dumps(binding))
         with KedroSession.create(project_path=project, env="local", runtime_params=binding if name == "cli" else {}) as session:
+            assert isinstance(session, KedroSession)
             context = session.load_context()
             prices = context.catalog.load("price_history")
             assert price in prices["price_eur_mwh"]
@@ -291,7 +293,7 @@ def test_published_fit_checks_saved_artifacts_before_reload_or_preview(tmp_path:
     config = RunConfig.from_dict(settings)
     day = date(2026, 9, 30)
     store = tmp_path / "fit"
-    selection = {"filename": str(tmp_path / "unused.parquet"), "filepath": str(store), "config_path": str(cfg),
+    selection: Any = {"filename": str(tmp_path / "unused.parquet"), "filepath": str(store), "config_path": str(cfg),
                  "delivery_date": day.isoformat(), "fit_version": "accepted", "snapshot_path": str(snapshot)}
     publisher = PublishedFitDataset(str(store), Version(None, "accepted"), selection)
     model = CatBoostRegressor(iterations=2, allow_writing_files=False, verbose=False).fit([[1.], [2.]], [3., 4.])

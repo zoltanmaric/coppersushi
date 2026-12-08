@@ -13,7 +13,7 @@ SITE = pathlib.Path('/var/www/121gigawatts')
 ALLOWED_ROOTS = {'images', 'files', 'media', 'settings', 'themes', 'data', 'logs', 'public'}
 
 
-def validate_archive(archive):
+def validate_archive(archive: tarfile.TarFile) -> None:
     for member in archive.getmembers():
         path = pathlib.PurePosixPath(member.name)
         if path.is_absolute() or '..' in path.parts:
@@ -26,7 +26,7 @@ def validate_archive(archive):
             raise ValueError('Links and special files are not accepted')
 
 
-def validate():
+def validate() -> None:
     with gzip.open(STAGING / 'database.sql.gz', 'rb') as stream:
         while stream.read(1024 * 1024):
             pass
@@ -34,7 +34,7 @@ def validate():
         validate_archive(archive)
 
 
-def validate_target():
+def validate_target() -> None:
     result = subprocess.run(
         ['mysql', '--batch', '--skip-column-names', '-e',
          "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='ghost_prod'"],
@@ -43,10 +43,11 @@ def validate_target():
         raise ValueError('Refusing to overwrite a nonempty database; take a backup and prepare an empty target explicitly')
 
 
-def restore():
+def restore() -> None:
     validate_target()
     with gzip.open(STAGING / 'database.sql.gz', 'rb') as stream:
         process = subprocess.Popen(['mysql', 'ghost_prod'], stdin=subprocess.PIPE)
+        assert process.stdin is not None
         try:
             shutil.copyfileobj(stream, process.stdin)
         finally:

@@ -1,4 +1,5 @@
 """Exercise publication validation and parity with a solved network."""
+from pytest import MonkeyPatch
 import json
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def test_rejects_corrupt_publications(dataset: tuple[pypsa.Network, Dataset], da
         Dataset.model_validate(raw)
 
 
-def test_numeric_publication_uploads_complete_generation_before_manifest(dataset, tmp_path, monkeypatch):
+def test_numeric_publication_uploads_complete_generation_before_manifest(dataset: tuple[pypsa.Network, Dataset], tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     import gzip
     import sys
     from unittest.mock import Mock
@@ -76,7 +77,7 @@ def test_numeric_publication_uploads_complete_generation_before_manifest(dataset
     assert Dataset.model_validate({**metadata, 'intervals': intervals}) == expected
 
 
-def test_interrupted_numeric_upload_does_not_advertise_generation(dataset, tmp_path, monkeypatch):
+def test_interrupted_numeric_upload_does_not_advertise_generation(dataset: tuple[pypsa.Network, Dataset], tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     import sys
     from unittest.mock import Mock
     from coppersushi.pipelines.powerflow.data_sources import dataset as publication

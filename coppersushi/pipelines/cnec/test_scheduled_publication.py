@@ -1,5 +1,8 @@
 """Scheduled timestamps select delivery dates in market time, including DST."""
+from pytest import MonkeyPatch
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -22,20 +25,20 @@ def test_schedule_requires_an_aware_instant() -> None:
         PublicationJob.model_validate({'started_at': '2026-11-06T13:00:00'})
 
 
-def test_partial_publication_waits_then_replaces_the_same_manifest(monkeypatch):
+def test_partial_publication_waits_then_replaces_the_same_manifest(monkeypatch: MonkeyPatch) -> None:
     from types import SimpleNamespace
     from coppersushi.pipelines.cnec.data_sources import scheduled
     from coppersushi.pipelines.cnec.readiness import PublicationNotReady
 
     job = PublicationJob.model_validate({'started_at': '2026-11-19T14:50:00Z'})
-    deadline = PublicationDeadline(hour=20, minute=50, timezone='Europe/Brussels')
+    deadline = PublicationDeadline(hour=20, minute=50, timezone=ZoneInfo('Europe/Brussels'))
     clock = lambda: job.started_at
-    state = ('missing', None)
+    state: tuple[str, str | None] = ('missing', None)
     source_ready = False
     writes = []
     monkeypatch.setattr(scheduled.bundles, 'publication_state', lambda *args: state)
 
-    def prepare(day, *, refresh, allow_partial_attribution, require_valid_rows, archive_bucket):
+    def prepare(day: Any, *, refresh: bool, allow_partial_attribution: bool, require_valid_rows: bool, archive_bucket: str) -> SimpleNamespace:
         assert refresh and require_valid_rows and archive_bucket == 'test'
         if not source_ready and not allow_partial_attribution:
             raise PublicationNotReady('still waiting')
@@ -57,11 +60,11 @@ def test_partial_publication_waits_then_replaces_the_same_manifest(monkeypatch):
     ('2026-10-25T14:50:00Z', 19),
 ])
 @pytest.mark.parametrize('minute', [50, 42])
-def test_initial_attempt_expired_at_configured_local_minute(monkeypatch, instant, utc_hour, minute):
+def test_initial_attempt_expired_at_configured_local_minute(monkeypatch: MonkeyPatch, instant: str, utc_hour: int, minute: int) -> None:
     from coppersushi.pipelines.cnec import handler as publisher
     from coppersushi.pipelines.cnec.data_sources import scheduled
 
-    config = PublicationDeadline(hour=20, minute=minute, timezone='Europe/Brussels')
+    config = PublicationDeadline(hour=20, minute=minute, timezone=ZoneInfo('Europe/Brussels'))
     monkeypatch.setenv('CRITICAL_ELEMENTS_DEADLINE', config.model_dump_json())
     monkeypatch.setenv('COPPERSUSHI_CACHE_BUCKET', 'test')
     scheduled_day = date.fromisoformat(instant[:10])

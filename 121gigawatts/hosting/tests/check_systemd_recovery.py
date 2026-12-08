@@ -9,13 +9,13 @@ import time
 import uuid
 
 
-def systemctl(*args):
+def systemctl(*args: str) -> str:
     return subprocess.run(
         ["systemctl", *args], check=True, text=True, capture_output=True, timeout=20
     ).stdout.strip()
 
 
-def main():
+def main() -> None:
     if os.geteuid() != 0 or not Path("/run/systemd/system").is_dir():
         raise SystemExit("Run as root on a Linux host with systemd.")
 
@@ -36,7 +36,7 @@ def main():
         flags=re.S,
     )
 
-    def expect_state(unit, expected):
+    def expect_state(unit: str, expected: str) -> None:
         deadline = time.monotonic() + 10
         while True:
             actual = systemctl("show", "--property=ActiveState", "--value", unit)

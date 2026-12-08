@@ -5,7 +5,7 @@ import pypsa
 from coppersushi.pipelines.data_model.network_views import PYPSA_SOURCED
 
 
-def test_pypsa_sourced_columns_match_pypsas_own_dtypes():
+def test_pypsa_sourced_columns_match_pypsas_own_dtypes() -> None:
     """PyPSA owns these attributes; our models must not drift from its declarations.
 
     Both sides are introspected — our model's own declared dtype, PyPSA's own declared
@@ -19,7 +19,7 @@ def test_pypsa_sourced_columns_match_pypsas_own_dtypes():
         assert model_dtype == pypsa_dtype
 
 
-def test_bus_country_and_line_v_nom_are_not_pypsa_declared():
+def test_bus_country_and_line_v_nom_are_not_pypsa_declared() -> None:
     """PyPSA-Eur adds Bus.country; Line.v_nom is derived at runtime by
     `calculate_dependent_values`. Neither is declared by PyPSA itself — pin that so
     nobody later assumes either is guaranteed by PyPSA's own schema.

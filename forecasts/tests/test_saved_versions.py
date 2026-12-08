@@ -17,6 +17,7 @@ from polars.testing import assert_frame_equal
 
 from forecasts.catalog import forecast_catalog
 from forecasts.config import RunConfig
+from forecasts.evaluation.pipeline import ScheduledModelVersionsDataset
 from forecasts.evaluation.workflow import evaluate_model_versions
 from forecasts.inputs.prices import read_prices
 from forecasts.inputs.snapshot import canonical, identity, read_local
@@ -96,7 +97,9 @@ class SavedVersionEvaluationTests(unittest.TestCase):
             self.assertEqual([fold["first_delivery_day"] for fold in report["folds"]], ["2026-03-01", "2026-04-01"])
             self.assertEqual(report["folds"][0]["evaluation_start"], "2026-03-29")
             catalog = forecast_catalog({"backtest_output": output, "restore_models": str(source / "models")})
-            preview = json.loads(catalog["scheduled_model_versions"].preview())
+            handoff = catalog["scheduled_model_versions"]
+            assert isinstance(handoff, ScheduledModelVersionsDataset)
+            preview = json.loads(handoff.preview())
             self.assertEqual(list(preview), ["2026-03-01", "2026-04-01"])
             for fold, start, end in (("2026-03-01", "2026-03-29", "2026-04-01"),
                                      ("2026-04-01", "2026-04-01", "2026-04-02")):
@@ -104,7 +107,7 @@ class SavedVersionEvaluationTests(unittest.TestCase):
                 self.assertEqual((preview[fold]["model_version_id"], preview[fold]["forecast_start"],
                                   preview[fold]["forecast_end_exclusive"]), (version, start, end))
             (Path(output) / "scheduled_model_versions.json").unlink()
-            earlier_preview = json.loads(catalog["scheduled_model_versions"].preview())
+            earlier_preview = json.loads(handoff.preview())
             self.assertEqual(earlier_preview, {day: {k: v for k, v in details.items() if k != "files_sha256"}
                                                for day, details in preview.items()})
 

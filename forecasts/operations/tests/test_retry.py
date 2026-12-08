@@ -85,9 +85,9 @@ class TestRetry(TestCase):
         flow = SimpleNamespace(scheduled_at="2026-11-30T10:15:00Z", check_only="yes",
                                config_pin=PIN.model_dump_json(), scheduled_live="yes", next=Mock(), end=Mock())
         with patch("forecasts.operations.daily_flow.execution_settings") as load:
-            DeLuDailyIssue.start(flow)  # type: ignore[arg-type]
+            DeLuDailyIssue.start(flow)
             load.assert_called_once_with(flow.config_pin, scheduled_live="yes")
             flow.next.assert_called_once_with(flow.end)
         with patch("forecasts.operations.daily_flow.check") as check, patch("forecasts.operations.daily_flow.trace") as trace:
-            DeLuDailyIssue.end(flow)  # type: ignore[arg-type]
+            DeLuDailyIssue.end(flow)
             check.assert_called_once_with(load.return_value, flow.day, trace.return_value)

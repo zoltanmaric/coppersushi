@@ -1,4 +1,5 @@
 """Archived prices reach the complete regional table and retain private evidence."""
+from pytest import MonkeyPatch
 from datetime import timedelta
 from decimal import Decimal
 import json
@@ -18,7 +19,7 @@ from coppersushi.pipelines.market_data.resolution import (
 from coppersushi.pipelines.market_day import MarketDay
 
 
-def test_complete_region_retains_an_anchored_price_and_private_decision(monkeypatch):
+def test_complete_region_retains_an_anchored_price_and_private_decision(monkeypatch: MonkeyPatch) -> None:
     day = MarketDay.on("2026-11-20")
     cutoff = day.start_time_utc - timedelta(hours=8)
     client = Mock()
@@ -33,7 +34,7 @@ def test_complete_region_retains_an_anchored_price_and_private_decision(monkeypa
                 interval=time, zone="DE-LU" if derived else zone, destination=None, value=Decimal(100),
                 received_at=cutoff, visible_at=cutoff, source_updated_at=None, upstream_source=None,
             )
-            evidence = (anchor,)
+            evidence: tuple[Evidence, ...] = (anchor,)
             if derived:
                 evidence += (Evidence(
                     publisher="jao", attempt_id=UUID(int=2), edition_key="spread-edition",

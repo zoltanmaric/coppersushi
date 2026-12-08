@@ -1,3 +1,6 @@
+from typing import Any
+from pathlib import Path
+from pytest import MonkeyPatch
 from coppersushi import REPO
 """Publication receipt evidence distinguishes missing data from no binding constraints."""
 import pytest
@@ -45,7 +48,7 @@ def test_duplicate_receipt_is_invalid_not_pending() -> None:
         require_received(day, rows + rows[:1])
 
 
-def test_historical_policy_does_not_bypass_missing_receipts(monkeypatch):
+def test_historical_policy_does_not_bypass_missing_receipts(monkeypatch: MonkeyPatch) -> None:
     from coppersushi.pipelines.cnec.data_sources import bundles
     day = MarketDay.on('2025-11-05')
     monkeypatch.setattr(bundles.jao, '_get',
@@ -55,7 +58,7 @@ def test_historical_policy_does_not_bypass_missing_receipts(monkeypatch):
 
 
 @pytest.fixture
-def legacy_rebuild_inputs(tmp_path, monkeypatch):
+def legacy_rebuild_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MarketDay:
     from types import SimpleNamespace
     import pandas as pd
     from coppersushi.pipelines.cnec.data_sources import bundles, electricity_maps
@@ -75,7 +78,7 @@ def legacy_rebuild_inputs(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('invalid', [False, True], ids=['missing', 'invalid'])
-def test_historical_rebuilds_require_retained_prices(tmp_path, monkeypatch, legacy_rebuild_inputs, invalid):
+def test_historical_rebuilds_require_retained_prices(tmp_path: Path, monkeypatch: MonkeyPatch, legacy_rebuild_inputs: MarketDay, invalid: bool) -> None:
     import sys
     from coppersushi.pipelines.cnec.data_sources import backfill, bundles, electricity_maps
 
@@ -105,7 +108,7 @@ def test_historical_rebuilds_require_retained_prices(tmp_path, monkeypatch, lega
     assert f'{reason} for {key}' in result.errors[0]
 
 
-def test_legacy_shadow_prices_receipt_identifies_active_fb_publication():
+def test_legacy_shadow_prices_receipt_identifies_active_fb_publication() -> None:
     day = MarketDay.on('2025-11-05')
     rows = receipts(day)
     rows[0] = rows[0].model_copy(update={'page':'Shadow Prices'})
@@ -115,7 +118,7 @@ def test_legacy_shadow_prices_receipt_identifies_active_fb_publication():
 
 
 @pytest.mark.parametrize('status', ['Expected', 'Pending'])
-def test_legacy_receipt_does_not_override_explicit_current_status(status):
+def test_legacy_receipt_does_not_override_explicit_current_status(status: str) -> None:
     day = MarketDay.on('2025-11-05')
     rows = receipts(day)
     legacy = rows[0].model_copy(update={'page':'Shadow Prices'})
@@ -125,19 +128,19 @@ def test_legacy_receipt_does_not_override_explicit_current_status(status):
 
 
 @pytest.mark.parametrize('alpha', [-0.01, 1.01, float('inf')])
-def test_attribution_boundary_rejects_out_of_range_alpha(alpha):
+def test_attribution_boundary_rejects_out_of_range_alpha(alpha: float) -> None:
     from pathlib import Path
     import pandas as pd
     from pandera.errors import SchemaError
     from coppersushi.pipelines.data_model.cnec_attribution import AttributionContext
     path = REPO / 'coppersushi/pipelines/cnec/testdata/cnec-attribution/observed/context.csv'
     frame = pd.read_csv(path)
-    frame.interval = pd.to_datetime(frame.interval, utc=True)
+    frame['interval'] = pd.to_datetime(frame['interval'], utc=True)
     with pytest.raises(SchemaError):
         AttributionContext.validate(frame.assign(alpha=alpha))
 
 
-def test_interrupted_checkpoint_preserves_report_and_resume_skips_existing_manifest(tmp_path, monkeypatch):
+def test_interrupted_checkpoint_preserves_report_and_resume_skips_existing_manifest(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     import sys
     from pathlib import Path
     from coppersushi.pipelines.cnec.data_sources import backfill
@@ -150,13 +153,13 @@ def test_interrupted_checkpoint_preserves_report_and_resume_skips_existing_manif
     monkeypatch.setattr(backfill, 'audit', lambda day, **options: result.model_copy())
     monkeypatch.setattr(sys, 'argv', ['backfill', '2025-11-05', '2025-11-05',
                                     '--report', str(report), '--bucket', 'test', '--legacy-prices'])
-    published = []
+    published: list[bool] = []
     monkeypatch.setattr(backfill.bundles, 'is_published', lambda *args: bool(published))
     monkeypatch.setattr(backfill.bundles, 'prepare', lambda *args, **kwargs: object())
     monkeypatch.setattr(backfill.bundle, 'validate_publication', lambda *args, **kwargs: None)
     monkeypatch.setattr(backfill.bundles, 'publish', lambda *args, **kwargs: published.append(True))
     replace = Path.replace
-    def interrupted_replace(source, target):
+    def interrupted_replace(source: Path, target: Path) -> Path:
         if target == report:
             raise OSError('interrupted before checkpoint replacement')
         return replace(source, target)
@@ -174,8 +177,8 @@ def test_interrupted_checkpoint_preserves_report_and_resume_skips_existing_manif
 
 
 @pytest.mark.parametrize(('winner_day', 'expected_status'), [('2025-11-05', 'existing'), ('2025-11-06', 'blocked')])
-def test_backfill_preserves_and_verifies_manifest_created_during_preparation(tmp_path, monkeypatch,
-                                                                      winner_day, expected_status):
+def test_backfill_preserves_and_verifies_manifest_created_during_preparation(tmp_path: Path, monkeypatch: MonkeyPatch,
+                                                                      winner_day: str, expected_status: str) -> None:
     import gzip
     from io import BytesIO
     import sys
@@ -193,27 +196,27 @@ def test_backfill_preserves_and_verifies_manifest_created_during_preparation(tmp
     events = []
 
     class Store:
-        def head_object(self, *, Bucket, Key):
+        def head_object(self, *, Bucket: str, Key: str) -> None:
             assert Key == manifest_key and Key not in objects
             events.append('initial check')
             raise ClientError({'Error': {'Code': '404'}}, 'HeadObject')
 
-        def put_object(self, *, Bucket, Key, Body, **options):
+        def put_object(self, *, Bucket: str, Key: str, Body: bytes, **options: Any) -> None:
             if Key == manifest_key:
                 events.append('manifest write')
                 if options.get('IfNoneMatch') == '*' and Key in objects:
                     raise ClientError({'Error': {'Code': 'PreconditionFailed'},
-                                       'ResponseMetadata': {'HTTPStatusCode': 412}}, 'PutObject')
+                                       'ResponseMetadata': {'HTTPStatusCode': 412, 'RequestId': '', 'HostId': '', 'HTTPHeaders': {}, 'RetryAttempts': 0}}, 'PutObject')
             else:
                 assert 'IfNoneMatch' not in options
             objects[Key] = Body
 
-        def get_object(self, *, Bucket, Key):
+        def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
             assert Key == manifest_key
             events.append('verify winner')
             return {'Body': BytesIO(objects[Key]), 'ContentEncoding': 'gzip'}
 
-    def prepare(day, **options):
+    def prepare(day: MarketDay, **options: Any) -> DayBundle:
         events.append('prepare')
         objects[manifest_key] = winner_body
         labels = [timestamp.isoformat() for timestamp in day.market_time_units()]
@@ -242,7 +245,7 @@ def test_backfill_preserves_and_verifies_manifest_created_during_preparation(tmp
         assert result.errors == []
 
 
-def test_backfill_reports_existing_generation_separately_and_resumes_equivalent_cutoff(tmp_path, monkeypatch):
+def test_backfill_reports_existing_generation_separately_and_resumes_equivalent_cutoff(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     import sys
     from datetime import datetime
     from coppersushi.pipelines.cnec.data_sources import backfill
@@ -252,7 +255,7 @@ def test_backfill_reports_existing_generation_separately_and_resumes_equivalent_
     explicit_cutoff = '2025-11-06T10:00:00+00:00'
     audits = []
 
-    def audit(day, *, archive_bucket, price_cutoff):
+    def audit(day: MarketDay, *, archive_bucket: str, price_cutoff: Any) -> backfill.Coverage:
         audits.append(price_cutoff)
         return backfill.Coverage(day=day.date, expected_intervals=96, status='eligible')
 
@@ -260,7 +263,7 @@ def test_backfill_reports_existing_generation_separately_and_resumes_equivalent_
     monkeypatch.setattr(backfill.bundles, 'is_published', lambda *args: True)
     command = ['backfill', '2025-11-05', '2025-11-05', '--report', str(report), '--bucket', 'test']
 
-    def run(*options):
+    def run(*options: str) -> backfill.Coverage:
         monkeypatch.setattr(sys, 'argv', [*command, *options])
         with pytest.raises(SystemExit) as stopped:
             backfill.main()
@@ -275,6 +278,8 @@ def test_backfill_reports_existing_generation_separately_and_resumes_equivalent_
 
     latest = run()
     assert latest.status == 'existing'
+    assert latest.price_cutoff is not None
+    assert historical.price_cutoff is not None
     assert latest.price_cutoff > historical.price_cutoff
     assert run() == latest
     assert audits == [historical.price_cutoff, latest.price_cutoff]

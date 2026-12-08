@@ -1,4 +1,7 @@
+from typing import Any
 """Durable cache contracts: complete bundles, misses and visible storage failures."""
+from pytest import MonkeyPatch
+from pathlib import Path
 import json
 from io import BytesIO
 
@@ -11,17 +14,17 @@ FILES = json.loads((REPO / "coppersushi/pipelines/data_sources/testdata/cache-bu
 NAMES = tuple(FILES)
 
 
-def test_bundle_round_trip_keeps_every_table():
+def test_bundle_round_trip_keeps_every_table() -> None:
     assert cache.decode(cache.encode(FILES), NAMES) == FILES
 
 
 @pytest.mark.parametrize("files", [{}, {"../escape.csv": "bad"}, {"constraints.csv": 1, "ptdfs.csv": ""}])
-def test_a_partial_or_unexpected_bundle_is_rejected(files):
+def test_a_partial_or_unexpected_bundle_is_rejected(files: Any) -> None:
     with pytest.raises(ValueError, match="expected tables"):
         cache.decode(cache.encode(files), NAMES)
 
 
-def test_durable_round_trip_can_restore_into_a_fresh_instance(tmp_path, monkeypatch):
+def test_durable_round_trip_can_restore_into_a_fresh_instance(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     boto3 = pytest.importorskip("boto3")
     from botocore.stub import Stubber
     client = boto3.client("s3", region_name="eu-west-1", aws_access_key_id="synthetic", aws_secret_access_key="synthetic")
@@ -42,7 +45,7 @@ def test_durable_round_trip_can_restore_into_a_fresh_instance(tmp_path, monkeypa
         stub.assert_no_pending_responses()
 
 
-def test_only_absent_objects_are_cache_misses(tmp_path, monkeypatch):
+def test_only_absent_objects_are_cache_misses(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     boto3 = pytest.importorskip("boto3")
     from botocore.stub import Stubber
     from botocore.exceptions import ClientError

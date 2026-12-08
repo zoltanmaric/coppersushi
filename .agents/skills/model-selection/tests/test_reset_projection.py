@@ -8,14 +8,14 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from quota import TimedUsage, recent_pace
-from reset_projection import plan_weekly_resets
+from reset_projection import ResetPlan, plan_weekly_resets
 
 HOUR = 3600
 DAY = 24 * HOUR
 NOW = int(datetime(2026, 12, 1, 11, 30, tzinfo=timezone.utc).timestamp())
 
 
-def project(balance, pace, deadlines, refresh=5 * DAY):
+def project(balance: float, pace: float | None, deadlines: list[int], refresh: int = 5 * DAY) -> ResetPlan:
     return plan_weekly_resets(
         now=NOW, remaining=balance, points_per_hour=pace, refresh_at=NOW + refresh,
         expiries=[NOW + offset for offset in deadlines],
@@ -23,7 +23,7 @@ def project(balance, pace, deadlines, refresh=5 * DAY):
 
 
 class WeeklyResetTest(unittest.TestCase):
-    def test_fast_work_can_use_both_credits_before_their_expiries(self):
+    def test_fast_work_can_use_both_credits_before_their_expiries(self) -> None:
         plan = project(14, 5.3, [11 * HOUR, 29 * HOUR])
         first, second = plan["suggestions"]
         # Spend 14 points, refill, then spend another 100. No pacing to expiry.
@@ -31,13 +31,13 @@ class WeeklyResetTest(unittest.TestCase):
         self.assertEqual(first["depletesAt"], NOW + int(14 / 5.3 * HOUR))
         self.assertEqual(second["depletesAt"], NOW + int(114 / 5.3 * HOUR))
 
-    def test_slow_work_forfeits_the_balance_left_at_expiry(self):
+    def test_slow_work_forfeits_the_balance_left_at_expiry(self) -> None:
         plan = project(4, 2, [11 * HOUR, 29 * HOUR])
         self.assertEqual([s["depletesAt"] for s in plan["suggestions"]], [NOW + 2 * HOUR, None])
         self.assertEqual(plan["suggestions"][1]["reason"], "beforeExpiry")
         self.assertEqual(plan["depletionWithoutFurtherResetAt"], NOW + 79 * HOUR)
 
-    def test_unmeasured_idle_or_empty(self):
+    def test_unmeasured_idle_or_empty(self) -> None:
         for rate in [None, 0]:
             self.assertIsNone(project(10, rate, [])["depletionWithoutFurtherResetAt"])
             self.assertEqual(project(0, rate, [])["depletionWithoutFurtherResetAt"], NOW)
@@ -46,7 +46,7 @@ class WeeklyResetTest(unittest.TestCase):
             self.assertIsNone(plan["depletionWithoutFurtherResetAt"])
         self.assertEqual(project(90, 0, [HOUR])["suggestions"][0]["reason"], "checkEligibility")
 
-    def test_exact_eligibility_and_scheduled_refresh_boundaries(self):
+    def test_exact_eligibility_and_scheduled_refresh_boundaries(self) -> None:
         for balance, reason in [(85, "checkEligibility"), (84, "beforeExpiry")]:
             with self.subTest(balance=balance):
                 plan = project(balance, 5, [HOUR])
@@ -55,16 +55,16 @@ class WeeklyResetTest(unittest.TestCase):
         plan = project(10, 5, [0, 2 * HOUR], refresh=2 * HOUR)
         self.assertEqual(plan, {"suggestions": [], "depletionWithoutFurtherResetAt": None, "reserveCreditExpiresAt": None})
 
-    def test_coincident_expiries_cannot_fund_two_refills_at_the_same_instant(self):
+    def test_coincident_expiries_cannot_fund_two_refills_at_the_same_instant(self) -> None:
         plan = project(50, 5, [HOUR, HOUR])
         self.assertEqual([s["reason"] for s in plan["suggestions"]], ["beforeExpiry", "checkEligibility"])
         self.assertEqual(plan["depletionWithoutFurtherResetAt"], NOW + 21 * HOUR)
 
-    def test_refresh_moves_after_redemption_and_distant_credit_is_reserved(self):
+    def test_refresh_moves_after_redemption_and_distant_credit_is_reserved(self) -> None:
         plan = project(10, 10, [2 * HOUR, 3 * DAY, 20 * DAY], refresh=DAY)
         self.assertEqual([s["expiresAt"] - NOW for s in plan["suggestions"]], [2 * HOUR, 3 * DAY])
 
-    def test_full_week_keeps_refresh_and_short_window_eligibility_is_spent_once(self):
+    def test_full_week_keeps_refresh_and_short_window_eligibility_is_spent_once(self) -> None:
         plan = plan_weekly_resets(
             now=NOW, remaining=100, refresh_at=NOW + DAY, points_per_hour=0,
             expiries=[NOW + HOUR, NOW + 2 * HOUR, NOW + 2 * DAY],
@@ -72,14 +72,14 @@ class WeeklyResetTest(unittest.TestCase):
         )
         self.assertEqual([s["reason"] for s in plan["suggestions"]], ["beforeExpiry", "checkEligibility"])
 
-    def test_reserved_credit_can_bridge_depletion_before_natural_refresh(self):
+    def test_reserved_credit_can_bridge_depletion_before_natural_refresh(self) -> None:
         plan = project(10, 10, [2 * DAY, 3 * DAY], refresh=DAY)
         self.assertEqual(plan["suggestions"], [])
         self.assertEqual(plan["depletionWithoutFurtherResetAt"], NOW + HOUR)
         self.assertEqual(plan["reserveCreditExpiresAt"], NOW + 2 * DAY)
         self.assertIsNone(project(100, 1, [2 * DAY], refresh=DAY)["reserveCreditExpiresAt"])
 
-    def test_pace_uses_observations_nearest_an_hour_even_after_a_burst(self):
+    def test_pace_uses_observations_nearest_an_hour_even_after_a_burst(self) -> None:
         now = datetime.fromtimestamp(NOW, timezone.utc)
         samples = [TimedUsage(now - timedelta(minutes=m), used) for m, used in
                    [(240, 20), (65, 77), (40, 84), (0, 90)]]
@@ -89,7 +89,7 @@ class WeeklyResetTest(unittest.TestCase):
         self.assertEqual(recent_pace(samples[-1:]), (None, None))
 
 
-def simulate_minutes(balance, rate, deadlines, refresh):
+def simulate_minutes(balance: int, rate: int, deadlines: list[int], refresh: int) -> tuple[list[tuple[int, int, str]], int | None]:
     """Independent oracle: spend integer sixtieths of a point on each minute tick."""
     balance *= 60
     credits = sorted(d for d in deadlines if d > 0)
@@ -115,7 +115,7 @@ def simulate_minutes(balance, rate, deadlines, refresh):
 
 
 class ResetPropertiesTest(unittest.TestCase):
-    def test_generated_plans_match_independent_spending_simulation(self):
+    def test_generated_plans_match_independent_spending_simulation(self) -> None:
         cases = random.Random(731)
         for _ in range(500):
             # These rates divide 60: depletion always lands on a whole minute,

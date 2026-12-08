@@ -17,7 +17,7 @@ from forecasts.date_range import DateRange
 from forecasts.backtest.fit_dataset import FitBatch, FitBundleDataset, FitComponentDataset, ModelFit
 from forecasts.backtest.training import train_model_versions
 from forecasts.backtest.windows import BacktestWindow, build_backtest_windows
-from forecasts.evaluation.pipeline import select_scheduled_model_versions
+from forecasts.evaluation.pipeline import ScheduledModelVersionsDataset, select_scheduled_model_versions
 from forecasts.training.fit_records import FitBundle
 from forecasts.model.contracts import Reference
 from forecasts.model.window import TrainingWindow
@@ -196,7 +196,9 @@ def test_scheduled_preview_restores_only_evaluated_versions_and_serving_dates(sa
     handoff.save(selected)
     assert handoff.load() is selected
     handoff.release()
-    preview = json.loads(forecast_catalog(paths)["scheduled_model_versions"].preview())
+    handoff = forecast_catalog(paths)["scheduled_model_versions"]
+    assert isinstance(handoff, ScheduledModelVersionsDataset)
+    preview = json.loads(handoff.preview())
     day, fit = next(iter(selected.fits.items()))
     assert preview == {day.isoformat(): {"model_version_id": fit.record.model_version_id,
                                         "forecast_start": "2026-04-10", "forecast_end_exclusive": "2026-04-15",

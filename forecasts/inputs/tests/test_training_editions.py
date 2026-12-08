@@ -21,7 +21,7 @@ def reader(store: ArchiveS3, fit_day: date = FIT_DAY, *, conflict: bool = False)
               for t in quarters(ISSUE_DAY - timedelta(days=14), fit_day)]
     if conflict:
         prices.append(dict(prices[0], valid_utc=QUARTER, version_id="ambiguous", price_eur_mwh=17.0))
-    return TrainingEditions(store, "test", "snapshot-id", pa.Table.from_pylist(prices, schema=SCHEMAS["prices"]),
+    return TrainingEditions(store.client, "test", "snapshot-id", pa.Table.from_pylist(prices, schema=SCHEMAS["prices"]),
                             ISSUE_DAY, fit_day)
 
 
@@ -109,7 +109,7 @@ class TrainingEditionsTests(unittest.TestCase):
                     dict(base, version_id="no-receipt", source_update_utc=None, timing_evidence="witnessed"),
                     dict(base, version_id="unknown", source_update_utc=None, timing_evidence="unknown"),
                     dict(base, version_id="null", source_update_utc=None, price_eur_mwh=None)]
-        inputs = TrainingEditions(ArchiveS3(), "test", "frozen-id",
+        inputs = TrainingEditions(ArchiveS3().client, "test", "frozen-id",
                                   pa.Table.from_pylist(variants, schema=SCHEMAS["prices"]), ISSUE_DAY, FIT_DAY)
         audit = inputs.feature_audit(ISSUE_DAY, deadline)
         failed = audit.filter(pl.col("valid_utc") == QUARTER).row(0, named=True)
