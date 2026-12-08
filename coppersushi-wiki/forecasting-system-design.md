@@ -1,5 +1,19 @@
 # Agent-driven design of forecasting systems
 
+## How we apply these principles in Copper Sushi
+
+When designing a forecast dataset, trace one weather forecast edition from receipt to use. Classify each representation by what a reader can do with it.
+
+| Layer | What it means here | Weather forecast example |
+|---|---|---|
+| Bronze | Land each source edition as received. Keep enough receipt information to recover what was available at a given time. | The provider payload as received, including later revisions as separate receipts. |
+| Silver | Apply the first transformations that make a source usable in a pipeline. Preserve its meaning and edition. | Forecast values with consistent units, issue times and delivery intervals. A forecast can be Silver. |
+| Gold | Combine or reshape data around a named consumer’s access pattern. | A feature dataset arranged for long training windows and short inference windows. A future forecast explorer could use a different Gold view organized by delivery interval and forecast edition. |
+
+**Training and inference.** Give both paths the same answer for a feature at the same issue time. For example, replaying an 11:00 issue after a weather revision arrived at noon should recover the weather values eligible at 11:00. Use the [point-in-time contract](price-forecasting/data-sources.md#point-in-time) to decide which edition qualifies.
+
+**When to build Gold.** Start with the reads the consumer needs. If Silver already serves them well, use it directly. Consider a feature store when repeated joins or window reads justify preparing features ahead of time. In design review, name the read that benefits and explain any tradeoff, such as the cost of rebuilding prepared windows after a correction.
+
 ## Principles
 
 Design and evaluate each forecast around the decision it serves. Name the consumer, the action they can take, and their deadline. Before choosing infrastructure, trace one forecast edition from the inputs available by that deadline to the output the consumer could retrieve in time.
