@@ -61,3 +61,7 @@ draft PRs. One job installs its pinned Node/browser dependencies, runs local fai
 fixtures, validates mocked Terraform plans and exercises three concurrent WebGL
 contexts in the Lambda container. It never checks production, publishes metrics,
 sends email or applies AWS resources. The production browser journeys are not CI tests.
+
+## PR review checklist
+
+The read-only [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Open its job summary for the current answer digest and reviewer boxes. An independent reviewer copies them into one approving review on the current head and checks each answer they accept. The shared action reads PR metadata and the repository does not need to configure a reviewer account.

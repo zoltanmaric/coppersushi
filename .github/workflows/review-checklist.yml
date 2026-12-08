@@ -1,0 +1,23 @@
+name: Review checklist
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  pull-requests: read
+  contents: read
+
+concurrency:
+  group: review-checklist-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checklist:
+    name: review-checklist
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: zoltanmaric/zaprega/.github/actions/review-checklist@8f6d7fbb7aa82113106817f2638f662a393794dd
