@@ -61,3 +61,7 @@ draft PRs. One job installs its pinned Node/browser dependencies, runs local fai
 fixtures, validates mocked Terraform plans and exercises three concurrent WebGL
 contexts in the Lambda container. It never checks production, publishes metrics,
 sends email or applies AWS resources. The production browser journeys are not CI tests.
+
+## PR review checklist
+
+The [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Copper Sushi’s own `automation/zaprega-pin` branch targeting `main` skips this job and follows the automated update checks above. For other PRs, the job summary supplies the current answer digest and reviewer boxes. Follow the [shared review protocol](../../.agents/skills/pull-request/SKILL.md#review-findings) when submitting a verdict.

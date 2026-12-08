@@ -60,6 +60,10 @@
 
 - **product-names** — Use “Critical Elements ⚡️” and “Power Flow 🍣”, including their emojis, in user-facing titles, navigation and links.
 
+## Published interfaces
+
+Preserve public URLs, embeds, and externally visible behavior for Power Flow 🍣, Critical Elements ⚡️, and the Ghost blog. Forecast interfaces are unpublished. For unpublished interfaces, prefer updating our callers and removing the obsolete path.
+
 ## Shared instructions from Zaprega
 
 Use the worktree assigned to this task for all edits, including automatic wiki
