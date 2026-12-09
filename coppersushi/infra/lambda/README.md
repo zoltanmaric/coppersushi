@@ -6,6 +6,22 @@ The [Forecast Observatory publisher](../../../forecasts/web/README.md#public-obs
 The native CNEC publisher Lambda and its Step Functions schedule prepare market data.
 Python prepares sanctioned OPF hours offline; no public app server is required.
 
+## Static product pages
+
+Publish finished public files under the website bucket’s `site/` prefix. For
+example, upload `index.html` to `site/notes/method/index.html` and its script
+to `site/notes/method/plot.js`. CloudFront serves the page at `/notes/method/`
+and its script at `/notes/method/plot.js`. A slashless extensionless URL
+also serves the index. Use root-relative dependency URLs if readers can open
+both URL forms. Paths use letters, digits, hyphens, underscores and interior
+dots. Only put reader-facing output under `site/`. Keep working files elsewhere.
+
+Upload dependencies before the index. Preserve content type and cache headers.
+After updating a page, invalidate its public URL when needed and confirm the page
+and its dependencies load. A private S3 origin can answer 403 for a missing object.
+Published map URLs use the legacy lookup. Prepared data has separate cache
+behaviors. Reserve `/data` and `/site` from static page publication.
+
 ## Deployment state
 
 Tracked `coppersushi/infra/lambda/` owns Terraform source. Ignored `.secrets/aws-production/`
@@ -62,8 +78,7 @@ Do not retire the server before static data and shells are published.
    ```
 
    Review the plan: it changes CloudFront routing and origin permissions, with the
-   serving Lambda still present in state. The default origin is S3; unrecognized
-   app paths return 404 at the edge. Direct data behaviors expose only intended
+   serving Lambda still present in state. The default origin is S3 and the edge confines ordinary page paths to the site prefix. Direct data behaviors expose only intended
    `data/cnec/*` and `data/opf/*` prefixes.
 4. Wait for CloudFront deployment, invalidate the paths above, and complete public
    browser verification. Confirm there are no Dash callback/component requests.

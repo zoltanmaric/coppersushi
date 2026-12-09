@@ -90,8 +90,10 @@ flowchart TB
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
     operations -->|Edition and first-read receipt| reader["Forecast reader"]
     research -->|Verified historical run| web["Forecast Observatory publisher"]
-    web -->|Historical edition| website[("Website S3 bucket")]
-    website -->|Via CloudFront| browser["Observatory reader"]
+    web -->|Historical edition| website[("Website S3 · site/")]
+    website -->|Page and release files| edge["CloudFront directory lookup"]
+    edge -->|Forecasts page URL| browser["Observatory reader"]
+    click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#static-product-pages"
     click web "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click research "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md"
