@@ -1,6 +1,6 @@
 """Five-quantile scores and paired uncertainty over whole local days."""
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import cast
 
@@ -9,13 +9,15 @@ from numpy.typing import ArrayLike
 from pandera.typing.polars import DataFrame
 import polars as pl
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.model.version import PRICE_MODEL
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
 from forecasts.inference.contracts import Predictions
 from forecasts.evaluation.contracts import ForecastsWithActuals
 from forecasts.inputs.input_types import PriceSeries, Report
+from forecasts.inputs.prices import PriceHistory
 from forecasts.inputs.sources import TIMING
-from forecasts.market import BERLIN, quarters, require_quarters
+from forecasts.market import BERLIN, require_quarters
 from forecasts.model.contracts import FloatArray
 from forecasts.model.coverage import structural_lag_gap
 
@@ -27,8 +29,12 @@ def match_price_actuals(rows: DataFrame[Predictions], truth: PriceSeries,
                           config: RunConfig) -> DataFrame[ForecastsWithActuals]:
     """Pair every fixed forecast with its realised price after checking coverage."""
     _require_scoring_quarters(rows, config)
-    _require_realised_prices(truth, config.evaluation_start, config.end_exclusive)
-    return _join_truth(rows, truth)
+    outcomes = PriceHistory.from_series(truth).rename({"valid_utc": "delivery_utc", "price_eur_mwh": "target"})
+    joined = align_intervals(rows, outcomes)
+    require_quarters(joined.filter(pl.col("target").is_not_null())["delivery_utc"], config.evaluation_start,
+                     config.end_exclusive, "Realised SMARD prices for scoring")
+    return ForecastsWithActuals.validate(joined.with_columns(
+        pl.col("target").is_null().cast(pl.Int64).alias("target_missing")))
 
 
 def _require_scoring_quarters(rows: pl.DataFrame, config: RunConfig) -> None:
@@ -147,12 +153,6 @@ def paired_blocks(y: FloatArray, predictions: dict[str, FloatArray], days: Seque
             for n, values in draws.items()}
 
 
-def _require_realised_prices(truth: Mapping[datetime, float | None], start: date, end: date) -> None:
-    """Check that a registered scoring period has every realised price."""
-    require_quarters((timestamp for timestamp in quarters(start, end) if truth.get(timestamp) is not None),
-                     start, end, "Realised SMARD prices for scoring")
-
-
 def _require_recorded_inputs(rows: pl.DataFrame) -> None:
     """Reject missing inputs recorded during prediction before starting scoring."""
     flags = [*PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE]
@@ -165,14 +165,6 @@ def _require_recorded_inputs(rows: pl.DataFrame) -> None:
             name = flag.removesuffix("_missing")
             if row[flag] and not structural_lag_gap(name, day, quarter):
                 raise ValueError(f"Static scoring rejects missing input {name} on {day} at {row['delivery_utc']}")
-
-
-def _join_truth(rows: DataFrame[Predictions], truth: PriceSeries) -> DataFrame[ForecastsWithActuals]:
-    outcomes = pl.DataFrame({"delivery_utc": list(truth), "target": list(truth.values())},
-                            schema={"delivery_utc": pl.Datetime("us", "UTC"), "target": pl.Float64})
-    joined = rows.join(outcomes, on="delivery_utc", how="left", maintain_order="left").with_columns(
-        pl.col("target").is_null().cast(pl.Int64).alias("target_missing"))
-    return ForecastsWithActuals.validate(joined)
 
 
 def _method_scores(rows: DataFrame[ForecastsWithActuals], names: Sequence[str], config: RunConfig) -> Report:

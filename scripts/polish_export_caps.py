@@ -14,8 +14,10 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
+import polars as pl
 from pydantic import BaseModel, ConfigDict, FiniteFloat, AwareDatetime
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from coppersushi.pipelines.cnec import attribution as cnec_attribution
 from coppersushi.pipelines.data_model.cnec_attribution import AllocationConstraint, NetPosition, PolishAlternative, JaoRecord
 from coppersushi.pipelines.cnec.data_sources import electricity_maps
@@ -189,9 +191,9 @@ def collect(day: MarketDay, cache: Path) -> pd.DataFrame:
         record_retrieval(price_path, urls, started_at)
     prices = prices[prices.zone.isin(ZONES)]
     electricity_maps.market.check_complete(prices, day, ZONES)
-    frame = context.drop(columns="alpha").merge(
-        prices.pivot(index="interval", columns="zone", values="price").reset_index(),
-        on="interval", how="left", validate="one_to_one")
+    zonal = prices.pivot(index="interval", columns="zone", values="price").reset_index()
+    frame = align_intervals(pl.from_pandas(context.drop(columns="alpha")),
+                            pl.from_pandas(zonal), interval="interval").to_pandas()
     frame.to_csv(path, index=False)
     return frame
 
@@ -259,7 +261,8 @@ def main() -> None:
     completed_dates = sorted(frame.interval.dt.tz_convert("Europe/Brussels").dt.date.unique())
     for key in completed_dates:
         purchases.append(procurement_frame(pse("mbp-tp", str(key), cache), pse("wmb", str(key), cache)))
-    frame = frame.merge(pd.concat(purchases, ignore_index=True), on="interval", how="left", validate="one_to_one")
+    frame = align_intervals(pl.from_pandas(frame), pl.from_pandas(pd.concat(purchases, ignore_index=True)),
+                            interval="interval").to_pandas()
     frame.to_csv(args.output / "intervals.csv", index=False)
     summary = summarize(frame)
     summary.to_csv(args.output / "summary.csv", index=False)

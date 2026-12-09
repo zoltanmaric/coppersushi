@@ -14,6 +14,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 import pyarrow as arrow
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.inputs.input_config import WEATHER_FIELDS, WEATHER_LOCATIONS, WEATHER_TABLE_FIELDS
 from forecasts.inputs.input_types import DemandSeries, PriceSeries, Report, Row, WeatherSeries
 from forecasts.inputs.prices import PriceHistory, UTC
@@ -105,9 +106,7 @@ def replay_snapshot(tables: Mapping[str, arrow.Table], start: date, end: date) -
 
 def build_rows(prices: PriceSeries, weather: WeatherSeries, demand: DemandSeries, start: date = START, end: date = END, targets: PriceSeries | None = None) -> list[Row]:
     """Adapt unversioned archive values for the raw diagnostic CLI."""
-    history = PriceHistory.validate(pl.DataFrame(
-        {"valid_utc": list(prices), "price_eur_mwh": list(prices.values())},
-        schema={"valid_utc": pl.Datetime("us", "UTC"), "price_eur_mwh": pl.Float64}))
+    history = PriceHistory.from_series(prices)
     delivery = list(quarters(start, end))
     price_features = build_price_features(history, delivery)
     price_calendar = assemble_price_calendar(price_features, build_calendar_features(delivery))
@@ -191,8 +190,10 @@ def _assemble_features(price_calendar: pl.DataFrame, weather: WeatherSeries,
 def _diagnostic_rows(features: DataFrame[DiagnosticFeatures], targets: PriceSeries, weather_fields: Sequence[str]) -> list[Row]:
     """Join retrospective truth and serialize clocks for the diagnostic CSV."""
     rows = []
-    for row in features.select(*CLOCK_COLUMNS, *_feature_columns(weather_fields)).to_dicts():
-        target = targets.get(row["delivery_utc"])
+    grid = features.select(*CLOCK_COLUMNS, *_feature_columns(weather_fields))
+    outcomes = PriceHistory.from_series(targets).rename({"valid_utc": "delivery_utc"})
+    for row in align_intervals(grid, outcomes).to_dicts():
+        target = row.pop("price_eur_mwh")
         for name in ("delivery_utc", "delivery_date", "information_cutoff_utc", "demand_selected_update_utc",
                      "demand_archived_latest_update_utc"):
             if row[name] is not None:

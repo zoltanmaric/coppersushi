@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+import polars as pl
 from pandera.typing import DataFrame
 
 from coppersushi.pipelines.data_model.cnec_attribution import (
@@ -11,6 +12,7 @@ from coppersushi.pipelines.data_model.cnec_attribution import (
 )
 
 from coppersushi.pipelines.data_model.market import ZonalPrices
+from coppersushi.pipelines.interval_alignment import align_intervals
 from coppersushi.pipelines.market_day import MarketDay
 
 def context(day: MarketDay, alpha_rows: list[AlphaFactor], cap_rows: list[AllocationConstraint],
@@ -20,26 +22,24 @@ def context(day: MarketDay, alpha_rows: list[AlphaFactor], cap_rows: list[Alloca
     Each incomplete or ambiguous input remains missing. Historical hourly PL support is
     deliberately unavailable: the empirical adapter was validated only after MTU change.
     """
-    result = pd.DataFrame({"interval": day.market_time_units()})
+    intervals = day.market_time_units()
+    grid = pl.DataFrame({"interval": intervals})
     feeds: list[tuple[Sequence[AlphaFactor | AllocationConstraint | NetPosition], dict[str, str]]] = [
         (alpha_rows, {"alphaFactor": "alpha"}),
         (cap_rows, {"limitDown_PL": "import_limit", "limitUp_PL": "export_limit"}),
         (position_rows, {"hub_PL": "polish_position"}),
     ]
     for rows, fields in feeds:
-        frame = pd.DataFrame([row.model_dump() for row in rows])
-        if frame.empty or not set(fields).issubset(frame):
-            for column in fields.values():
-                result[column] = np.nan
-            continue
-        frame = frame.assign(interval=pd.to_datetime(frame.dateTimeUtc, utc=True))
-        frame = frame[~frame.interval.duplicated(keep=False)]
-        result = result.merge(frame[["interval", *fields]].rename(columns=fields),
-                              on="interval", how="left", validate="one_to_one")
+        schema: dict[str, pl.DataType] = {"dateTimeUtc": pl.Datetime("us", "UTC")}
+        schema.update(dict.fromkeys(fields, pl.Float64()))
+        feed = pl.from_dicts([row.model_dump() for row in rows], schema=schema)
+        unambiguous = feed.filter(pl.col("dateTimeUtc").is_unique())
+        grid = align_intervals(grid, unambiguous.rename({"dateTimeUtc": "interval", **fields}), interval="interval")
+    result = grid.to_pandas()
     result["polish_alt"] = np.nan
     polish = pd.DataFrame([row.model_dump() for row in polish_rows])
     required = {"id", "dateTimeUtc", "border_PL_ALT", "border_PL_SDAC_NP"}
-    if not required.issubset(polish) or len(day.market_time_units()) <= 25:
+    if not required.issubset(polish) or len(intervals) <= 25:
         return AttributionContext.validate(result)
     polish = polish.assign(hour=pd.to_datetime(polish.dateTimeUtc, utc=True))
     polish = polish.sort_values("id")
@@ -50,8 +50,8 @@ def context(day: MarketDay, alpha_rows: list[AlphaFactor], cap_rows: list[Alloca
     polish = polish.assign(interval=polish.hour + pd.to_timedelta(rank * 15, unit="min"))
     polish = polish[counts.eq(4) & unique & polish.hour.eq(polish.hour.dt.floor("h"))]
     # Repeated NP values are allowed; all quarter positions must still independently agree.
-    matched = result.merge(polish[["interval", "border_PL_ALT", "border_PL_SDAC_NP"]],
-                           on="interval", how="left", validate="one_to_one")
+    matched = align_intervals(grid, pl.from_pandas(polish[["interval", "border_PL_ALT", "border_PL_SDAC_NP"]]),
+                              interval="interval").to_pandas()
     valid = (matched.polish_position - matched.border_PL_SDAC_NP).abs().le(0.051)
     result["polish_alt"] = matched.border_PL_ALT.where(valid)
     return AttributionContext.validate(result)

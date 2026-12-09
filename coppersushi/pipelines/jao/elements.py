@@ -32,8 +32,10 @@ Field meanings:
 import logging
 
 import pandas as pd
+import polars as pl
 from pandera.typing import DataFrame
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from coppersushi.pipelines.data_model.jao import (
     ActiveConstraints,
     Contingencies,
@@ -311,7 +313,9 @@ def with_shadow_prices(
         names = ", ".join(sorted(set(missing.eic.astype(str))))
         raise ValueError(f"shadow prices for elements absent from the presolved set: {names}")
     priced = prices[KEYS + ["shadow_price", "cont_name"]].rename(columns={"cont_name": "binding_contingency"})
-    return elements.merge(priced, on=KEYS, how="left", validate="one_to_one").pipe(ElementsWithPrices.validate)
+    return ElementsWithPrices.validate(align_intervals(
+        pl.from_pandas(elements), pl.from_pandas(priced), interval="hour", series_keys=KEYS[1:]
+    ).to_pandas())
 
 
 def with_constraint_prices(
@@ -340,7 +344,6 @@ def with_constraint_prices(
     priced = prices[CONSTRAINT_KEYS + ["shadow_price", "direction"]].rename(
         columns={"direction": "binding_direction"}
     )
-    return (
-        constraints.merge(priced, on=CONSTRAINT_KEYS, how="left", validate="one_to_one")
-        .pipe(ExternalConstraintsWithPrices.validate)
-    )
+    return ExternalConstraintsWithPrices.validate(align_intervals(
+        pl.from_pandas(constraints), pl.from_pandas(priced), interval="hour", series_keys=CONSTRAINT_KEYS[1:]
+    ).to_pandas())

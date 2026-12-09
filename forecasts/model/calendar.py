@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from pandera.typing.polars import DataFrame
 import polars as pl
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.market import BERLIN, cutoff
 from forecasts.config import CALENDAR_COLUMNS, LAGS, PRICE_FEATURES, PRICE_UNAVAILABLE
 from forecasts.model.price_features import DeliveryQuarters, PriceFeatures, RequestedDeliveryIntervals
@@ -41,8 +42,8 @@ def build_calendar_features(timestamps: Sequence[datetime] | DataFrame[DeliveryQ
 def assemble_price_calendar(price_features: DataFrame[PriceFeatures],
                             calendar_features: DataFrame[CalendarFeatures]) -> DataFrame[Features]:
     """Join both feature families on the complete physical delivery grid."""
-    joined = price_features.join(calendar_features, on="delivery_utc", validate="1:1", maintain_order="left")
-    if joined.height != price_features.height or joined.height != calendar_features.height:
+    joined = align_intervals(price_features, calendar_features)
+    if joined.height != calendar_features.height or joined["delivery_date"].null_count():
         raise ValueError("Price and calendar features must cover the same delivery quarters")
     frame = joined.with_columns(
         pl.lit(1, dtype=pl.Int64).alias("price_timing_assumed"),

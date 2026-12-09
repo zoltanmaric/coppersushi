@@ -11,7 +11,6 @@ import math
 from pathlib import Path
 import zipfile
 from pandera.typing.polars import DataFrame
-import polars as pl
 
 from forecasts.inputs.prices import PriceHistory
 
@@ -97,8 +96,7 @@ def decode_smard_prices(source: SourceArchive) -> DataFrame[PriceHistory]:
                     request = receipts.get(name, {})
                     detail = " ".join(filter(None, (name, request.get("period"), request.get("url"))))
                 raise ValueError(f"Invalid SMARD prices in {detail}: {exc}") from exc
-    schema = {name: dtype.type for name, dtype in PriceHistory.to_schema().dtypes.items()}
-    return PriceHistory.validate(pl.DataFrame(list(prices.items()), schema=schema, orient="row"))
+    return PriceHistory.from_series(prices)
 
 
 def load_weather(source: SourceArchive, locations: Sequence[tuple[str, float, float]]) -> tuple[WeatherSeries, Report]:

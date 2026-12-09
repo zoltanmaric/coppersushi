@@ -9,6 +9,7 @@ import pyarrow as arrow
 from pandera.typing.polars import DataFrame
 
 from forecasts.inputs.availability import available_at
+from forecasts.inputs.input_types import PriceSeries
 from forecasts.inputs.schemas import PriceVersions, SCHEMAS, UTC
 
 
@@ -19,6 +20,12 @@ class PriceHistory(pa.DataFrameModel):
 
     class Config:
         strict = True
+
+    @classmethod
+    def from_series(cls, values: PriceSeries) -> DataFrame["PriceHistory"]:
+        """Build the selected price table from timestamp-keyed values."""
+        schema = {name: dtype.type for name, dtype in cls.to_schema().dtypes.items()}
+        return cls.validate(pl.DataFrame(list(values.items()), schema=schema, orient="row"))
 
     @pa.check("price_eur_mwh")
     def finite_prices(cls, data: pa.PolarsData) -> pl.LazyFrame:
