@@ -19,6 +19,12 @@ The [Core handbook](literature/jao-core-publication-handbook.md) owns publicatio
 
 The [virtual-hub guide](virtual-hub-interconnectors.md) owns interface mapping and endpoint-price decomposition.
 
+### Altheim-Sittling
+
+TenneT identifies Altheim–Sittling circuits **219** (`11TD2L000000003L`) and **220** (`11TD2L000000004J`) separately. They are two three-phase circuits carried on the shared towers of the B52A overhead line between the two German substations. [TenneT transparency register](https://netztransparenz.tennet.eu/de/strommarkt/transparenz/transparenz-deutschland/berichte-marktrelevante-informationen/marktrelevante-informationen/marktrelevante-informationen-onshore) · [Juraleitung Section C planning report](literature/tennet-juraleitung-section-c-planning-report.md).
+
+In Critical Elements ⚡️ for delivery on 2026-12-10, both rows use geometry key `1`. At [03:00 CET](https://coppersushi.121gigawatts.org/data/cnec/v3/2026-12-10/f2951724682849709ba7bd8a/12.json), the monitored element is 220 under loss of 219. At [19:00 CET](https://coppersushi.121gigawatts.org/data/cnec/v3/2026-12-10/f2951724682849709ba7bd8a/76.json), it is 219 under loss of 220. The two rows represent reciprocal single-circuit outage cases.
+
 ### Domain-audit
 
 Direct audit on **2026-10-09**, delivery **2026-09-12 00:00–00:15 CEST**, endpoint `finalComputation`. All **19,904** returned rows were retained; `totalRows` confirms completeness for this interval. Counts below use published types, supplemented only by an unambiguous type for the same EIC in cached domain rows. Names alone do not set the type.

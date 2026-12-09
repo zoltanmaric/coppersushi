@@ -906,3 +906,7 @@ The locked mypy task discovers repository Python, including tests and project-ow
 ## [2026-12-08] design | Forecast dataset layers
 
 [Local forecast design principles](forecasting-system-design.md#how-we-apply-these-principles-in-copper-sushi) describe how source editions, normalized forecasts and consumer-specific datasets support training, inference and exploration.
+
+## [2026-12-09] ingest | Altheim–Sittling circuits
+
+[JAO constraint types](jao-constraint-types.md#altheim-sittling) matches the market asset IDs and reciprocal outage cases to TenneT's documented double-circuit overhead line.

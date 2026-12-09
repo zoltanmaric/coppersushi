@@ -51,6 +51,7 @@
 - [codebase-v1.md](codebase-v1.md) — v1 architecture, known weaknesses (v2 targets), lineage 2022→2026
 
 ## Literature (one digest per authoritative document, link only)
+- [TenneT Juraleitung Section C planning report](literature/tennet-juraleitung-section-c-planning-report.md) — existing 220 kV Altheim–Sittling double-circuit overhead line
 - [literature/pse-stepien-commercial-balancing-podcast.md](literature/pse-stepien-commercial-balancing-podcast.md) — full March interview transcript: organisational adaptation, cost pass-through, predictable alpha incentive and upward PICASSO scarcity claim
 - [literature/pse-commercial-balancing-july-2026.md](literature/pse-commercial-balancing-july-2026.md) — full-report review: portfolio imbalances, surplus versus shortage, assumed financial savings and limits for export-cap justification
 - [literature/acer-electricity-market-integration-monitoring-report.md](literature/acer-electricity-market-integration-monitoring-report.md) — 2026 monitoring: binding-cap frequency, regulatory scrutiny and an apparent outdated pre-auction procurement premise
