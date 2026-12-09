@@ -14,6 +14,10 @@ When designing a forecast dataset, trace one weather forecast edition from recei
 
 **When to build Gold.** Start with the reads the consumer needs. If Silver already serves them well, use it directly. Consider a feature store when repeated joins or window reads justify preparing features ahead of time. In design review, name the read that benefits and explain any tradeoff, such as the cost of rebuilding prepared windows after a correction.
 
+**Choose the dataframe engine for the whole calculation.** Prefer typed Polars tables throughout forecast transformations Copper Sushi owns. Selecting price revisions, joining on keys such as `(delivery_utc, zone)`, grouping by delivery day and writing Parquet are column operations. Polars can optimize these steps together when they form a lazy query.
+
+Use pandas when its data model is part of the interface. PyPSA exposes network time series as pandas tables. CNEC attribution accepts and returns validated pandas tables, so use native pandas operations there. When a pipeline crosses between engines, preserve timestamp precision, nulls and schema at the boundary. An observation one nanosecond after a delivery interval must still be distinguishable from an exact match.
+
 ## Principles
 
 Design and evaluate each forecast around the decision it serves. Name the consumer, the action they can take, and their deadline. Before choosing infrastructure, trace one forecast edition from the inputs available by that deadline to the output the consumer could retrieve in time.
