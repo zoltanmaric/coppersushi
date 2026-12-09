@@ -16,7 +16,7 @@ import pyarrow as arrow
 
 from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.inputs.input_config import WEATHER_FIELDS, WEATHER_LOCATIONS, WEATHER_TABLE_FIELDS
-from forecasts.inputs.input_types import DemandSeries, PriceSeries, Report, Row, WeatherSeries
+from forecasts.inputs.input_types import DemandSeries, Report, Row, WeatherSeries
 from forecasts.inputs.prices import PriceHistory, UTC
 from forecasts.inputs.selection import InputReader, select_covariates, select_demand
 from forecasts.inputs.snapshot import read_local
@@ -55,7 +55,7 @@ def main() -> None:
         archives = read_registered_archives(args.data_root)
         inputs = BASELINE_INPUTS
         print("Verified three input archives", flush=True)
-        prices = dict(decode_smard_prices(archives["prices"]).iter_rows())
+        prices = decode_smard_prices(archives["prices"])
         weather, metadata = load_weather(archives["weather"], WEATHER_LOCATIONS)
         demand = load_demand(archives["demand"], START, END)
         rows = build_rows(prices, weather, demand)
@@ -104,14 +104,14 @@ def replay_snapshot(tables: Mapping[str, arrow.Table], start: date, end: date) -
     return _diagnostic_rows(DiagnosticFeatures.validate(pl.concat(frames)), reader.realized_prices(), WEATHER_TABLE_FIELDS)
 
 
-def build_rows(prices: PriceSeries, weather: WeatherSeries, demand: DemandSeries, start: date = START, end: date = END, targets: PriceSeries | None = None) -> list[Row]:
-    """Adapt unversioned archive values for the raw diagnostic CLI."""
-    history = PriceHistory.from_series(prices)
+def build_rows(prices: DataFrame[PriceHistory], weather: WeatherSeries, demand: DemandSeries,
+               start: date = START, end: date = END) -> list[Row]:
+    """Build raw archive diagnostics from the validated price table."""
     delivery = list(quarters(start, end))
-    price_features = build_price_features(history, delivery)
+    price_features = build_price_features(prices, delivery)
     price_calendar = assemble_price_calendar(price_features, build_calendar_features(delivery))
     features = DiagnosticFeatures.validate(_assemble_features(price_calendar, weather, demand))
-    return _diagnostic_rows(features, history if targets is None else PriceHistory.from_series(targets), list(weather))
+    return _diagnostic_rows(features, prices, list(weather))
 
 
 def summarize(rows: list[Row], weather_fields: Collection[str]) -> Report:
