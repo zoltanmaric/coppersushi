@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+import pandas as pd
 import polars as pl
 
 
@@ -29,3 +30,16 @@ def align_intervals(grid: pl.DataFrame, observations: pl.DataFrame, *,
         observations = observations.with_columns(pl.col(interval).cast(finer))
     result = grid.join(observations, on=keys, how="left", validate="1:1", maintain_order="left")
     return result.with_columns(pl.col(interval).cast(left_dtype)) if left_dtype != right_dtype else result
+
+
+def align_pandas_intervals(grid: pd.DataFrame, observations: pd.DataFrame, *,
+                           interval: str = "delivery_utc", series_keys: Sequence[str] = ()) -> pd.DataFrame:
+    """Apply the exact UTC interval alignment contract to pandas tables."""
+    keys = [interval, *series_keys]
+    for name, frame in (("grid", grid), ("observations", observations)):
+        dtype = frame[interval].dtype
+        if not isinstance(dtype, pd.DatetimeTZDtype) or str(dtype.tz) != "UTC":
+            raise ValueError(f"{name}.{interval} must be a UTC datetime, got {dtype}")
+        if frame[keys].isna().any().any():
+            raise ValueError(f"{name} contains null interval or series keys")
+    return grid.merge(observations, on=keys, how="left", sort=False, validate="one_to_one")

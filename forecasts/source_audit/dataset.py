@@ -111,7 +111,7 @@ def build_rows(prices: PriceSeries, weather: WeatherSeries, demand: DemandSeries
     price_features = build_price_features(history, delivery)
     price_calendar = assemble_price_calendar(price_features, build_calendar_features(delivery))
     features = DiagnosticFeatures.validate(_assemble_features(price_calendar, weather, demand))
-    return _diagnostic_rows(features, prices if targets is None else targets, list(weather))
+    return _diagnostic_rows(features, history if targets is None else PriceHistory.from_series(targets), list(weather))
 
 
 def summarize(rows: list[Row], weather_fields: Collection[str]) -> Report:
@@ -187,11 +187,11 @@ def _assemble_features(price_calendar: pl.DataFrame, weather: WeatherSeries,
     return features.select(*CLOCK_COLUMNS, *_feature_columns(WEATHER_TABLE_FIELDS))
 
 
-def _diagnostic_rows(features: DataFrame[DiagnosticFeatures], targets: PriceSeries, weather_fields: Sequence[str]) -> list[Row]:
+def _diagnostic_rows(features: DataFrame[DiagnosticFeatures], targets: DataFrame[PriceHistory], weather_fields: Sequence[str]) -> list[Row]:
     """Join retrospective truth and serialize clocks for the diagnostic CSV."""
     rows = []
     grid = features.select(*CLOCK_COLUMNS, *_feature_columns(weather_fields))
-    outcomes = PriceHistory.from_series(targets).rename({"valid_utc": "delivery_utc"})
+    outcomes = targets.rename({"valid_utc": "delivery_utc"})
     for row in align_intervals(grid, outcomes).to_dicts():
         target = row.pop("price_eur_mwh")
         for name in ("delivery_utc", "delivery_date", "information_cutoff_utc", "demand_selected_update_utc",

@@ -14,7 +14,7 @@ from forecasts.model.version import PRICE_MODEL
 from forecasts.config import BootstrapSettings, PRICE_MISSING_FIELDS, PRICE_UNAVAILABLE, QUANTILES as FIXED_QUANTILES, RunConfig
 from forecasts.inference.contracts import Predictions
 from forecasts.evaluation.contracts import ForecastsWithActuals
-from forecasts.inputs.input_types import PriceSeries, Report
+from forecasts.inputs.input_types import Report
 from forecasts.inputs.prices import PriceHistory
 from forecasts.inputs.sources import TIMING
 from forecasts.market import BERLIN, require_quarters
@@ -25,11 +25,11 @@ from forecasts.model.coverage import structural_lag_gap
 QUANTILES = np.array(FIXED_QUANTILES)
 
 
-def match_price_actuals(rows: DataFrame[Predictions], truth: PriceSeries,
+def match_price_actuals(rows: DataFrame[Predictions], truth: DataFrame[PriceHistory],
                           config: RunConfig) -> DataFrame[ForecastsWithActuals]:
     """Pair every fixed forecast with its realised price after checking coverage."""
     _require_scoring_quarters(rows, config)
-    outcomes = PriceHistory.from_series(truth).rename({"valid_utc": "delivery_utc", "price_eur_mwh": "target"})
+    outcomes = truth.rename({"valid_utc": "delivery_utc", "price_eur_mwh": "target"})
     joined = align_intervals(rows, outcomes)
     require_quarters(joined.filter(pl.col("target").is_not_null())["delivery_utc"], config.evaluation_start,
                      config.end_exclusive, "Realised SMARD prices for scoring")

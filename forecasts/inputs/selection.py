@@ -9,7 +9,7 @@ import pyarrow as pa
 
 from forecasts.inputs.availability import available_at
 from forecasts.inputs.input_config import FIELDS, WEATHER_LOCATIONS
-from forecasts.inputs.input_types import DemandVersion, PriceSeries, Row
+from forecasts.inputs.input_types import DemandVersion, Row
 from forecasts.inputs.prices import PriceHistory, PriceVersions, latest_versions, read_prices, select_history
 from forecasts.inputs.schemas import SCHEMAS
 from forecasts.inputs.sources import COUNTRY
@@ -42,14 +42,14 @@ class InputReader:
         """Retain the revision identity of each selected physical quarter."""
         return select_history(self.price_snapshot, day, deadline, live, earliest_day=earliest_day)
 
-    def realized_prices(self) -> PriceSeries:
+    def realized_prices(self) -> DataFrame[PriceHistory]:
         """Read the latest retained prices for retrospective scoring or diagnostics."""
         return realized_prices(self.price_snapshot)
 
 
-def realized_prices(prices: DataFrame[PriceVersions]) -> PriceSeries:
+def realized_prices(prices: DataFrame[PriceVersions]) -> DataFrame[PriceHistory]:
     """Latest retained outcome per delivery quarter, for retrospective scoring."""
-    return dict(latest_versions(prices).select("valid_utc", "price_eur_mwh").iter_rows())
+    return PriceHistory.validate(latest_versions(prices).select("valid_utc", "price_eur_mwh"))
 
 
 PriceSource = DataFrame[PriceVersions] | PriceHistoryReader

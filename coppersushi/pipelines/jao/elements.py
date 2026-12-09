@@ -32,10 +32,10 @@ Field meanings:
 import logging
 
 import pandas as pd
-import polars as pl
+
+from coppersushi.pipelines.interval_alignment import align_pandas_intervals
 from pandera.typing import DataFrame
 
-from coppersushi.pipelines.interval_alignment import align_intervals
 from coppersushi.pipelines.data_model.jao import (
     ActiveConstraints,
     Contingencies,
@@ -313,9 +313,7 @@ def with_shadow_prices(
         names = ", ".join(sorted(set(missing.eic.astype(str))))
         raise ValueError(f"shadow prices for elements absent from the presolved set: {names}")
     priced = prices[KEYS + ["shadow_price", "cont_name"]].rename(columns={"cont_name": "binding_contingency"})
-    return ElementsWithPrices.validate(align_intervals(
-        pl.from_pandas(elements), pl.from_pandas(priced), interval="hour", series_keys=KEYS[1:]
-    ).to_pandas())
+    return align_pandas_intervals(elements, priced, interval="hour", series_keys=KEYS[1:]).pipe(ElementsWithPrices.validate)
 
 
 def with_constraint_prices(
@@ -344,6 +342,7 @@ def with_constraint_prices(
     priced = prices[CONSTRAINT_KEYS + ["shadow_price", "direction"]].rename(
         columns={"direction": "binding_direction"}
     )
-    return ExternalConstraintsWithPrices.validate(align_intervals(
-        pl.from_pandas(constraints), pl.from_pandas(priced), interval="hour", series_keys=CONSTRAINT_KEYS[1:]
-    ).to_pandas())
+    return (
+        align_pandas_intervals(constraints, priced, interval="hour", series_keys=CONSTRAINT_KEYS[1:])
+        .pipe(ExternalConstraintsWithPrices.validate)
+    )
