@@ -153,3 +153,16 @@ def test_source_alpha_rejects_values_beyond_rounding_tolerance(value: float) -> 
     row['alphaFactor'] = value
     with pytest.raises(ValidationError):
         AlphaFactor.model_validate(row)
+
+
+def test_attribution_preserves_precision_before_duplicate_detection() -> None:
+    day = MarketDay.on("2026-10-25")
+    first = day.market_time_units()[0]
+    second = day.market_time_units()[1]
+    result = attribution.context(day, [
+        AlphaFactor(dateTimeUtc=first, alphaFactor=0.25),
+        AlphaFactor(dateTimeUtc=first + pd.Timedelta(1, unit="ns"), alphaFactor=0.5),
+        AlphaFactor(dateTimeUtc=second + pd.Timedelta(1, unit="ns"), alphaFactor=0.75),
+    ], [], [], [])
+    assert result.alpha.iloc[0] == 0.25
+    assert pd.isna(result.alpha.iloc[1])

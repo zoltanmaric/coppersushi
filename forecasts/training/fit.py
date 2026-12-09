@@ -12,6 +12,7 @@ from pandera.typing.polars import DataFrame
 import polars as pl
 from pydantic import StringConstraints, TypeAdapter
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.config import RunConfig
 from forecasts.inputs.selection import PriceSource
 from forecasts.inputs.prices import PriceHistory, PriceVersions
@@ -75,15 +76,15 @@ def build_training_examples(actuals: DataFrame[PriceVersions] | DataFrame[PriceH
                             window: TrainingWindow) -> DataFrame[TrainingRows]:
     """Pair historical features with price actuals eligible at the training cutoff."""
     start, fit_day = window.start, window.end_exclusive
-    price_by_interval = dict(actuals.select("valid_utc", "price_eur_mwh").iter_rows())
     training_rows = cast(DataFrame[Features], features.filter(
         (pl.col("delivery_date") >= start) & (pl.col("delivery_date") < fit_day)
     ))
     require_static_features(training_rows, start, fit_day)
-    require_quarters((timestamp for timestamp in training_rows["delivery_utc"] if price_by_interval.get(timestamp) is not None),
-                     start, fit_day, f"Eligible SMARD training labels at {window.label_cutoff_utc.isoformat()} for fit {fit_day}")
-    target = pl.Series("target", [price_by_interval[timestamp] for timestamp in training_rows["delivery_utc"]], dtype=pl.Float64)
-    return TrainingRows.validate(training_rows.with_columns(target))
+    labels = actuals.select(pl.col("valid_utc").alias("delivery_utc"), pl.col("price_eur_mwh").alias("target"))
+    paired = align_intervals(training_rows, labels)
+    require_quarters(paired.filter(pl.col("target").is_not_null())["delivery_utc"], start, fit_day,
+                     f"Eligible SMARD training labels at {window.label_cutoff_utc.isoformat()} for fit {fit_day}")
+    return TrainingRows.validate(paired)
 
 
 def save_fit_files(directory: Path, fit: ModelFit) -> None:

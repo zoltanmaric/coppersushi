@@ -6,7 +6,9 @@ from typing import cast
 
 from kedro.pipeline import Pipeline, node, pipeline
 from pandera.typing.polars import DataFrame
+import polars as pl
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.daily import QuarterForecast
 from forecasts.evaluation.scoring import metrics
 from forecasts.inputs.input_types import SnapshotId
@@ -37,8 +39,10 @@ def create_pipeline() -> Pipeline:
 def match_issued_quarters(forecasts: list[QuarterForecast], actuals: DataFrame[PriceVersions],
                           day: date, snapshot_id: SnapshotId) -> IssuedQuartersWithActuals:
     """Match the edition by UTC quarter and fail if any realised price is missing."""
-    prices = dict(zip(actuals["valid_utc"], actuals["price_eur_mwh"], strict=True))
-    values = [prices.get(quarter.delivery_utc) for quarter in forecasts]
+    grid = pl.DataFrame({"delivery_utc": [quarter.delivery_utc for quarter in forecasts]},
+                        schema={"delivery_utc": pl.Datetime("us", "UTC")})
+    prices = actuals.select(pl.col("valid_utc").alias("delivery_utc"), "price_eur_mwh")
+    values = align_intervals(grid, prices)["price_eur_mwh"].to_list()
     missing = [quarter.delivery_utc.isoformat()
                for quarter, value in zip(forecasts, values, strict=True) if value is None]
     if missing:

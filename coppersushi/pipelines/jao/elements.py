@@ -32,6 +32,8 @@ Field meanings:
 import logging
 
 import pandas as pd
+
+from coppersushi.pipelines.interval_alignment import align_pandas_intervals
 from pandera.typing import DataFrame
 
 from coppersushi.pipelines.data_model.jao import (
@@ -311,7 +313,7 @@ def with_shadow_prices(
         names = ", ".join(sorted(set(missing.eic.astype(str))))
         raise ValueError(f"shadow prices for elements absent from the presolved set: {names}")
     priced = prices[KEYS + ["shadow_price", "cont_name"]].rename(columns={"cont_name": "binding_contingency"})
-    return elements.merge(priced, on=KEYS, how="left", validate="one_to_one").pipe(ElementsWithPrices.validate)
+    return align_pandas_intervals(elements, priced, interval="hour", series_keys=KEYS[1:]).pipe(ElementsWithPrices.validate)
 
 
 def with_constraint_prices(
@@ -341,6 +343,6 @@ def with_constraint_prices(
         columns={"direction": "binding_direction"}
     )
     return (
-        constraints.merge(priced, on=CONSTRAINT_KEYS, how="left", validate="one_to_one")
+        align_pandas_intervals(constraints, priced, interval="hour", series_keys=CONSTRAINT_KEYS[1:])
         .pipe(ExternalConstraintsWithPrices.validate)
     )

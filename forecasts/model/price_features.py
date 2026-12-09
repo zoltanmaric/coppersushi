@@ -6,6 +6,7 @@ import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 import polars as pl
 
+from coppersushi.pipelines.interval_alignment import align_intervals
 from forecasts.inputs.prices import PriceHistory, PriceVersions, UTC
 from forecasts.config import LAGS, PRICE_FEATURES, SUMMARY_DAYS
 
@@ -161,7 +162,7 @@ def _lag_features(prices: pl.DataFrame, delivery: Sequence[datetime] | pl.DataFr
         # Reduce each day in physical-quarter order across processes and worker counts.
         pl.col("price_eur_mwh").sort_by("valid_utc").implode().list.mean().alias("mean"), pl.col("price_eur_mwh").min().alias("min"),
         pl.col("price_eur_mwh").max().alias("max"))
-    result = _delivery_grid(delivery, keys).join(clock, on="delivery_utc", how="left", maintain_order="left")
+    result = align_intervals(_delivery_grid(delivery, keys), clock)
     for days in SUMMARY_DAYS:
         earlier = daily.with_columns((pl.col("_day") + pl.duration(days=days)).cast(pl.Date))
         result = result.join(earlier.rename({s: f"price_day_{days}_{s}" for s in ("mean", "min", "max")}),

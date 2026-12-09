@@ -4,6 +4,8 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+
+from coppersushi.pipelines.interval_alignment import align_pandas_intervals
 from pandera.typing import DataFrame
 
 from coppersushi.pipelines.data_model.cnec_attribution import (
@@ -34,8 +36,7 @@ def context(day: MarketDay, alpha_rows: list[AlphaFactor], cap_rows: list[Alloca
             continue
         frame = frame.assign(interval=pd.to_datetime(frame.dateTimeUtc, utc=True))
         frame = frame[~frame.interval.duplicated(keep=False)]
-        result = result.merge(frame[["interval", *fields]].rename(columns=fields),
-                              on="interval", how="left", validate="one_to_one")
+        result = align_pandas_intervals(result, frame[["interval", *fields]].rename(columns=fields), interval="interval")
     result["polish_alt"] = np.nan
     polish = pd.DataFrame([row.model_dump() for row in polish_rows])
     required = {"id", "dateTimeUtc", "border_PL_ALT", "border_PL_SDAC_NP"}
@@ -50,8 +51,7 @@ def context(day: MarketDay, alpha_rows: list[AlphaFactor], cap_rows: list[Alloca
     polish = polish.assign(interval=polish.hour + pd.to_timedelta(rank * 15, unit="min"))
     polish = polish[counts.eq(4) & unique & polish.hour.eq(polish.hour.dt.floor("h"))]
     # Repeated NP values are allowed; all quarter positions must still independently agree.
-    matched = result.merge(polish[["interval", "border_PL_ALT", "border_PL_SDAC_NP"]],
-                           on="interval", how="left", validate="one_to_one")
+    matched = align_pandas_intervals(result, polish[["interval", "border_PL_ALT", "border_PL_SDAC_NP"]], interval="interval")
     valid = (matched.polish_position - matched.border_PL_SDAC_NP).abs().le(0.051)
     result["polish_alt"] = matched.border_PL_ALT.where(valid)
     return AttributionContext.validate(result)
