@@ -22,6 +22,10 @@ For a revision marked witnessed, replay requires a receipt at or before the cuto
 
 ### Prices
 
+The forecast targets the Germany–Luxembourg price from the [coupled day-ahead auction](../flow-based-market-coupling.md#who-runs-the-day-ahead-auction). Power exchanges or grid operators supply the zonal price to the ENTSO-E Transparency Platform, which publishes it. SMARD republishes data it receives from ENTSO-E. Fetching ENTSO-E directly skips the SMARD publication step. An upstream ENTSO-E outage can affect both feeds. [ENTSO-E price publication manual](https://transparencyplatform.zendesk.com/hc/en-us/articles/16647234190100-Energy-Prices-12-1-D) · [SMARD data source and outage account](https://www.smard.de/en/update-smard-data-gaps-219614)
+
+When EPEX SPOT partially decoupled on June 25, 2024, SMARD displayed the German prices from EXAA and Nord Pool for June 26 delivery. The same zone and delivery interval can have different prices from coupled and local auctions. [SMARD incident account](https://www.smard.de/page/en/topic-article/5892/213898/coal-generation-at-record-quarterly-low)
+
 The frozen training and evaluation contract below uses SMARD. For daily issuance the shared archive selects ENTSO-E first, permits SMARD, and permits JAO spreads with an eligible free-source anchor. It records each input’s edition and rejects conflicting direct prices.
 
 ENTSO-E’s A44 gateway can return HTTP 599 with the single error `uu-gateway-router/connectTimeout`. This indicates that the gateway timed out reaching its service. A later failed poll can coexist with a complete archived edition for the same delivery day. Check receipt times and interval coverage when assessing impact. See the [collector notification contract](../../coppersushi/infra/lambda/README.md#collector-timeout-notifications).

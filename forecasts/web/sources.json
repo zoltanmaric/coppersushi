@@ -9,7 +9,7 @@
   },
   "inputs": {
     "path": "coppersushi-wiki/price-forecasting/data-sources.md",
-    "sha256": "e15667f7a71c1145733c9476fc255bd3eeb51004c76326221a3c0b6c521f6613"
+    "sha256": "08b69fe676e535df298699796dfb9e25b27ce12ed34f1430519c5b19d25cfb76"
   },
   "infrastructure": {
     "path": "coppersushi-wiki/price-forecasting/forecast-infrastructure.md",

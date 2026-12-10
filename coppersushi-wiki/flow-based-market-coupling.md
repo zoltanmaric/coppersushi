@@ -2,6 +2,14 @@
 
 How the European day-ahead market decides how much power may cross a border between two bidding zones, and why the method differs by region. The wider market-design argument is in [copper-plate-problem](copper-plate-problem.md).
 
+## Who runs the day-ahead auction
+
+A nominated electricity market operator (NEMO) is a power exchange authorised to take orders for the coupled market. An exchange designated in one country can serve another through passporting. Germany has Nord Pool EMCO by domestic designation and EPEX SPOT and EXAA by passporting. Greece has one day-ahead operator, HEnEx. [ACER country register, October 2026](https://www.acer.europa.eu/sites/default/files/documents/en/Electricity/MARKET-CODES/CAPACITY-ALLOCATION-AND-CONGESTION-MANAGEMENT/Documents/NEMOs-List.pdf)
+
+ENTSO-E's Single Day-Ahead Coupling (SDAC) roster lists 16 exchange entries as of December 2026. They are BRM, BSP, CROPEX, EPEX SPOT, EXAA, GME, HEnEx, HUPX, IBEX, Nord Pool, OKTE, OMIE, OPCOM, OTE, SEMOpx and TGE. The roster groups EirGrid and SONI under SEMOpx. [ENTSO-E roster](https://www.entsoe.eu/network_codes/cacm/implementation/sdac/)
+
+Exchanges submit orders and grid operators supply cross-border limits. The coordinator operates the Price Matcher Broker, which runs EUPHEMIA. One coordinator run calculates results for all participating trading hubs. The exchanges validate the preliminary results, and grid operators confirm them against the network limits before they become final. The coordinator role rotates among operators of the matching system. Some exchanges participate through a servicing operator, so the roster alone cannot identify who coordinates a given day. [ACER algorithm methodology, Article 4](https://www.acer.europa.eu/sites/default/files/documents/Individual%20Decisions_annex/ACER_Decision_11-2024_Annex_I.pdf) · [SDAC operating procedures, pp. 9–12](https://eepublicdownloads.blob.core.windows.net/public-cdn-container/clean-documents/Network%20codes%20documents/NC%20CACM/SDAC%202022/SDAC_OTH_01%20-%20SDAC%20Procedures%20Reading%20Instructions.pdf#page=9)
+
 ## The question both methods answer
 
 The day-ahead auction ([EUPHEMIA](literature/euphemia-public-description.md)) sets one price per bidding zone, usually a country. It pretends the grid inside a zone has no limits. Between zones it needs to know how much power may be traded tomorrow. The grid operators (TSOs) have to give the market that limit before bids close. There are two ways to describe it.
