@@ -21,9 +21,11 @@ The scheduled daily witness publishes the verified price curves to the site's pr
 
 ```mermaid
 flowchart LR
-    ops[("Operations S3")] -->|Edition, fit and receipt| witness["Independent Batch reader"]
+    ops[("Operations S3")] -->|Edition and fit| witness["Independent Batch reader"]
+    witness -->|First-read receipt| ops
     witness -->|Verified issue| publisher["Daily series publisher"]
     market["SMARD market collector"] -->|Refresh observed prices| publisher
+    archive[("Market archive · private S3")] -->|Committed SMARD editions and raw receipts| publisher
     publisher -->|Dated series| site[("Site origin · private S3")]
     site -->|Verified edition JSON| cdn["CloudFront"]
     cdn -->|Selected delivery day| page["Forecast Observatory"]

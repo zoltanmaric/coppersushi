@@ -37,7 +37,8 @@ class SmardEditions:
 
 
 def read_smard_editions(archive: MarketArchive, forecast: WitnessedSeries) -> SmardEditions:
-    tables = read_editions(archive.client, archive.bucket, forecast.date, _LATEST, publishers=_SMARD.publishers)
+    tables = read_editions(archive.client, archive.bucket, forecast.date, _LATEST, publishers=_SMARD.publishers,
+                           discover_from_edition=True)
     return SmardEditions(forecast.date, tables)
 
 
