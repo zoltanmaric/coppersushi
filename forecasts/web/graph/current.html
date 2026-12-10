@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Current forecast pipelines · Forecast Observatory</title>
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="current.css">
+  <script defer src="viewer.js"></script>
+  <script defer src="current.js"></script>
+</head>
+<body>
+  <header>
+    <label>Pipeline <select id="pipeline" disabled></select></label>
+    <a id="revision" target="_blank" rel="noopener"></a>
+  </header>
+  <p id="status" role="status">Loading pipelines…</p>
+  <main id="graph" aria-label="Pipeline graph"></main>
+</body>
+</html>

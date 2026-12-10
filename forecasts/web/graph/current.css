@@ -1,0 +1,6 @@
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font: 1rem system-ui, sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: .65rem .85rem; }
+select { font: inherit; max-width: 100%; }
+#graph { flex: 1; min-height: 0; position: relative; overflow: hidden; isolation: isolate; }
+#status { padding-inline: .85rem; }
