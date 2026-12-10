@@ -287,6 +287,23 @@ def test_concurrent_publication_cannot_overwrite_a_newer_price(monkeypatch: pyte
     assert updated and updated.points[0].actual == 3
 
 
+def test_observatory_needs_only_smard_raw_receipts() -> None:
+    store = ArchiveS3()
+    unrelated = publish(store, "entsoe", "DE-LU", [price("90")])
+    selected = publish(store, "smard", "DE-LU", [price("25")])
+    unrelated_key = f"market-data/attempts/{unrelated.attempt_id}"
+    del store.metadata[unrelated_key]
+    verified = WitnessedSeries.model_validate_json(previous_public_edition(DAY))
+    updated = refresh_edition(store.client, "test", DAY, witnessed=verified)
+    assert updated and updated.points[0].actual == 25
+    assert unrelated_key not in store.reads
+    selected_key = f"market-data/attempts/{selected.attempt_id}"
+    assert selected_key in store.reads
+    del store.metadata[selected_key]
+    with pytest.raises(KeyError):
+        refresh_edition(store.client, "test", DAY)
+
+
 def test_backfill_upgrades_earlier_public_editions_and_reports_missing_dates(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     store = ArchiveS3()
