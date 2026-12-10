@@ -5,23 +5,41 @@
     const response = await fetch(url, {cache: "no-cache"});
     if (!response.ok) throw new Error(`Graph request returned HTTP ${response.status}.`);
     const graph = await response.json();
-    if (!Object.keys(graph.pipelines).length) throw new Error("The published registry contains no pipelines.");
-    if (!/^[a-f0-9]{40}$/.test(graph.code_revision)) throw new Error("Missing Git revision.");
+    if (!/^[a-f0-9]{40}$/.test(graph?.code_revision)) throw new Error("Missing Git revision.");
     if (graph.viz_version !== window.forecastVizVersion) throw new Error("The graph needs a different Kedro-Viz version.");
+    const entries = Object.entries(graph.pipelines ?? {});
+    if (!entries.length || Array.isArray(graph.pipelines)) throw new Error("Invalid pipeline registry.");
+    for (const [name, pipeline] of entries) {
+      if (pipeline?.selected_pipeline !== name ||
+          !["nodes", "edges", "layers", "tags", "pipelines"].every(key => Array.isArray(pipeline[key])) ||
+          !pipeline.modular_pipelines || typeof pipeline.modular_pipelines !== "object" ||
+          Array.isArray(pipeline.modular_pipelines) ||
+          !pipeline.nodes.every(node => typeof node?.id === "string" && typeof node.name === "string") ||
+          !pipeline.edges.every(edge => typeof edge?.source === "string" && typeof edge.target === "string")) {
+        throw new Error(`Invalid topology for ${name}.`);
+      }
+    }
     return graph;
   }
   try {
     let graph;
-    let fallback = false;
+    let remoteFailure;
     const hosted = location.hostname === "coppersushi.121gigawatts.org";
     if (hosted) {
       try {
         graph = await load("https://raw.githubusercontent.com/zoltanmaric/coppersushi/forecast-observatory-graphs/current.json");
-      } catch {
-        fallback = true;
+      } catch (error) {
+        remoteFailure = error.message;
       }
     }
-    graph ??= await load("current.json");
+    if (!graph) {
+      try {
+        graph = await load("current.json");
+      } catch (error) {
+        if (remoteFailure) throw new Error(`Main graph: ${remoteFailure} Bundled graph: ${error.message}`);
+        throw error;
+      }
+    }
     const {code_revision, pipelines} = graph;
     const names = Object.keys(pipelines);
     const revision = document.querySelector("#revision");
@@ -36,9 +54,9 @@
       location.replace(`?${new URLSearchParams({pid: selector.value})}`);
     });
     selector.disabled = false;
-    status.hidden = !fallback;
-    if (fallback) status.textContent = "The main branch graph is unavailable. Showing the site build.";
-    if (hosted && !fallback) {
+    status.hidden = !remoteFailure;
+    if (remoteFailure) status.textContent = `Showing the site build. Main graph: ${remoteFailure}`;
+    if (hosted && !remoteFailure) {
       // Compare with main so a missed or delayed publication is visible to the reader.
       try {
         const response = await fetch("https://api.github.com/repos/zoltanmaric/coppersushi/commits/main",

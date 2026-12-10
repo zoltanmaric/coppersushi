@@ -60,7 +60,7 @@ How it works embeds the current Kedro registry on the hosted Observatory. The [p
 
 ```mermaid
 flowchart LR
-    main["GitHub Actions · main"] -->|Export current registry| branch[("Graph JSON · GitHub")]
+    main["GitHub Actions · main"] -->|Export current registry| branch[("forecast-observatory-graphs · GitHub")]
     build["Observatory publisher"] -->|Viewer and bundled registry| origin[("Private S3")]
     origin -->|Via CloudFront| browser["How it works"]
     branch -->|Graph and revision| browser
@@ -87,3 +87,13 @@ flowchart LR
     click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
 ```
+
+To check the hosted iframe and registry fallback locally, serve a site directory
+prepared by the Observatory publisher and run:
+
+```sh
+node forecasts/web/graph/current-browser-test.cjs http://127.0.0.1:8765/graph/current.html --hosted
+```
+
+The test routes the production hostname to that local build and supplies successful,
+stale, unavailable and malformed GitHub responses.
