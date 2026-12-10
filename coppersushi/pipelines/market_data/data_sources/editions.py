@@ -50,7 +50,10 @@ def read_editions(client: "S3Client", bucket: str, day: date,
                 # The shared date prefix does not identify the publisher. Discover it
                 # from the committed edition before asking for the matching raw receipt.
                 data, metadata = _edition_bytes(client, bucket, key)
-                identity = decode_receipt(data)
+                try:
+                    identity = decode_receipt(data)
+                except (PolarsError, ValueError) as error:
+                    raise ValueError(f"Invalid Parquet edition at {key}: {error}") from error
                 if publishers is not None and identity.publisher not in publishers:
                     continue
                 receipt, rows = _decode_edition(key, data, metadata)

@@ -304,6 +304,16 @@ def test_observatory_needs_only_smard_raw_receipts() -> None:
         refresh_edition(store.client, "test", DAY)
 
 
+def test_observatory_discovery_reports_invalid_edition_key() -> None:
+    store = ArchiveS3()
+    saved = publish(store, "smard", "DE-LU", [price("25")])
+    key = f"market-data/editions/v1/{DAY}/{saved.attempt_id}.parquet"
+    store.objects[key] = b"invalid"
+    verified = WitnessedSeries.model_validate_json(previous_public_edition(DAY))
+    with pytest.raises(ValueError, match=f"Invalid Parquet edition at {key}"):
+        refresh_edition(store.client, "test", DAY, witnessed=verified)
+
+
 def test_backfill_upgrades_earlier_public_editions_and_reports_missing_dates(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     store = ArchiveS3()
