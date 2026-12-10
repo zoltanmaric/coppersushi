@@ -2,7 +2,7 @@
 
 - Apply the [Copper Sushi forecast design principles](../coppersushi-wiki/forecasting-system-design.md#how-we-apply-these-principles-in-copper-sushi) when designing or reviewing forecast changes. Before making changes, read the [product overview](../coppersushi-wiki/price-forecasting.md), [DE–LU forecast design](../coppersushi-wiki/price-forecasting/germany-luxembourg.md) and [implemented workflow](README.md).
 - Preserve exact input and code provenance; keep forecasts reproducible with one command, as defined in the [infrastructure design](../coppersushi-wiki/price-forecasting/forecast-infrastructure.md#promise).
-- Choose storage from required reads and writes. Add complexity only for a demonstrated requirement.
+- Before adding a consumer of existing data, trace one record through its producer, store and reader. Identify the missing handoff before choosing a new source or fetch path. Choose storage from required reads and writes. Add complexity only for a demonstrated requirement.
 - Define each normalized input table once in Pandera, reuse the shared timing fields, and derive its storage schema and manifest description from that model.
 - Enforce the [point-in-time contract](../coppersushi-wiki/price-forecasting/data-sources.md#point-in-time) in training and prediction; reproducibility alone does not prevent future-data leakage.
 - Use the [forecast-experiment skill](../.agents/skills/forecast-experiment/SKILL.md) when proposing, running or evaluating forecast experiments, or reviewing their saved records.

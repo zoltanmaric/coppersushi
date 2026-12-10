@@ -12,9 +12,9 @@ from uuid import uuid4
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
-type Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+from coppersushi.pipelines.forecast_series import RunId as RunId, Sha256 as Sha256
+
 type Nonempty = Annotated[str, StringConstraints(min_length=1)]
-type RunId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 
 
 class ObjectPin(BaseModel):
