@@ -119,9 +119,12 @@ Shared metadata and uniform interval objects live under `data/cnec/v3/` in the p
 Publish a day with `python -m coppersushi.pipelines.cnec.data_sources.bundles YYYY-MM-DD --bucket <cache_bucket>`.
 Use `--refresh` to refresh upstream observations. To write local static files,
 use `--directory coppersushi/data/browser` in place of `--bucket`. For an
-archived day, set `--archive-bucket` or `COPPERSUSHI_CACHE_BUCKET`. This export
-only writes files. `pixi run --locked dev` reads published data. Frontend publication and
-rollback follow [Frontend and OPF publication](#frontend-and-opf-publication).
+archived day, set `--archive-bucket` or `COPPERSUSHI_CACHE_BUCKET`. The bundle
+is written locally. When `COPPERSUSHI_CACHE_BUCKET` is set, preparation can also
+write fetched JAO inputs to that bucket on a cache miss or refresh. For read-only
+archive access, pass `--archive-bucket` and leave `COPPERSUSHI_CACHE_BUCKET` unset.
+`pixi run --locked dev` reads published bundles. Frontend publication and rollback
+follow [Frontend and OPF publication](#frontend-and-opf-publication).
 
 ### Rebuilding prepared data after a contract change
 

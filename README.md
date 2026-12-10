@@ -177,9 +177,9 @@ Once the server starts, the web app will be available at http://localhost:8050
 
 ### Market Data
 
-The publisher prepares JAO constraints and day-ahead prices from the shared market
-archive. It labels zones with prices derived from JAO border spreads. To prepare
-a day locally or publish it to S3, see the
+The publisher loads constraints through JAO and reads day-ahead prices from the
+shared market archive. It labels zones with prices derived from JAO border spreads.
+To prepare a day locally or publish it to S3, see the
 [prepared CNEC data runbook](coppersushi/infra/lambda/README.md#prepared-cnec-data).
 The [CNEC pipeline](coppersushi/pipelines/cnec/README.md) owns the publication contract.
 
