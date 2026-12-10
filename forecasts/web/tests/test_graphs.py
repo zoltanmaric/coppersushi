@@ -25,6 +25,18 @@ class GraphTest(unittest.TestCase):
                                      "evaluate_model_versions.forecast_day_ahead_prices.select_evaluation_features"})
         self.assertNotIn(str(graphs.ROOT), json.dumps(result))
 
+    def test_current_graphs_cover_the_public_registry(self) -> None:
+        from forecasts.pipeline_registry import register_pipelines
+
+        result = graphs._named_graphs(names=None)
+        names = set(register_pipelines()) - {"__default__"}
+        self.assertEqual(set(result["pipelines"]), names)
+        for name, response in result["pipelines"].items():
+            self.assertEqual(response["selected_pipeline"], name)
+            self.assertTrue(response["edges"], name)
+            self.assertTrue(all(not node.get("parameters") for node in response["nodes"]), name)
+        self.assertNotIn(str(graphs.ROOT), json.dumps(result))
+
     def test_compare_graph_source_including_new_files(self) -> None:
         with TemporaryDirectory() as tmp, patch.object(graphs, "ROOT", Path(tmp)):
             root = Path(tmp)

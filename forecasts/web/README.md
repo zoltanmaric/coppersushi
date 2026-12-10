@@ -54,6 +54,18 @@ and on-time first read. Each due date appears even if verification fails.
 The browser opens the latest day and can switch between the two methods.
 The export is a dated offline snapshot. Run the command again to include new issues.
 
+## Current pipeline graph
+
+How it works embeds the current Kedro registry on the hosted Observatory. The [publication workflow](../../.github/workflows/forecast-graphs.yml) builds its graph on pushes to main. The viewer links the revision it displays and reports when it serves the bundled graph. Offline exports carry their saved run graph.
+
+```mermaid
+flowchart LR
+    main["GitHub Actions · main"] -->|Export current registry| branch[("Graph JSON · GitHub")]
+    build["Observatory publisher"] -->|Viewer and bundled registry| origin[("Private S3")]
+    origin -->|Via CloudFront| browser["How it works"]
+    branch -->|Graph and revision| browser
+```
+
 ## Public Observatory
 
 The direct route is `/forecasts`. After building the graph viewer, publish from the
