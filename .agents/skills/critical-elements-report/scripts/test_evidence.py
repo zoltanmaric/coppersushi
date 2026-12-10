@@ -1,3 +1,5 @@
+import json
+import sys
 from datetime import datetime, timedelta
 from typing import cast
 
@@ -5,6 +7,7 @@ from re import escape
 
 import pytest
 
+import evidence
 from evidence import MARKET_TZ, Constraint, Interval, IntervalEvidence, Metadata, interval_evidence, shadow_price_leaderboard, validate_metadata
 
 
@@ -119,3 +122,33 @@ def test_leaderboard_withholds_ranking_for_unpublished_cap_attribution(interval:
     provisional = make_evidence(interval)
     assert provisional["notes"] == interval["notes"]
     assert shadow_price_leaderboard([complete, provisional]) is None
+
+def test_cli_reports_pending_cap_quarter(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    day = "2026-03-29"
+    metadata = metadata_for_day(day, 92, "Sat 28 Mar 2026 23:00 +0000")
+    prefix = f"/data/cnec/v3/{day}"
+    schema = json.loads(evidence.CONTRACT.read_text())
+    zones = schema["$defs"]["ZoneGeometry"]["properties"]["zone"]["enum"]
+    metadata["zones"] = [{"zone": zone} for zone in zones]
+    note = "Poland cap attribution unavailable for this interval."
+
+    def fetch(path: str) -> object:
+        if path == f"{prefix}/manifest.json":
+            return {"day": day, "generation": "fixture"}
+        if path == f"{prefix}/fixture/metadata.json":
+            return metadata
+        index = int(path.rsplit("/", 1)[1].removesuffix(".json"))
+        return {
+            "index": index, "label": metadata["labels"][index],
+            "prices": dict.fromkeys(zones, 100.0), "alpha": 1.0,
+            "constraints": [], "caps": [], "notes": [note] if index == 3 else [],
+        }
+
+    monkeypatch.setattr(evidence, "fetch", fetch)
+    monkeypatch.setattr(sys, "argv", ["evidence.py", day])
+    assert evidence.main() == 1
+    output = json.loads(capsys.readouterr().out)
+    assert output["shadow_price_leaderboard"] is None
+    assert len(output["intervals"]) == 92
+    assert output["intervals"][3]["index"] == 3
+    assert output["intervals"][3]["notes"] == [note]
