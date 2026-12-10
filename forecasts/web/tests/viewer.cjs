@@ -38,9 +38,10 @@ if (data.operations) {
     }
     for (const method of ["prices", "reference"]) {
       change("issue-method", method);
-      assert.equal($("issue-rows").children.length, day.quarters.length);
-      assert.equal($("issue-rows").firstChild.children[3].textContent, day.quarters[0][method][2].toFixed(2));
-      assert.equal($("issued-chart").querySelectorAll("polygon").length, 2);
+      const points = day.points ?? day.quarters;
+      assert.equal($("issue-quarters").children.length, points.length);
+      assert.equal($("issue-quarters").firstChild.children[4].textContent, (points[0].q ?? points[0])[method][2].toFixed(2));
+      assert($("issue-chart").querySelector("path"));
     }
   }
   window.location.hash = "#explore";
@@ -48,7 +49,7 @@ if (data.operations) {
 }
 const model = data.model_method ?? "system";
 assert($("error").hidden, $("error").textContent);
-if (data.report.comparison[model]?.ci_95) {
+if (data.report.comparison[model]?.ci_95 && data.config.bootstrap) {
   assert($("verdict-text").textContent.includes(`${data.config.bootstrap.block_days}-day blocks`));
 }
 if (data.review?.decision) {
@@ -118,6 +119,11 @@ assert(
 );
 assert.equal($("pipeline").innerHTML, diagramBefore);
 assert.equal($("node-detail").innerHTML, teachingBefore);
+for (const method of ["weather", "demand"].filter(method => method in data.report.metrics)) {
+  change("method", method);
+  const day = data.days.find(day => day.date === $("day").value);
+  assert.equal($("quarters").firstChild.children[4].textContent, day.points[0].q[method][2].toFixed(2));
+}
 change("method", "reference");
 assert($("chart-title").textContent.includes("reference"));
 assert.deepEqual([$("chart").dataset.priceMin, $("chart").dataset.priceMax], initialScale);
@@ -134,7 +140,7 @@ if (dst) {
   assert.equal($("quarters").children.length, dst.points.length);
   assert.deepEqual([$("chart").dataset.priceMin, $("chart").dataset.priceMax], initialScale);
 }
-for (const node of $("pipeline").querySelectorAll("[role=button]")) {
+for (const node of $("pipeline").querySelectorAll("[role=button]:enabled")) {
   assert.equal(node.tagName, "BUTTON"); // Native keyboard activation, no custom SVG key handler.
   node.click();
   assert.equal(node.getAttribute("aria-pressed"), "true");

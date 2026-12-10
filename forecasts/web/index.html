@@ -27,11 +27,60 @@
       <nav aria-label="Views">
         <a href="#issued" data-view="issued" id="issued-link" hidden><strong>Issued forecasts</strong></a>
         <a href="#explore" data-view="explore"
-          >01 <strong>Historical evaluation</strong></a
+          ><strong>Historical evaluation</strong></a
         ><a href="#understand" data-view="understand"
-          >02 <strong>Understand the model</strong></a
-        ><a href="#trace" data-view="trace">03 <strong>How it works</strong></a>
+          ><strong>Understand the model</strong></a
+        ><a href="#trace" data-view="trace"><strong>How it works</strong></a>
       </nav>
+      <template id="daily-prices-template">
+        <div class="chart-card">
+          <div class="chart-toolbar">
+            <label
+              >Forecast method<select id="method"></select></label
+            ><label class="checkbox" id="reference-control"
+              ><input type="checkbox" id="reference" /> Show reference median
+              and 95% band</label
+            >
+          </div>
+          <div class="legend">
+            <span id="actual-legend" class="actual">Realised price</span
+            ><span class="median">Predicted median</span
+            ><span class="band50">Central 50%</span
+            ><span class="band95">Central 95%</span
+            ><span id="reference-legend" class="reference" hidden
+              >Reference median / 95%</span
+            >
+          </div>
+          <svg
+            id="chart" class="daily-chart"
+            viewBox="0 0 1100 760"
+            role="img"
+            aria-label="Daily prices and quantile bands"
+          >
+          </svg>
+          <p class="muted"><span id="scale-note"></span> Hover to inspect a quarter-hour; exact values are also in the table below.</p>
+          <div id="point-detail" class="point-detail" aria-live="polite"></div>
+        </div>
+        <details>
+          <summary>Read the daily values as a table</summary>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Berlin time</th>
+                  <th>Actual</th>
+                  <th>2.5%</th>
+                  <th>25%</th>
+                  <th>Median</th>
+                  <th>75%</th>
+                  <th>97.5%</th>
+                </tr>
+              </thead>
+              <tbody id="quarters"></tbody>
+            </table>
+          </div>
+        </details>
+      </template>
       <noscript
         >This viewer needs JavaScript for its charts. The forecast contract is
         available in the repository wiki.</noscript
@@ -43,19 +92,18 @@
         <dl id="review-details"></dl>
       </details>
       <section id="issued" class="view" aria-labelledby="issued-title" hidden>
-        <div class="section-heading"><h2 id="issued-title">Issued forecasts</h2>
-          <label>Delivery day<select id="issued-day"></select></label></div>
-        <p id="issued-as-of" class="muted"></p><p id="issue-summary"></p><p id="issue-times"></p>
-        <div id="issue-prices">
-          <label>Forecast method<select id="issue-method"><option value="prices">CatBoost</option><option value="reference">Seasonal reference</option></select></label>
-          <figure class="issue-figure">
-            <svg id="issued-chart" viewBox="0 0 760 225" role="img" aria-label="Median issued price with central 50% and 95% forecast ranges"></svg>
-            <figcaption>Median price in €/MWh. Shading shows the central 50% and 95% forecast ranges.</figcaption>
-          </figure>
-          <details><summary>Edition fingerprint</summary><p>SHA-256 from the verified first-read receipt</p><code id="issue-digest"></code></details>
-          <details><summary>All issued quarter-hour prices</summary>
-          <div class="table-wrap"><table><caption>Prices in €/MWh</caption>
-            <thead id="issue-head"></thead><tbody id="issue-rows"></tbody></table></div></details>
+        <div class="section-heading"><h2 id="issued-title">Day-ahead price forecast</h2>
+          <label id="snapshot-day-label">Delivery day<select id="issued-day"></select></label>
+          <label id="live-day-label" hidden>Delivery day<input id="live-day" type="date" required></label></div>
+        <p id="issued-as-of" class="muted"></p><p id="issue-summary" role="status" aria-live="polite"></p><p id="issue-times"></p>
+        <div id="issue-prices" hidden>
+          <p id="actuals-status" class="muted" role="status"></p>
+          <div id="issued-prices"></div>
+          <details><summary>Edition details</summary><dl class="issued-metadata">
+            <dt>Monthly fit</dt><dd id="issue-fit"></dd>
+            <dt>Edition SHA-256 from the verified first read</dt><dd><code id="issue-digest"></code></dd>
+          </dl></details>
+
         </div>
       </section>
       <section id="explore" class="view" aria-labelledby="explore-title">
@@ -117,62 +165,15 @@
           <summary>What do these forecast methods mean?</summary>
           <dl id="method-descriptions"></dl>
         </details>
-        <div class="chart-card">
-          <div class="chart-toolbar">
-            <label
-              >Forecast method<select id="method"></select></label
-            ><label class="checkbox" id="reference-control"
-              ><input type="checkbox" id="reference" /> Show reference median
-              and 95% band</label
-            >
-          </div>
-          <div class="legend">
-            <span class="actual">Realised price</span
-            ><span class="median">Predicted median</span
-            ><span class="band50">Central 50%</span
-            ><span class="band95">Central 95%</span
-            ><span id="reference-legend" class="reference" hidden
-              >Reference median / 95%</span
-            >
-          </div>
-          <svg
-            id="chart"
-            viewBox="0 0 1100 760"
-            role="img"
-            aria-labelledby="chart-title chart-desc"
-          >
-            <title id="chart-title">Daily prices and quantile bands</title>
-            <desc id="chart-desc"></desc>
-          </svg>
-          <p class="muted">Fixed price scale across all saved days and methods. Hover to inspect a quarter-hour; exact values are also in the table below.</p>
-          <div id="point-detail" class="point-detail" aria-live="polite"></div>
-          <div id="day-metrics" class="day-metrics"></div>
-        </div>
+        <div id="history-prices"></div>
+        <div id="day-metrics" class="day-metrics"></div>
         <div class="below-chart">
           <p id="day-context"></p>
           <a class="button-link" href="#trace"
             >How the forecasting system works →</a
           >
         </div>
-        <details>
-          <summary>Read the daily values as a table</summary>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Berlin time</th>
-                  <th>Actual</th>
-                  <th>2.5%</th>
-                  <th>25%</th>
-                  <th>Median</th>
-                  <th>75%</th>
-                  <th>97.5%</th>
-                </tr>
-              </thead>
-              <tbody id="quarters"></tbody>
-            </table>
-          </div>
-        </details>
+
         <p class="footnote">
           These forecasts come from a saved historical evaluation. Replay uses the
           frozen snapshot’s recorded input-timing assumptions.
@@ -310,16 +311,16 @@
         </div>
         <h3>AWS production workflow</h3>
         <ol class="aws-flow" aria-label="Forecast production path">
-          <li>Monthly fit <small>Training inputs → model in S3</small></li>
-          <li>Daily issue <small>Model + eligible prices → dated edition</small></li>
+          <li>Monthly fit <small>Fit bundle in S3 → registered MLflow version</small></li>
+          <li>Daily issue <small>Pinned model version + eligible prices → dated edition</small></li>
           <li>First read <small>Validated edition → receipt in S3</small></li>
           <li>Deadline check <small>Independent check of fit, edition and receipt</small></li>
         </ol>
         <details id="issuance">
           <summary>How AWS issues and verifies a daily forecast</summary>
           <p>At 11:00 Berlin on the last day of each month, EventBridge Scheduler starts monthly training.
-            Step Functions coordinates AWS Batch jobs on Fargate. Training writes the model and seasonal reference to versioned S3.</p>
-          <p>At 11:00 Berlin each day, the issuer loads tomorrow’s monthly fit and the eligible prices from the shared market archive.
+            Step Functions coordinates AWS Batch jobs on Fargate. Training saves the model and seasonal reference in versioned S3. A verified fit is registered in the managed MLflow App.</p>
+          <p>At 11:00 Berlin each day, the issuer pins the approved MLflow version for the delivery month, loads the fit and reads eligible prices from the shared market archive.
             It writes a dated edition to S3. A separate reader verifies the edition and records its first successful read.
             At the release’s publication deadline an independent execution checks the edition, fit and receipt.</p>
           <a data-source="inputs" data-anchor="prices">Price source policy ↗</a> ·
@@ -358,7 +359,7 @@
         <div>
           <p class="eyebrow">IDENTITY & SOURCES</p>
           <p>
-            Read-only export · checked artifact hashes · scores reconciled
+            Historical evaluation · checked artifact hashes · scores reconciled
             against saved predictions
           </p>
           <p id="identity"></p>
@@ -368,9 +369,7 @@
           <dl id="provenance"></dl>
           <ul id="sources"></ul>
           <p>
-            The source revision identifies the wiki used for this export.
-            Regenerate after a source or presentation change. This page does not
-            train a model or retrieve new source data.
+            The source revision identifies the wiki and model evidence used for the historical evaluation.
           </p>
         </details>
       </footer>

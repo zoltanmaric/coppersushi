@@ -22,7 +22,7 @@ from coppersushi.pipelines.market_data.data_sources.editions import read_edition
 from coppersushi.pipelines.market_data.data_sources.prices import resolve_day
 from coppersushi.pipelines.market_data.resolution import FORECAST_POLICY, PublishedPrice
 from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics, read_invocation_failures
-from coppersushi.pipelines.market_data.test_editions import DAY
+from coppersushi.pipelines.market_data.test_editions import DAY, previous_public_edition
 from coppersushi.pipelines.market_data.test_market_collection import CollectorS3, _retry_after_headers
 
 from coppersushi.pipelines.market_data.data_sources.market_collection_handler import PollRequest
@@ -131,12 +131,20 @@ def test_smard_published_prices_reach_consumer(monkeypatch: MonkeyPatch, observe
     series = [[int((first + timedelta(minutes=15 * i)).timestamp()) * 1000, i] for i in range(count)]
     store, event, invocation = _smard_poll(monkeypatch, "2026-10-25", received, 200,
                                            json.dumps({"series": series}).encode())
+    day = date.fromisoformat(event["delivery_day"])
+    key = f"data/forecasts/editions/{day}.json"
+    store.put_object(Bucket="test", Key=key, Body=previous_public_edition(day), IfNoneMatch="*")
     result = market_collection_handler.handler(event, invocation)
     attempt, = result["attempt_ids"]
     day = date.fromisoformat(event["delivery_day"])
     cutoff = received + timedelta(seconds=1)
     assert read_day_diagnostics(store.client, "test", day, cutoff) == []
     prices = resolve_day(store.client, "test", day, ("DE-LU",), cutoff, FORECAST_POLICY)
+    public = json.loads(store.objects[key])
+    assert [p["actual"] for p in public["points"]] == list(range(count)) + [None] * (100 - count)
+    assert [datetime.fromisoformat(p["utc"]) for p in public["points"]] == [
+        first + timedelta(minutes=15 * i) for i in range(100)
+    ]
     assert len(prices) == 100
     published = [price for price in prices if isinstance(price, PublishedPrice)]
     assert [price.price for price in published] == list(range(count))
@@ -180,6 +188,22 @@ def test_smard_publication_window(monkeypatch: MonkeyPatch, delivery: str, obser
         assert edition.receipt.attempt_id == record.attempt_id
         assert all(isinstance(row, PriceRow) for row in rows)
         assert [row.price for row in rows if isinstance(row, PriceRow)] == [20.5]
+
+
+def test_overdue_smard_diagnostic_survives_publication_failure(monkeypatch: MonkeyPatch) -> None:
+    received = datetime.fromisoformat("2026-11-29T13:00:00Z")
+    body = (Path(__file__).parent / "fixtures" / "smard_partial_week.json").read_bytes()
+    store, event, invocation = _smard_poll(monkeypatch, "2026-11-30", received, 200, body)
+
+    def fail(*args: Any) -> Never:
+        raise OSError("hosting unavailable")
+
+    monkeypatch.setattr(collect_market_editions, "refresh_edition", fail)
+    with pytest.raises(RuntimeError, match=r"missing 95 intervals.*hosting unavailable"):
+        market_collection_handler.handler(event, invocation)
+    record, = read_day_diagnostics(store.client, "test", date.fromisoformat(event["delivery_day"]),
+                                   received + timedelta(seconds=1))
+    assert record.diagnostic is not None and "missing 95 intervals" in record.diagnostic
 
 
 @pytest.mark.parametrize(("publisher", "zone", "first_failure", "suppress"), [

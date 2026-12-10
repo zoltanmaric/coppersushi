@@ -3,21 +3,12 @@ from collections.abc import Callable
 from inspect import getsource
 from typing import get_args, get_origin, get_type_hints
 
-from kedro.io import AbstractDataset, DataCatalog, MemoryDataset
-from kedro.pipeline import Node, Pipeline
+from kedro.pipeline import Node
 from kedro.pipeline.preview_contract import TextPreview
-from kedro.runner import SequentialRunner
 import pandera.polars as pa
 from pandera.typing.polars import DataFrame
 
-
-def execute(operation: Pipeline, **inputs: object) -> object:
-    """Evaluate a single-output operation on the caller's in-memory values."""
-    datasets: dict[str, AbstractDataset] = {name: MemoryDataset(copy_mode="assign") for name in operation.datasets()}
-    datasets.update({name: MemoryDataset(data=value, copy_mode="assign") for name, value in inputs.items()})
-    catalog = DataCatalog(datasets)
-    result, = SequentialRunner().run(operation, catalog).values()
-    return result.load()
+from coppersushi.pipelines.kedro import execute as execute
 
 
 def table_node(fn: Callable[..., DataFrame], inputs: str | list[str] | dict[str, str], output: str) -> Node:

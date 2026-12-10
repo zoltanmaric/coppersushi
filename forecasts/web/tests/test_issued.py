@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from coppersushi.pipelines.forecast_series import ForecastPoint, WitnessedSeries
+from coppersushi.pipelines.market_day import MarketDay
 from forecasts.web import issued
 
 
@@ -24,12 +26,16 @@ class IssuedSnapshotTest(TestCase):
         settings = Mock()
         settings.deadline.side_effect = lambda day: datetime.combine(
             day - timedelta(days=1), datetime.min.time(), timezone.utc) + timedelta(hours=10, minutes=15)
-        edition = dict(issued_at="11:02", availability=dict(observed_at="11:03", edition_sha256="f" * 64),
-                       run_id="fit", quantiles=[], quarters=[])
+        edition = WitnessedSeries(date=now.date(), deadline=now, issued=now - timedelta(minutes=2),
+                               observed=now - timedelta(minutes=1), edition_sha256="f" * 64,
+                               fit="a" * 24, quantiles=[.025, .25, .5, .75, .975], points=[
+                                   ForecastPoint(utc=q.to_pydatetime(), q={"prices": [0]*5, "reference": [1]*5}, actual=None)
+                                   for q in MarketDay.on(now.date()).intervals()])
         with TemporaryDirectory() as directory, patch.object(issued, "datetime") as clock, \
                 patch.object(issued.boto3, "client", return_value=scheduler), \
                 patch.object(issued, "settings_from_pin", return_value=settings) as resolve, \
-                patch.object(issued, "read", side_effect=[
+                patch.object(issued, "with_actuals", return_value=edition), \
+                patch.object(issued, "public_edition", side_effect=[
                     ValueError("First-read receipt reached S3 after the deadline for 2026-12-01"),
                     ValueError("Issue for 2026-12-02 disagrees with its immutable fit"), edition]):
             clock.now.return_value = now

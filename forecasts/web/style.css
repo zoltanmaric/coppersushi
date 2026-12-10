@@ -24,8 +24,8 @@ nav a {
 nav strong {
   font-weight: 500;
   font-size: 15px;
-  margin-left: 8px;
 }
+
 nav a[aria-current="page"] {
   color: var(--ink);
   border-color: var(--accent);
@@ -229,7 +229,7 @@ input:focus-visible,
 .legend .reference:before {
   background: var(--gold);
 }
-#chart {
+.daily-chart {
   width: 100%;
   height: auto;
   overflow: visible;
@@ -447,7 +447,7 @@ footer li {
     gap: 10px;
     font-size: 10px;
   }
-  #chart {
+  .daily-chart {
     min-height: 205px;
   }
   .below-chart {
@@ -680,14 +680,20 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 }
 
 
-.issue-figure { margin: 1.5rem 0; }
-#issued-chart { display: block; width: 100%; max-width: 920px; }
-#issued-chart text { fill: var(--ink); font-size: 13px; }
-.issue-figure figcaption { color: var(--muted); font-size: 0.875rem; }
-
 .aws-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .aws-flow li { border-top: 2px solid var(--accent); padding-top: 0.5rem; font-weight: 600; }
 .aws-flow small { display: block; margin-top: 0.35rem; color: var(--muted); font-weight: 400; }
+
+.issued-metadata {
+  display: grid;
+  gap: .35rem;
+  margin: 1rem 0;
+}
+.issued-metadata dt { color: var(--muted); font-size: .8rem; }
+.issued-metadata dd { margin: 0 0 .65rem; overflow-wrap: anywhere; }
+#issue-summary { margin: .75rem 0 .25rem; }
+#issue-times { margin: 0 0 1.25rem; color: var(--muted); font-size: .875rem; }
+#issued-as-of:empty { display: none; }
 
 .forecast-pipeline-frame {
   display: block;

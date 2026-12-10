@@ -10,7 +10,7 @@ from pandera.errors import SchemaError
 from polars.exceptions import PolarsError
 
 from coppersushi.pipelines.market_data.data_sources.responses import read_attempt
-from coppersushi.pipelines.market_data.data_sources.parquet import SCHEMA_VERSION, decode_table, encode_table
+from coppersushi.pipelines.market_data.data_sources.parquet import SCHEMA_VERSION, decode_receipt, decode_table, encode_table
 from coppersushi.pipelines.market_data.edition_models import PriceRow, PublishedEdition, SpreadRow, object_visible_by
 from coppersushi.pipelines.market_data.response_models import ResponseReceipt
 
@@ -34,7 +34,8 @@ def publish_edition(client: "S3Client", bucket: str, receipt: ResponseReceipt,
 
 
 def read_editions(client: "S3Client", bucket: str, day: date,
-                  cutoff: datetime, *, publishers: frozenset[str] | None = None) -> list[tuple[PublishedEdition, list[PriceRow | SpreadRow]]]:
+                  cutoff: datetime, *, publishers: frozenset[str] | None = None,
+                  discover_from_edition: bool = False) -> list[tuple[PublishedEdition, list[PriceRow | SpreadRow]]]:
     """Read all eligible editions, including validated tables with zero rows."""
     if cutoff.utcoffset() is None:
         raise ValueError("Edition discovery requires an aware cutoff")
@@ -45,13 +46,26 @@ def read_editions(client: "S3Client", bucket: str, day: date,
             key = item["Key"]
             if not key.endswith(".parquet") or object_visible_by(item["LastModified"]) > cutoff:
                 continue
-            raw_receipt = None
-            if publishers is not None:
-                attempt_id = UUID(key.rsplit("/", 1)[-1].removesuffix(".parquet"))
-                raw_receipt = read_attempt(client, bucket, attempt_id)
-                if raw_receipt.publisher not in publishers:
+            if discover_from_edition:
+                # The shared date prefix does not identify the publisher. Discover it
+                # from the committed edition before asking for the matching raw receipt.
+                data, metadata = _edition_bytes(client, bucket, key)
+                try:
+                    identity = decode_receipt(data)
+                except (PolarsError, ValueError) as error:
+                    raise ValueError(f"Invalid Parquet edition at {key}: {error}") from error
+                if publishers is not None and identity.publisher not in publishers:
                     continue
-            receipt, rows = _read_edition(client, bucket, key)
+                receipt, rows = _decode_edition(key, data, metadata)
+                raw_receipt = read_attempt(client, bucket, receipt.attempt_id)
+            else:
+                raw_receipt = None
+                if publishers is not None:
+                    attempt_id = UUID(key.rsplit("/", 1)[-1].removesuffix(".parquet"))
+                    raw_receipt = read_attempt(client, bucket, attempt_id)
+                    if raw_receipt.publisher not in publishers:
+                        continue
+                receipt, rows = _read_edition(client, bucket, key)
             if raw_receipt is not None and receipt != raw_receipt:
                 raise ValueError(f"Edition differs from its raw receipt at {key}")
             edition = PublishedEdition(receipt=receipt, key=key, published_at=item["LastModified"])
@@ -80,9 +94,14 @@ def read_edition(client: "S3Client", bucket: str, key: str, *, etag: str,
 
 
 def _read_edition(client: "S3Client", bucket: str, key: str) -> tuple[ResponseReceipt, list[PriceRow | SpreadRow]]:
+    data, metadata = _edition_bytes(client, bucket, key)
+    return _decode_edition(key, data, metadata)
+
+
+def _edition_bytes(client: "S3Client", bucket: str, key: str) -> tuple[bytes, Mapping[str, str]]:
     response = client.get_object(Bucket=bucket, Key=key)
     with response["Body"] as stream:
-        return _decode_edition(key, stream.read(), response.get("Metadata", {}))
+        return stream.read(), response.get("Metadata", {})
 
 
 def _decode_edition(key: str, data: bytes, metadata: Mapping[str, str]) -> tuple[ResponseReceipt, list[PriceRow | SpreadRow]]:

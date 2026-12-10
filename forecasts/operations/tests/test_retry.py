@@ -88,6 +88,9 @@ class TestRetry(TestCase):
             DeLuDailyIssue.start(flow)
             load.assert_called_once_with(flow.config_pin, scheduled_live="yes")
             flow.next.assert_called_once_with(flow.end)
-        with patch("forecasts.operations.daily_flow.check") as check, patch("forecasts.operations.daily_flow.trace") as trace:
+        with (patch("forecasts.operations.daily_flow.check") as check,
+              patch("forecasts.operations.daily_flow.publish") as publish,
+              patch("forecasts.operations.daily_flow.trace") as trace):
             DeLuDailyIssue.end(flow)
             check.assert_called_once_with(load.return_value, flow.day, trace.return_value)
+            publish.assert_not_called()

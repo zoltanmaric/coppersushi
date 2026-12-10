@@ -143,6 +143,16 @@ locals {
   })
 }
 
+resource "aws_s3_object" "observatory_schedule" {
+  count = var.live_config_pin == null ? 0 : 1
+
+  bucket        = var.market_archive_bucket
+  key           = "data/forecasts/editions/schedule.json"
+  content       = jsonencode({ publication_time = local.live_settings.publication_time })
+  content_type  = "application/json"
+  cache_control = "no-cache"
+}
+
 resource "aws_scheduler_schedule_group" "forecast" {
   name = local.name
 }
