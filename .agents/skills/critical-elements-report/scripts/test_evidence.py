@@ -104,7 +104,7 @@ def test_rejects_missing_zone_and_wrong_calendar_label() -> None:
 
 def test_leaderboard_weights_all_quarters_and_keeps_cap_directions_separate(interval: Interval) -> None:
     first = make_evidence(interval)
-    interval["caps"][0].update(direction="import", delta=20, shadow_price=20)
+    interval["caps"] = [{**interval["caps"][0], "direction": "import", "delta": 20, "shadow_price": 20}]
     second = make_evidence(interval)
     leaderboard = shadow_price_leaderboard([first, second])
     assert leaderboard is not None
