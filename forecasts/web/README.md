@@ -54,6 +54,18 @@ and on-time first read. Each due date appears even if verification fails.
 The browser opens the latest day and can switch between the two methods.
 The export is a dated offline snapshot. Run the command again to include new issues.
 
+## Current pipeline graph
+
+How it works embeds the current Kedro registry on the hosted Observatory. The [publication workflow](../../.github/workflows/forecast-graphs.yml) builds its graph on pushes to main. The viewer links the revision it displays and reports when it serves the bundled graph. Offline exports carry their saved run graph.
+
+```mermaid
+flowchart LR
+    main["GitHub Actions · main"] -->|Export current registry| branch[("forecast-observatory-graphs · GitHub")]
+    build["Observatory publisher"] -->|Viewer and bundled registry| origin[("Private S3")]
+    origin -->|Via CloudFront| browser["How it works"]
+    branch -->|Graph and revision| browser
+```
+
 ## Public Observatory
 
 The direct route is `/forecasts`. After building the graph viewer, publish from the
@@ -75,3 +87,13 @@ flowchart LR
     click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
 ```
+
+To check the hosted iframe and registry fallback locally, serve a site directory
+prepared by the Observatory publisher and run:
+
+```sh
+node forecasts/web/graph/current-browser-test.cjs http://127.0.0.1:8765/graph/current.html --hosted
+```
+
+The test routes the production hostname to that local build and supplies successful,
+stale, unavailable and malformed GitHub responses.

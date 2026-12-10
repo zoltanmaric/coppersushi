@@ -93,6 +93,8 @@ flowchart TB
     web -->|Historical edition| website[("Website S3 · site/")]
     website -->|Page and release files| edge["CloudFront directory lookup"]
     edge -->|Forecasts page URL| browser["Observatory reader"]
+    actions["GitHub Actions · main"] -->|Export current registry| graphBranch[("forecast-observatory-graphs · GitHub")]
+    graphBranch -->|Graph and revision| browser
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#static-product-pages"
     click web "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"

@@ -688,3 +688,10 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .aws-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .aws-flow li { border-top: 2px solid var(--accent); padding-top: 0.5rem; font-weight: 600; }
 .aws-flow small { display: block; margin-top: 0.35rem; color: var(--muted); font-weight: 400; }
+
+.forecast-pipeline-frame {
+  display: block;
+  width: 100%;
+  height: clamp(32rem, 75vh, 60rem);
+  border: 1px solid var(--line);
+}
