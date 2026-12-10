@@ -5,7 +5,7 @@ from re import escape
 
 import pytest
 
-from evidence import MARKET_TZ, Constraint, Interval, IntervalEvidence, Metadata, interval_evidence, validate_metadata
+from evidence import MARKET_TZ, Constraint, Interval, IntervalEvidence, Metadata, interval_evidence, shadow_price_leaderboard, validate_metadata
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def interval() -> Interval:
         "prices": {"CZ": 100, "PL": 130, "DE": 100},
         "notes": ["Example attribution note"],
         "constraints": [constraint, {**constraint, "shadow_price": 50}],
-        "caps": [{"name": "Poland cap", "direction": "export", "delta": -60, "capacity": 0}],
+        "caps": [{"name": "Poland cap", "direction": "export", "delta": -60, "capacity": 0, "shadow_price": 60}],
     }
 
 
@@ -97,3 +97,16 @@ def test_rejects_missing_zone_and_wrong_calendar_label() -> None:
     data["labels"][8] = "Sun 29 Mar 2026 · 02:00 CET"
     with pytest.raises(ValueError, match="interval 8 label"):
         validate_metadata(data, data["day"], {"DE", "PL"})
+
+
+def test_leaderboard_weights_all_quarters_and_keeps_cap_directions_separate(interval: Interval) -> None:
+    first = make_evidence(interval)
+    interval["caps"][0].update(direction="import", delta=20, shadow_price=20)
+    second = make_evidence(interval)
+    leaderboard = shadow_price_leaderboard([first, second])
+    assert leaderboard is not None
+    assert [(row["id"], row.get("direction"), row["weighted_shadow_price_eur_per_mw"],
+             row["binding_quarters"]) for row in leaderboard] == [
+        ("line", None, 75.0, 2), ("cap:PL", "export", 15.0, 1), ("cap:PL", "import", 5.0, 1),
+    ]
+    assert shadow_price_leaderboard([first, {"index": 1, "label": "00:15 CET", "error": "missing"}]) is None

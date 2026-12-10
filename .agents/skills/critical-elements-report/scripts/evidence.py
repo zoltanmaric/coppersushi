@@ -52,6 +52,7 @@ class Cap(TypedDict):
     direction: str
     delta: float
     capacity: float
+    shadow_price: float
 
 
 class Interval(TypedDict):
@@ -68,6 +69,7 @@ class AssetEvidence(TypedDict):
     id: str
     name: str
     kind: str | None
+    shadow_price_eur_per_mwh: float
     contributions: list[tuple[str, float | None]]
     url: str
     direction: NotRequired[str]
@@ -96,11 +98,23 @@ class IntervalFailure(TypedDict):
     error: str
 
 
+class RankedConstraint(TypedDict):
+    """Daily shadow-price integral and quarters with a positive shadow price."""
+
+    id: str
+    name: str
+    kind: str | None
+    direction: NotRequired[str]
+    weighted_shadow_price_eur_per_mw: float
+    binding_quarters: int
+
+
 class DayEvidence(TypedDict):
     day: str
     generation: str
     reference: str
     intervals: list[IntervalEvidence | IntervalFailure]
+    shadow_price_leaderboard: list[RankedConstraint] | None
 
 
 Price = TypeVar("Price", float, float | None)
@@ -135,7 +149,7 @@ def contributions(
     alpha = interval["alpha"]
     require(alpha is None or number(alpha), "invalid alpha")
     for row in rows:
-        require(number(row["shadow_price"]), "invalid shadow price")
+        require(number(row["shadow_price"]) and row["shadow_price"] >= 0, "invalid shadow price")
         require(all(number(value) for value in row["ptdfs"].values()), "invalid PTDF")
     return {
         zone: sum(
@@ -175,6 +189,7 @@ def interval_evidence(
             "name": rows[0]["name"],
             "kind": kinds.pop() if len(kinds) == 1 else None,
             "contributions": ranking(contributions(interval, rows, zones, reference)),
+            "shadow_price_eur_per_mwh": sum(row["shadow_price"] for row in rows),
         })
 
     caps = interval["caps"]
@@ -182,10 +197,13 @@ def interval_evidence(
     if caps:
         cap = caps[0]
         require("PL" in zones and number(cap["delta"]) and number(cap["capacity"]), "invalid Polish cap")
+        require(cap["direction"] in ("import", "export"), "invalid Polish cap direction")
+        require(number(cap["shadow_price"]) and cap["shadow_price"] >= 0, "invalid Polish cap shadow price")
         assets.append({
             "id": "cap:PL", "name": cap["name"], "kind": "allocation cap",
             "url": selection_url + urlencode({"constraint": "cap:PL"}),
             "direction": cap["direction"], "capacity_mw": cap["capacity"],
+            "shadow_price_eur_per_mwh": cap["shadow_price"],
             "contributions": ranking({
                 zone: cap["delta"] * ((zone == "PL") - (reference == "PL"))
                 for zone in zones
@@ -231,6 +249,32 @@ def validate_metadata(metadata: Metadata, day: str, expected_zones: set[str]) ->
             f"duplicates: {len(zone_records) - len(zones)})")
 
 
+def shadow_price_leaderboard(
+    intervals: list[IntervalEvidence | IntervalFailure],
+) -> list[RankedConstraint] | None:
+    totals: dict[tuple[str, str | None], RankedConstraint] = {}
+    for interval in intervals:
+        if "error" in interval:
+            return None
+        for asset in interval["assets"]:
+            shadow_price = asset["shadow_price_eur_per_mwh"]
+            if shadow_price == 0:
+                continue
+            direction = asset.get("direction")
+            key = asset["id"], direction
+            row = totals.setdefault(key, {
+                "id": asset["id"], "name": asset["name"], "kind": asset["kind"],
+                "weighted_shadow_price_eur_per_mw": 0.0, "binding_quarters": 0,
+            })
+            if direction is not None:
+                row["direction"] = direction
+            row["weighted_shadow_price_eur_per_mw"] += shadow_price * 0.25
+            row["binding_quarters"] += 1
+    return sorted(totals.values(), key=lambda row: (
+        -row["weighted_shadow_price_eur_per_mw"], row["id"], row.get("direction", ""),
+    ))
+
+
 def collect(day: str, reference: str) -> DayEvidence:
     prefix = f"/data/cnec/v3/{day}"
     manifest = cast(Manifest, fetch(f"{prefix}/manifest.json"))
@@ -254,7 +298,10 @@ def collect(day: str, reference: str) -> DayEvidence:
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         intervals = list(pool.map(read, enumerate(metadata["labels"])))
-    return {"day": day, "generation": generation, "reference": reference, "intervals": intervals}
+    return {
+        "day": day, "generation": generation, "reference": reference,
+        "intervals": intervals, "shadow_price_leaderboard": shadow_price_leaderboard(intervals),
+    }
 
 
 def main() -> int:
