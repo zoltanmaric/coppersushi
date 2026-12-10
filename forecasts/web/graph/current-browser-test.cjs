@@ -28,8 +28,9 @@ async function verifyHosted(browser, url, graph) {
   const ready = frame.locator("#pipeline:not(:disabled)");
   const status = frame.locator("#status");
   const link = frame.locator("#revision");
+  let navigation = 0;
   async function load() {
-    await page.goto(host + "/index.html#trace");
+    await page.goto(host + `/index.html?scenario=${++navigation}#trace`);
     await ready.waitFor();
     await frame.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
   }
@@ -37,7 +38,8 @@ async function verifyHosted(browser, url, graph) {
   assert((await link.getAttribute("href")).endsWith(revision));
   main = "e".repeat(40);
   await load();
-  await status.getByText("Main is at eeeeeeee", {exact: false}).waitFor();
+  await status.waitFor();
+  assert.match(await status.innerText(), /Main is at eeeeeeee/);
   for (const [fallback, reason] of [["offline", "HTTP 503"], ["malformed", "Invalid topology"]]) {
     mode = fallback;
     await load();
