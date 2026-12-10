@@ -10,6 +10,7 @@ import subprocess
 import numpy as np
 import pyarrow.parquet as pq
 
+from coppersushi.pipelines.forecast_series import DailySeries, ForecastPoint
 from forecasts.web.graphs import BUNDLE, GRAPH_DIR, build_graphs
 from forecasts.model.version import PRICE_MODEL
 from forecasts.config import MODEL_METHOD, QUANTILES
@@ -111,18 +112,19 @@ def build_payload(run: Path) -> Report:
         issue = cutoff(day).astimezone(BERLIN)
         points = []
         for row in selected:
-            local = row['delivery_utc'].astimezone(BERLIN)
-            point = {'utc': row['delivery_utc'].isoformat(), 'clock': local.strftime('%H:%M %Z'),
-                     'actual': row['target'], 'q': {n: [row[f'{n}_q{q}'] for q in QUANTILES] for n in methods},
-                     'missing': [k.removesuffix('_missing') for k, v in row.items() if k.endswith('_missing') and v]}
+            point = ForecastPoint(utc=row['delivery_utc'], actual=row['target'],
+                                  q={n: [row[f'{n}_q{q}'] for q in QUANTILES] for n in methods},
+                                  missing=[k.removesuffix('_missing') for k, v in row.items()
+                                           if k.endswith('_missing') and v])
             if model_method is None:
-                demand_update = row['demand_selected_update_utc']
-                point.update(selected=row['selected_model'], reason=row['fallback_reason'],
-                             demand_update=demand_update.isoformat() if demand_update is not None else None)
+                point.selected = row['selected_model']
+                point.reason = row['fallback_reason']
+                point.demand_update = row['demand_selected_update_utc']
             points.append(point)
-        days.append({'date': day.isoformat(), 'issue': issue.isoformat(), 'fold': selected[0]['fold'].isoformat(),
-                     'metrics': scores(selected, methods), 'missing_truth': sum(r['target'] is None for r in selected),
-                     'points': points})
+        series = DailySeries(date=day, quantiles=list(QUANTILES), points=points)
+        days.append({**series.model_dump(mode='json', exclude_unset=True),
+                     'issue': issue.isoformat(), 'fold': selected[0]['fold'].isoformat(),
+                     'metrics': scores(selected, methods), 'missing_truth': sum(r['target'] is None for r in selected)})
     run_identity = {k: manifest[k] for k in
                     ('run_id', 'code_revision', 'exploratory', 'mlflow_run_id', 'metaflow_run_id')}
     review = read_review(manifest['mlflow_run_id'], manifest['run_id'])

@@ -112,6 +112,39 @@ resource "aws_iam_role_policy" "archive" {
   })
 }
 
+resource "aws_iam_role_policy" "observatory_editions" {
+  role = aws_iam_role.witness.name
+  name = "publish-observatory-editions"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = "s3:PutObject"
+        Resource  = "${local.market_arn}/data/forecasts/editions/????-??-??.json"
+        Condition = { StringEquals = { "s3:if-none-match" = "*" } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = "s3:PutObject"
+        Resource  = "${local.market_arn}/data/forecasts/editions/????-??-??.json"
+        Condition = { Null = { "s3:if-match" = "false" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = ["${local.market_arn}/data/forecasts/editions/????-??-??.json", "${local.market_arn}/market-data/editions/v1/*", "${local.market_arn}/market-data/attempts/*"]
+      },
+      {
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = local.market_arn
+        Condition = { StringLike = { "s3:prefix" = ["data/forecasts/editions/????-??-??.json", "market-data/editions/v1/*"] } }
+      }
+    ]
+  })
+}
+
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-execution"
   assume_role_policy = local.ecs_trust

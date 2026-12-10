@@ -69,11 +69,28 @@ run "bootstrap_without_live_pin" {
   assert {
     condition = (
       length(data.aws_s3_object.live_settings) == 0 &&
+      length(aws_s3_object.observatory_schedule) == 0 &&
       toset(keys(aws_scheduler_schedule.forecast)) == toset(["daily-issue", "monthly-fit"]) &&
       alltrue([for schedule in aws_scheduler_schedule.forecast : schedule.state == "DISABLED"])
     )
     error_message = "Replay infrastructure may be provisioned without a live settings pin or active schedules."
   }
+
+  assert {
+    condition = (
+      alltrue([for statement in jsondecode(aws_iam_role_policy.observatory_editions.policy).Statement :
+        statement.Resource == "${local.market_arn}/data/forecasts/editions/????-??-??.json" &&
+        (try(statement.Condition.StringEquals["s3:if-none-match"] == "*", false) ||
+        try(statement.Condition.Null["s3:if-match"] == "false", false))
+      if statement.Action == "s3:PutObject"]) &&
+      anytrue([for statement in jsondecode(aws_iam_role_policy.observatory_editions.policy).Statement :
+        try(contains(statement.Resource, "${local.market_arn}/market-data/editions/v1/*") &&
+        contains(statement.Resource, "${local.market_arn}/market-data/attempts/*"), false)
+      if statement.Action == "s3:GetObject"])
+    )
+    error_message = "The witness must read archived editions and receipts and conditionally write only dated public editions."
+  }
+
 }
 
 run "reject_activation_without_live_pin" {
@@ -208,6 +225,7 @@ run "release_pin_sets_all_schedule_targets" {
   assert {
     condition = (
       data.aws_s3_object.live_settings[0].version_id == var.live_config_pin.version_id &&
+      jsondecode(aws_s3_object.observatory_schedule[0].content).publication_time == "11:15" &&
       aws_scheduler_schedule.forecast["overdue-check"].schedule_expression == "cron(15 11 * * ? *)" &&
       aws_scheduler_schedule.forecast["monthly-fit"].schedule_expression == "cron(0 11 L * ? *)" &&
       aws_scheduler_schedule.forecast["daily-issue"].schedule_expression == "cron(0 11 * * ? *)"
