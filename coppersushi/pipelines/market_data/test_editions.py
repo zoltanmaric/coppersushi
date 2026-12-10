@@ -1,6 +1,8 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+import json
 from io import BytesIO
+from hashlib import sha256
 from botocore.exceptions import ClientError
 from uuid import uuid4
 
@@ -11,8 +13,11 @@ import pytest
 from mypy_boto3_s3 import S3Client
 
 from coppersushi.pipelines.market_data.data_sources.editions import publish_edition, read_editions
+from coppersushi.pipelines.market_data.data_sources import forecast_actuals
+from coppersushi.pipelines.market_data.data_sources.forecast_actuals import WitnessedSeries, refresh_edition
 from coppersushi.pipelines.market_data.data_sources.parquet import encode_table
 from coppersushi.pipelines.market_data.data_sources.responses import read_day_diagnostics, save_diagnostic, save_response
+from coppersushi.pipelines.market_day import MarketDay
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, Poll, Publisher, ResponseReceipt
 
@@ -36,14 +41,15 @@ class ArchiveS3:
         self.interrupt_edition = False
         self.reads: list[str] = []
 
-    def put_object(self, *, Bucket: str, Key: str, Body: bytes, IfNoneMatch: str,
-                   Metadata: dict[str, str] | None = None) -> None:
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, IfNoneMatch: str | None = None,
+                   IfMatch: str | None = None, Metadata: dict[str, str] | None = None,
+                   ContentType: str | None = None, CacheControl: str | None = None) -> None:
         key = Key
         if self.interrupt_edition and key.endswith(".parquet"):
             self.interrupt_edition = False
             raise TimeoutError("interrupted before edition PUT")
-        assert IfNoneMatch == "*"
-        if key in self.objects:
+        assert (IfNoneMatch == "*") != (IfMatch is not None)
+        if (IfNoneMatch and key in self.objects) or (IfMatch and self.head_object(Key=key)["ETag"] != IfMatch):
             raise ClientError(
                 {"Error": {"Code": "PreconditionFailed"},
                  "ResponseMetadata": {"HTTPStatusCode": 412, "HTTPHeaders": {},
@@ -64,7 +70,10 @@ class ArchiveS3:
 
     def head_object(self, **request: Any) -> dict[str, Any]:
         self.reads.append(request["Key"])
-        return {"Metadata": self.metadata[request["Key"]]}
+        return {"Metadata": self.metadata[request["Key"]], "ETag": sha256(self.objects[request["Key"]]).hexdigest()}
+
+    def list_objects_v2(self, *, Bucket: str, Prefix: str, MaxKeys: int) -> dict[str, Any]:
+        return {"Contents": [{"Key": key} for key in sorted(self.objects) if key.startswith(Prefix)][:MaxKeys]}
 
     def get_paginator(self, operation: str) -> "ArchiveS3":
         assert operation == "list_objects_v2"
@@ -217,3 +226,78 @@ def test_invalid_rows_and_corrupt_edition_fail() -> None:
     store.objects[key] = b"corrupted"
     with pytest.raises(ValueError, match="Invalid Parquet edition"):
         read_editions(store.client, "test", DAY, T + timedelta(seconds=1))
+
+
+def previous_public_edition(day: date) -> bytes:
+    return json.dumps({
+        "date": str(day), "deadline": T.isoformat(), "issued": T.isoformat(), "observed": T.isoformat(),
+        "fit": "a" * 24, "edition_sha256": "b" * 64, "quantiles": [.025, .25, .5, .75, .975],
+        "quarters": [{"delivery_utc": q.isoformat(), "prices": [0] * 5, "reference": [1] * 5}
+                     for q in MarketDay.on(day).intervals()]
+    }).encode()
+
+
+def test_public_actuals_keep_latest_archived_smard_price_per_interval() -> None:
+    store = ArchiveS3()
+    key = f"data/forecasts/editions/{DAY}.json"
+    publish(store, "entsoe", "DE-LU", [price("100")])
+    publish(store, "smard", "DE-LU", [])
+    assert refresh_edition(store.client, "test", DAY) is None
+    assert key not in store.objects
+    second = price("-7").model_copy(update={"interval": QUARTER + timedelta(minutes=15)})
+    publish(store, "smard", "DE-LU", [second, price("12")])
+    # Receipt before the first witness: prices must be present in its first completed publication.
+    verified = WitnessedSeries.model_validate_json(previous_public_edition(DAY))
+    first = refresh_edition(store.client, "test", DAY, witnessed=verified)
+    assert first and [p.actual for p in first.points[:3]] == [12, -7, None]
+    store.now += timedelta(minutes=1)
+    publish(store, "smard", "DE-LU", [price("0")])
+    changed = refresh_edition(store.client, "test", DAY)
+    assert changed and [p.actual for p in changed.points] == [0, -7] + [None] * 94
+    assert [p.q for p in changed.points] == [p.q for p in verified.points]
+    last_change = store.modified[key]
+    store.now += timedelta(minutes=1)
+    publish(store, "smard", "DE-LU", [])
+    older = landed(store, "smard", at=T - timedelta(hours=1))
+    publish_edition(store.client, "test", older, [price("100")])
+    assert refresh_edition(store.client, "test", DAY, witnessed=verified) == changed
+    assert store.modified[key] == last_change
+
+
+def test_concurrent_publication_cannot_overwrite_a_newer_price(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = ArchiveS3()
+    key = f"data/forecasts/editions/{DAY}.json"
+    store.put_object(Bucket="test", Key=key, Body=previous_public_edition(DAY), IfNoneMatch="*")
+    publish(store, "smard", "DE-LU", [price("1")])
+    refresh_edition(store.client, "test", DAY)
+    store.now += timedelta(minutes=1)
+    publish(store, "smard", "DE-LU", [price("2")])
+    put = store.put_object
+
+    def race(**request: Any) -> None:
+        if request["Key"] == key:
+            monkeypatch.setattr(store, "put_object", put)
+            store.now += timedelta(minutes=1)
+            publish(store, "smard", "DE-LU", [price("3")])
+            refresh_edition(store.client, "test", DAY)
+        put(**request)
+
+    monkeypatch.setattr(store, "put_object", race)
+    updated = refresh_edition(store.client, "test", DAY)
+    assert updated and updated.points[0].actual == 3
+
+
+def test_backfill_upgrades_earlier_public_editions_and_reports_missing_dates(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    store = ArchiveS3()
+    key = f"data/forecasts/editions/{DAY}.json"
+    store.put_object(Bucket="test", Key=key, Body=previous_public_edition(DAY), IfNoneMatch="*")
+    publish(store, "smard", "DE-LU", [price("-1")])
+    monkeypatch.setattr(forecast_actuals.boto3, "client", lambda service: store)
+    args = ["--bucket", "test", "--from-date", str(DAY), "--through-date"]
+    assert forecast_actuals.main([*args, str(DAY)]) == 1
+    assert forecast_actuals.main([*args, str(DAY + timedelta(days=1))]) == 1
+    output = capsys.readouterr().out
+    assert f"{DAY}: 1/{len(MarketDay.on(DAY).intervals())} realised quarters published" in output
+    assert f"{DAY + timedelta(days=1)}: no witnessed forecast" in output
+    assert json.loads(store.objects[key])["points"][0]["actual"] == -1

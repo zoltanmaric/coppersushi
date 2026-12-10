@@ -16,6 +16,7 @@ flowchart LR
     versions -->|Check settings digest| terraform
     terraform -->|Provisions| resources["Private storage, ECR, Batch and roles"]
     terraform -->|Configures targets| schedule["Berlin Scheduler"]
+    terraform -->|Public deadline from release pin| website[("Website S3 · schedule.json")]
     schedule -->|Explicit pin and scheduled time| versions
     click bind "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/prepare_release.py"
     click terraform "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/main.tf"

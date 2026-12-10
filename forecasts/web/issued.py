@@ -8,11 +8,12 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
+from coppersushi.pipelines.market_data.data_sources.forecast_actuals import with_actuals
 from forecasts.inputs.input_types import Report
 from forecasts.market import BERLIN, cutoff
 from forecasts.operations.artifacts import MissingArtifact, ObjectPin
 from forecasts.operations.flow_inputs import settings_from_pin
-from forecasts.operations.jobs import read
+from forecasts.operations.observatory import public_edition
 from forecasts.operations.settings import Settings
 
 GROUP = "coppersushi-forecast-operations"
@@ -64,14 +65,12 @@ def collect(start: date, earlier_releases: dict[date, Path]) -> Report:
 def _edition(settings: Settings, day: date) -> Report:
     row: Report = {"date": day.isoformat(), "deadline": settings.deadline(day).isoformat()}
     try:
-        edition = read(settings, day)
+        forecast = public_edition(settings, day)
+        if settings.archive_bucket is None:
+            raise ValueError("Missing market archive for realised prices")
+        return with_actuals(boto3.client("s3"), settings.archive_bucket, forecast).model_dump(mode="json", exclude_unset=True)
     except (ValueError, OSError, BotoCoreError, ClientError) as error:
         row["error"] = f"Verification failed: {_diagnosis(error)}"
-    else:
-        receipt = edition["availability"]
-        row.update(issued=edition["issued_at"], observed=receipt["observed_at"],
-                   edition_sha256=receipt["edition_sha256"], fit=edition["run_id"],
-                   quantiles=edition["quantiles"], quarters=edition["quarters"])
     return row
 
 

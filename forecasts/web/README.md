@@ -54,21 +54,15 @@ and on-time first read. Each due date appears even if verification fails.
 The browser opens the latest day and can switch between the two methods.
 The export is a dated offline snapshot. Run the command again to include new issues.
 
-## Current pipeline graph
-
-How it works embeds the current Kedro registry on the hosted Observatory. The [publication workflow](../../.github/workflows/forecast-graphs.yml) builds its graph on pushes to main. The viewer links the revision it displays and reports when it serves the bundled graph. Offline exports carry their saved run graph.
-
-```mermaid
-flowchart LR
-    main["GitHub Actions · main"] -->|Export current registry| branch[("forecast-observatory-graphs · GitHub")]
-    build["Observatory publisher"] -->|Viewer and bundled registry| origin[("Private S3")]
-    origin -->|Via CloudFront| browser["How it works"]
-    branch -->|Graph and revision| browser
-```
-
 ## Public Observatory
 
-The direct route is `/forecasts`. After building the graph viewer, publish from the
+The public page at `/forecasts/` requests the latest due delivery day when it opens. The browser reads the Berlin publication time from `schedule.json` beside the dated editions. Release binding publishes that time from the same pin as the deadline check.
+The [witness publisher](../operations/README.md#publish-a-witnessed-forecast-to-the-observatory) writes each dated edition independently of the page build.
+The daily series contains one point per UTC quarter, with forecast quantiles by method and an optional realised price. The issued publisher aligns the observed DE–LU prices from the [market archive](../../coppersushi/pipelines/market_data/README.md). Historical exports use the prices recorded with the saved predictions. Both views use the same chart and table.
+
+How it works embeds the current pipeline registry. A [workflow](../../.github/workflows/forecast-graphs.yml) builds its graph on pushes to main. The viewer links the displayed revision and reports when it serves the bundled graph.
+
+After building the graph viewer, publish from the
 release checkout with `python -m forecasts.web.publish --run RUN_DIRECTORY --bucket WEBSITE_BUCKET`.
 Choose the baseline approved for public display. The command builds the page in a
 temporary directory, uploads a complete edition under a unique release prefix in `site/forecasts/`, then
@@ -81,9 +75,20 @@ and production state belong to the [site runbook](../../coppersushi/infra/lambda
 ```mermaid
 flowchart LR
     run["Verified historical run"] --> publisher["Observatory publisher"]
-    publisher -->|Page, graph and forecast data| site[("Website S3 bucket · site prefix")]
+    publisher -->|Page, graph and forecast data| site[("Website S3 bucket")]
     site -->|Published files| edge["CloudFront directory lookup"]
-    edge -->|/forecasts/| reader["Reader's browser"]
+    binding["Scheduled release binding"] -->|Publication time| site
+    witness["Forecast witness"] -->|Verified issue| series["Daily series publisher"]
+    series -->|Forecast and available actuals| site
+    workflow["GitHub Actions · main"] -->|Registry and revision| graphs[("GitHub graph branch")]
+    edge -->|Page, editions and clearing prices| reader["Reader's browser"]
+    graphs -->|Current pipelines| reader
+    collector["Market collector"] -->|Archive SMARD editions| archive[("Archived SMARD editions")]
+    archive -->|Archived price revisions| series
+    collector -->|Refresh observed prices| series
+    click collector "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/market_data/README.md"
+    click witness "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
+    click workflow "https://github.com/zoltanmaric/coppersushi/blob/main/.github/workflows/forecast-graphs.yml"
     click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
 ```

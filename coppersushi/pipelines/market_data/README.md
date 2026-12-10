@@ -34,6 +34,11 @@ flowchart TB
     Archive -->|Saved cooldown| Caller
     Caller -->|Response bytes, parsed rows or failure details| Writer
     Writer -->|Raw attempts, validated editions and diagnostics| Archive
+    Caller -->|After archiving SMARD| Actuals["Observatory price publisher"]
+    Actuals -->|Delivery day and SMARD policy| Resolver
+    Resolver -->|Observed DE–LU quarters| Actuals
+    Site -->|Witnessed forecast| Actuals
+    Actuals -->|Updated daily series| Site[("Prepared public data · S3")]
     Consumer -->|Delivery day, zones, cutoff and source policy| Resolver
     Archive -->|Receipts, eligible editions and diagnostics| Resolver
     Resolver -->|Quarter-hour prices and evidence, or failure reasons| Consumer
@@ -50,6 +55,15 @@ SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Bef
 
 1. Save the response with [`save_response`](data_sources/responses.py). It returns the receipt once the raw bytes are durable. A transport error goes through `save_failure`.
 2. Parse the bytes held by the caller. Pass the receipt and rows to [`publish_edition`](data_sources/editions.py). It validates the [price or spread schema](edition_models.py) and writes one immutable Parquet object. A retry with identical evidence preserves the original publication time.
+
+After a SMARD edition lands, the collector [refreshes the observed prices](data_sources/forecast_actuals.py) in the witnessed series at `/data/forecasts/editions/YYYY-MM-DD.json`. A correction replaces its quarter. An empty or partial poll preserves prices observed in earlier editions.
+
+To populate earlier issued dates or repair public actuals, run the publisher against the market archive. Set `MARKET_BUCKET` to the hosting stack’s `cache_bucket` output and use credentials with archive read and dated edition write access. The command reports dates without a witnessed forecast or observed prices and exits nonzero if any are missing.
+
+```sh
+python -m coppersushi.pipelines.market_data.data_sources.forecast_actuals \
+  --bucket "$MARKET_BUCKET" --from-date 2026-12-01 --through-date 2026-12-09
+```
 
 Use `read_editions(client, bucket, day, cutoff)` for the validated tables. S3 reports publication to the second, so the reader excludes objects written during the cutoff second.
 

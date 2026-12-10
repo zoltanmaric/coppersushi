@@ -23,12 +23,23 @@ def add_current_graphs(index: Path) -> None:
     index.write_text(html)
 
 
+def build_site(run: Path, site: Path) -> Path:
+    """Prepare the hosted page with live editions and lazy historical evidence."""
+    index = export(run, site)
+    add_current_graphs(index)
+    html = index.read_text()
+    history = '<script src="data.js" defer></script>'
+    if html.count(history) != 1:
+        raise ValueError("Expected one historical payload script in the Observatory template")
+    index.write_text(html.replace(history, '<link id="historical-payload" href="data.js"><meta name="forecast-editions" content="/data/forecasts/editions/">'))
+    return index
+
+
 def publish(run: Path, bucket: str) -> None:
     """Build from a verified run and publish only files produced by this build."""
     with TemporaryDirectory() as temporary:
         site = Path(temporary) / "site"
-        index = export(run, site)
-        add_current_graphs(index)
+        index = build_site(run, site)
         client = boto3.client("s3")
         release = f"releases/{uuid4().hex}/"
 

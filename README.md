@@ -90,8 +90,13 @@ flowchart TB
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
     operations -->|Edition and first-read receipt| reader["Forecast reader"]
     research -->|Verified historical run| web["Forecast Observatory publisher"]
-    web -->|Historical edition| website[("Website S3 · site/")]
-    website -->|Page and release files| edge["CloudFront directory lookup"]
+    web -->|Historical edition| website[("Website S3 bucket")]
+    reader -->|Witnessed forecast| series["Publish dated forecast series"]
+    series -->|Forecast and available actuals| website
+    collector["Market collector"] -->|Archive SMARD editions| inputs
+    inputs -->|Archived SMARD editions| series
+    collector -->|Refresh after archiving prices| series
+    website -->|Page, editions and clearing prices| edge["CloudFront directory lookup"]
     edge -->|Forecasts page URL| browser["Observatory reader"]
     actions["GitHub Actions · main"] -->|Export current registry| graphBranch[("forecast-observatory-graphs · GitHub")]
     graphBranch -->|Graph and revision| browser
@@ -101,6 +106,7 @@ flowchart TB
     click research "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md"
     click batch "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/README.md"
     click app "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/infra/aws/mlflow/README.md"
+    click collector "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/market_data/README.md"
     click reader "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
 ```
 

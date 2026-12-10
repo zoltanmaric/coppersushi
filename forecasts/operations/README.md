@@ -15,6 +15,34 @@ The configuration pin is a JSON object with S3 bucket, key, version ID and SHA-2
 With an MLflow App in the release settings, the monthly Batch job registers its verified bundle and checks the downloaded copy before assigning `champion`. The daily job resolves that alias and conditionally writes its numbered selection to `fits/selections/YYYY-MM-DD.json` before issuing. A retry or independent read uses that saved selection. The reader exposes it as `fit_receipt.registration`. A missing selection fails a registry-enabled read, witness or replay. S3-only editions use their monthly fit and original S3-only release pin.
 
 
+## Publish a witnessed forecast to the Observatory
+
+The scheduled daily witness publishes the verified price curves to the site's private S3 origin under `data/forecasts/editions/YYYY-MM-DD.json`. CloudFront serves the dated object to the Observatory. A date becomes public after the forecast reader verifies its exact edition and on-time first-read receipt. The public JSON contains model and reference quantiles, the fit ID, deadline, issue and witness times, and edition digest, along with available clearing prices matched by UTC interval. Forecast inputs, private fit records and workflow traces stay in the operations bucket.
+
+```mermaid
+flowchart LR
+    ops[("Operations S3")] -->|Edition, fit and receipt| witness["Independent Batch reader"]
+    witness -->|Verified issue| publisher["Daily series publisher"]
+    market["SMARD market collector"] -->|Refresh observed prices| publisher
+    publisher -->|Dated series| site[("Site origin · private S3")]
+    site -->|Verified edition JSON| cdn["CloudFront"]
+    cdn -->|Selected delivery day| page["Forecast Observatory"]
+    click witness "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
+    click cdn "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
+    click page "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
+```
+
+[Site hosting](../../coppersushi/infra/lambda/README.md) · [Observatory](../web/README.md)
+
+The [forecast deployment](../infra/aws/README.md) grants the witness role conditional writes and reads on the dated public objects in the site's market archive bucket. Apply that IAM change before binding a daily flow built with the publisher. The independent deadline check verifies the forecast and receipt without publishing. A failed public write is reported as an Observatory failure after forecast validation. Retry publication from the immutable receipt, including after the deadline. A refresh preserves the verified forecast and replaces the observed prices from the archive.
+
+To publish earlier witnessed editions or repair an interrupted publication, supply the original release pin for a contiguous range of delivery dates. Repeat for each release. When upgrading a previously immutable public file, invalidate its dated CloudFront path after backfill so clients receive the combined series. An invalid or missing edition stops at the affected date.
+
+```sh
+pixi run --locked -e runtime python -m forecasts.operations.observatory \
+  --config-pin "$CONFIG_PIN" --from-date 2026-12-05 --through-date 2026-12-05
+```
+
 ## Approve a training method
 
 For a live MLflow release, give `stage` an owner-authored JSON file using `--method-approval`. Include `config_sha256` for the exact config file, `image_digest` for the retained release image, `historical_comparison` and `staging_run` references, and the owner’s `decision`. Staging retains the approval in S3. Registration packages the frozen archive reference and a reusable example for the numbered version. A failed validation retains the issuer diagnostic in the dated attempt. Release binding and promotion check both hashes. A registry-enabled historical replay uses its own collection. To seed an empty live registry for a month with witnessed forecasts, or with a fit from an older image, include a `seed` with its exact `fit_receipt.fit` object pin, the witnessed `delivery_date` and the receipt’s `edition_sha256` in the same approval. The seed must match the month and configured inputs. The workflow compares the new issuer against that witnessed forecast using its frozen price evidence. The workflow replays and validates the numbered registration in the new release before assigning the alias.
