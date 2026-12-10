@@ -110,3 +110,12 @@ def test_leaderboard_weights_all_quarters_and_keeps_cap_directions_separate(inte
         ("line", None, 75.0, 2), ("cap:PL", "export", 15.0, 1), ("cap:PL", "import", 5.0, 1),
     ]
     assert shadow_price_leaderboard([first, {"index": 1, "label": "00:15 CET", "error": "missing"}]) is None
+
+
+def test_leaderboard_withholds_ranking_for_unpublished_cap_attribution(interval: Interval) -> None:
+    complete = make_evidence(interval)
+    interval["caps"] = []
+    interval["notes"] = ["Poland cap attribution unavailable for this interval."]
+    provisional = make_evidence(interval)
+    assert provisional["notes"] == interval["notes"]
+    assert shadow_price_leaderboard([complete, provisional]) is None

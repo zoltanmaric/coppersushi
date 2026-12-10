@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 SITE = "https://coppersushi.121gigawatts.org"
+MISSING_CAP_NOTE = "Poland cap attribution unavailable for this interval."
 MARKET_TZ = ZoneInfo("Europe/Brussels")
 CONTRACT = Path(__file__).resolve().parents[4] / "coppersushi/frontend/pages/cnec/data/contracts.json"
 
@@ -256,6 +257,8 @@ def shadow_price_leaderboard(
     for interval in intervals:
         if "error" in interval:
             return None
+        if MISSING_CAP_NOTE in interval["notes"]:
+            return None
         for asset in interval["assets"]:
             shadow_price = asset["shadow_price_eur_per_mwh"]
             if shadow_price == 0:
@@ -316,7 +319,7 @@ def main() -> int:
         print(f"{day}: publication unavailable or invalid for the delivery day: {error}", file=sys.stderr)
         return 1
     print(json.dumps(evidence, ensure_ascii=False, allow_nan=False))
-    return int(any("error" in interval for interval in evidence["intervals"]))
+    return int(evidence["shadow_price_leaderboard"] is None)
 
 
 if __name__ == "__main__":
