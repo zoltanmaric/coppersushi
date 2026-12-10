@@ -177,18 +177,11 @@ Once the server starts, the web app will be available at http://localhost:8050
 
 ### Market Data
 
-The CNEC view uses JAO constraints and day-ahead prices from the shared market
-archive. The publisher labels zones with prices derived from JAO border spreads.
-Prepare a complete archived day before browsing:
-
-```sh
-pixi run --locked python -m coppersushi.pipelines.cnec.data_sources.bundles "$DELIVERY_DATE" --archive-bucket "$COPPERSUSHI_CACHE_BUCKET" --directory coppersushi/data/browser
-```
-
-Preparation resolves elements through the [grid catalog](coppersushi/pipelines/grid/README.md).
-Incomplete upstream publications remain unpublished; missing element locations are
-explicit in the prepared data. See [publication](coppersushi/pipelines/cnec/README.md)
-for the file contract and [deployment](coppersushi/infra/lambda/README.md) for S3 delivery.
+The publisher prepares JAO constraints and day-ahead prices from the shared market
+archive. It labels zones with prices derived from JAO border spreads. To prepare
+a day locally or publish it to S3, see the
+[prepared CNEC data runbook](coppersushi/infra/lambda/README.md#prepared-cnec-data).
+The [CNEC pipeline](coppersushi/pipelines/cnec/README.md) owns the publication contract.
 
 ## Running the Tests
 ```bash
