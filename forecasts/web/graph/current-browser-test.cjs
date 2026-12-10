@@ -3,7 +3,52 @@ const assert = require("node:assert/strict");
 const {execFileSync} = require("node:child_process");
 const {chromium} = require("playwright");
 
-async function verify(url) {
+async function verifyHosted(browser, url, graph) {
+  const page = await browser.newPage();
+  const host = "https://coppersushi.121gigawatts.org";
+  const revision = "f".repeat(40);
+  let mode = "published";
+  await page.route(host + "/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const source = await page.request.get(new URL(path, url).href);
+    await route.fulfill({response: source});
+  });
+  await page.route("https://raw.githubusercontent.com/**", route => {
+    const payload = mode === "malformed"
+      ? {...graph, pipelines: {backtest: null}}
+      : {...graph, code_revision: revision};
+    return route.fulfill({status: mode === "offline" ? 503 : 200, json: payload,
+      headers: {"access-control-allow-origin": "*"}});
+  });
+  let main = revision;
+  await page.route("https://api.github.com/**", route => route.fulfill({
+    body: main, headers: {"access-control-allow-origin": "*"},
+  }));
+  const frame = page.frameLocator(".forecast-pipeline-frame");
+  const ready = frame.locator("#pipeline:not(:disabled)");
+  const status = frame.locator("#status");
+  const link = frame.locator("#revision");
+  async function load() {
+    await page.goto(host + "/index.html#trace");
+    await ready.waitFor();
+    await frame.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
+  }
+  await load();
+  assert((await link.getAttribute("href")).endsWith(revision));
+  main = "e".repeat(40);
+  await load();
+  await status.getByText("Main is at eeeeeeee", {exact: false}).waitFor();
+  for (const [fallback, reason] of [["offline", "HTTP 503"], ["malformed", "Invalid topology"]]) {
+    mode = fallback;
+    await load();
+    assert((await link.getAttribute("href")).endsWith(graph.code_revision));
+    assert((await status.innerText()).includes(reason));
+  }
+  await page.close();
+  console.log("Hosted embed rendered current, stale and bundled fallback graphs");
+}
+
+async function verify(url, hosted) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -37,8 +82,9 @@ async function verify(url) {
       }
     }
     assert.deepEqual(errors, []);
+    if (hosted) await verifyHosted(browser, url, graph);
     console.log("Rendered " + names.length + " registered pipelines at both widths for " + revision);
   } finally { await browser.close(); }
 }
 
-verify(process.argv[2]).catch(error => { console.error(error); process.exitCode = 1; });
+verify(process.argv[2], process.argv.includes("--hosted")).catch(error => { console.error(error); process.exitCode = 1; });

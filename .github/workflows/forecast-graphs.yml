@@ -37,11 +37,13 @@ jobs:
       - name: Publish graph for main
         run: |
           branch=forecast-observatory-graphs
-          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${main_ref%%$'\t'*}" != "$GITHUB_SHA" ]]; then
             echo "A newer main revision is due for publication."
             exit 0
           fi
-          if git ls-remote --exit-code origin "refs/heads/$branch"; then
+          graph_ref=$(git ls-remote origin "refs/heads/$branch")
+          if [[ -n "$graph_ref" ]]; then
             git fetch --depth=1 origin "refs/heads/$branch"
             git checkout --detach FETCH_HEAD
           else

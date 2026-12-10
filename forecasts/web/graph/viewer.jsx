@@ -11,9 +11,6 @@ const options = {
 
 window.forecastVizVersion = dependencies["@quantumblack/kedro-viz"];
 
-let root;
-
 window.renderForecastGraph = (element, data) => {
-  root ??= createRoot(element);
-  root.render(<KedroViz key={data.selected_pipeline} data={data} options={options} />);
+  createRoot(element).render(<KedroViz data={data} options={options} />);
 };
