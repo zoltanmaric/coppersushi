@@ -269,7 +269,8 @@ def _email(transition: _Transition, *, test: bool) -> tuple[str, str]:
     name = f"{publisher} {evidence.zone} {evidence.delivery_day}"
     when = evidence.observed_at.astimezone(_MARKET_TZ).strftime("%Y-%m-%d %H:%M:%S %Z")
     description = evidence.diagnostic or "The archive contains a complete edition for this scope."
-    label = f"TEST {transition.status}" if test else transition.status
+    subject_status = "TRIGGERED" if transition.status == "ALARM" else transition.status
+    label = f"TEST {subject_status}" if test else subject_status
     return f"[{label}] {name}", (
         f"{name}\n{transition.status} at {when}\n\n"
         f"{description}\n\nEvidence {evidence.evidence_id}\nTransition {transition.transition_id}"

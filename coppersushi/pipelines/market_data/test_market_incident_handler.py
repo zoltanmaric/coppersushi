@@ -160,7 +160,7 @@ def test_one_alarm_and_verified_recovery(services: tuple[IncidentTable, EmailTop
     assert stream(first, second) == {"batchItemFailures": []}
     stream(first, second)
     alarm, recovered = sns.outbox
-    assert alarm[0].startswith("[ALARM]")
+    assert alarm[0].startswith("[TRIGGERED]")
     assert recovered[0].startswith("[RECOVERED]")
     assert f"{zone} {DAY}" in alarm[0] and f"{zone} {DAY}" in recovered[0]
     assert failure["evidence_id"] in alarm[1]
@@ -196,7 +196,7 @@ def test_delivery_retries_and_respects_the_previous_email(services: tuple[Incide
     assert stream(recovered, alarm) == {"batchItemFailures": []}
     scope, record = recovered
     alerts.notify({"scope": scope, "record": record}, None)
-    assert [subject.split()[0] for subject, _ in sns.outbox] == ["[ALARM]", "[RECOVERED]"]
+    assert [subject.split()[0] for subject, _ in sns.outbox] == ["[TRIGGERED]", "[RECOVERED]"]
 
 def test_staged_emails_use_an_isolated_test_scope(services: tuple[IncidentTable, EmailTopic]) -> None:
     table, sns = services
@@ -208,7 +208,7 @@ def test_staged_emails_use_an_isolated_test_scope(services: tuple[IncidentTable,
     assert not live[0].startswith("test/")
     assert stream(first, second, live) == {"batchItemFailures": []}
     assert [subject.split("]")[0] for subject, _ in sns.outbox] == [
-        "[TEST ALARM", "[TEST RECOVERED", "[ALARM",
+        "[TEST TRIGGERED", "[TEST RECOVERED", "[TRIGGERED",
     ]
 
 
@@ -220,7 +220,7 @@ def test_delayed_complete_edition_closes_incident_before_newer_failure(services:
     apply(first, third, second, second, first)
     assert len(table.transitions()) == 3
     assert stream(*table.transitions()) == {"batchItemFailures": []}
-    assert [subject.split()[0] for subject, _ in sns.outbox] == ["[ALARM]", "[RECOVERED]", "[ALARM]"]
+    assert [subject.split()[0] for subject, _ in sns.outbox] == ["[TRIGGERED]", "[RECOVERED]", "[TRIGGERED]"]
     assert third["evidence_id"] in sns.outbox[-1][1]
 
 def test_concurrent_sender_cannot_publish_the_same_transition(services: tuple[IncidentTable, EmailTopic]) -> None:
