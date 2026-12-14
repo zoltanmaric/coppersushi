@@ -13,7 +13,7 @@ from forecasts.provenance import ROOT
 
 NAMES = (PipelineName.BACKTEST, PipelineName.TRAINING, PipelineName.INFERENCE)
 GRAPH_DIR = Path(__file__).parent / "graph"
-BUNDLE = ("viewer.js", "viewer.css", "viewer.js.LEGAL.txt", "LICENSE.md", "COPYING.txt")
+BUNDLE = ("embed.js", "viewer.js", "viewer.css", "viewer.js.LEGAL.txt", "LICENSE.md", "COPYING.txt")
 
 
 class RegistryGraphs(TypedDict):
@@ -72,7 +72,7 @@ def _named_graphs(names: tuple[PipelineName, ...] | None = NAMES) -> RegistryGra
     from kedro_viz.server import populate_data  # type: ignore[import-untyped]
 
     viz_version = version("kedro-viz")
-    expected = json.loads((GRAPH_DIR / "package.json").read_text())["dependencies"]["@quantumblack/kedro-viz"]
+    expected = json.loads((GRAPH_DIR / "package-lock.json").read_text())["packages"]["node_modules/@quantumblack/kedro-viz"]["version"]
     if viz_version != expected:
         raise ValueError(f"Graph export needs Kedro-Viz {expected}, found {viz_version}")
     catalog, pipelines, _ = load_data(ROOT / "forecasts", env="base", package_name="forecasts")

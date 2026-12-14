@@ -26,14 +26,18 @@
     return;
   }
   status.textContent = "Declared calculation · Kedro-Viz " + page.viz_version;
-  const stylesheet = document.createElement("link");
-  stylesheet.rel = "stylesheet";
-  stylesheet.href = "graph/viewer.css";
   const script = document.createElement("script");
-  script.src = "graph/viewer.js";
+  script.src = "graph/embed.js";
   const fail = () => { status.textContent = "Unable to load the graph viewer. Copy the complete saved-run export."; };
-  stylesheet.onerror = script.onerror = fail;
-  stylesheet.onload = () => document.head.append(script);
-  script.onload = () => window.renderForecastGraph(document.getElementById("graph"), graph);
-  document.head.append(stylesheet);
+  script.onerror = fail;
+  const container = document.getElementById("graph");
+  script.onload = () => KedroEmbed.mount(container, {
+    options: {
+      theme: getComputedStyle(container).colorScheme === "dark" ? "dark" : "light",
+      display: {globalNavigation: false, metadataPanel: false, exportBtn: false},
+    },
+    load: () => graph,
+    onError: fail,
+  });
+  document.head.append(script);
 })();
