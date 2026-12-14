@@ -918,3 +918,7 @@ Documented [who runs the coupled auction](flow-based-market-coupling.md#who-runs
 ## [2026-12-14] ingest | EPEX matched curves
 
 [Flow-based market coupling](flow-based-market-coupling.md) explains why published curves alone cannot replay the auction after a RAM change.
+
+## [2026-12-14] ingest | Dutch hourly curve adjustment
+
+[Market coupling](flow-based-market-coupling.md) distinguishes reversing a net trade shift from recovering block bids.
