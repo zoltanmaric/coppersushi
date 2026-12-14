@@ -922,3 +922,7 @@ Documented [who runs the coupled auction](flow-based-market-coupling.md#who-runs
 ## [2026-12-14] ingest | Dutch hourly curve adjustment
 
 [Market coupling](flow-based-market-coupling.md) distinguishes reversing a net trade shift from recovering block bids.
+
+## [2026-12-14] ingest | Day-ahead block files
+
+[Market coupling](flow-based-market-coupling.md) links the EPEX specification for submitted blocks and execution outcomes.
