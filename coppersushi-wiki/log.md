@@ -914,3 +914,15 @@ The locked mypy task discovers repository Python, including tests and project-ow
 ## [2026-12-11] ingest | Day-ahead auction and price provenance
 
 Documented [who runs the coupled auction](flow-based-market-coupling.md#who-runs-the-day-ahead-auction) and [how its Germany–Luxembourg price reaches the forecast archive](price-forecasting/data-sources.md#prices).
+
+## [2026-12-14] ingest | EPEX matched curves
+
+[Flow-based market coupling](flow-based-market-coupling.md) explains why published curves alone cannot replay the auction after a RAM change.
+
+## [2026-12-14] ingest | Dutch hourly curve adjustment
+
+[Market coupling](flow-based-market-coupling.md) distinguishes reversing a net trade shift from recovering block bids.
+
+## [2026-12-14] ingest | Day-ahead block files
+
+[Market coupling](flow-based-market-coupling.md) links the EPEX specification for submitted blocks and execution outcomes.

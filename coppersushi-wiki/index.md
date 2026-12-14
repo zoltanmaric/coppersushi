@@ -62,6 +62,7 @@
 - [literature/sdac-allocation-constraints-2026.md](literature/sdac-allocation-constraints-2026.md) — April 2026 Europe-wide inventory: Poland alone has an aggregate net-position cap; cable ramping and line sets are separate
 - [literature/core-da-ccm-explanatory-note.md](literature/core-da-ccm-explanatory-note.md) — Core TSOs' explanatory note on the flow-based capacity calculation methodology, June 2018, with what the amendments changed
 - [literature/jao-core-publication-handbook.md](literature/jao-core-publication-handbook.md) — JAO's Core publication handbook v1.8 and v2.2: columns, publication times, country caps and FB/LTA scaling
+- [EPEX aggregated curves](literature/epex-aggregated-curves.md) — matched volumes and limits of the chart
 - [literature/euphemia-public-description.md](literature/euphemia-public-description.md) — the NEMOs' EUPHEMIA public description, Dec 2025: objective, network models, order types, algorithm
 
 ## Raw sources (immutable)
