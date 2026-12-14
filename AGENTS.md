@@ -94,6 +94,8 @@ When a local Docker task needs disk space, you may run `docker image prune --for
 
 [Rule provenance](../../zaprega-wiki/sources/rule-provenance.md#remove-dangling-docker-images)
 
+Before building a new solution, check how the repository handles similar tasks. Start with the root and component READMEs and follow the documented command or code path. Reuse what works and identify the specific gap before adding another approach.
+
 When naming or changing a domain concept, consult the component vocabulary linked from its README. Keep settled terms and relationships in the existing vocabulary. When they need a home, use an ONTOLOGY.md beside the component README and link it there. Give each concept a heading, define what one instance represents, and link to the owning contract for exact rules.
 
 Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
