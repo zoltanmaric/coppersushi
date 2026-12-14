@@ -914,3 +914,7 @@ The locked mypy task discovers repository Python, including tests and project-ow
 ## [2026-12-11] ingest | Day-ahead auction and price provenance
 
 Documented [who runs the coupled auction](flow-based-market-coupling.md#who-runs-the-day-ahead-auction) and [how its Germany–Luxembourg price reaches the forecast archive](price-forecasting/data-sources.md#prices).
+
+## [2026-12-14] design | Local preview discovery
+
+Recorded the [Observatory preview failure](rule-provenance.md) and linked browser verification to [Local development](../README.md#local-development).
