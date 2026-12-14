@@ -7,3 +7,8 @@ export function fetch(input, options) {
   }
   return globalThis.fetch(input, options);
 }
+
+// Viz 12.6 mounts BrowserRouter even with globalNavigation disabled. It keeps
+// its own route state, so discard writes only inside the esbuild viewer bundle.
+const viewerHistory = {pushState() {}, replaceState() {}, go() {}};
+export {viewerHistory as "window.history"};

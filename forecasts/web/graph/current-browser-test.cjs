@@ -29,10 +29,12 @@ async function verifyHosted(browser, url, graph) {
   const link = page.locator("#graph-revision");
   let navigation = 0;
   async function load() {
-    await page.goto(host + `/index.html?scenario=${++navigation}#trace`);
+    const deepLink = host + `/index.html?scenario=${++navigation}#trace`;
+    await page.goto(deepLink);
     await page.locator("#current-graph").scrollIntoViewIfNeeded();
     await ready.waitFor();
     await page.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
+    assert.equal(page.url(), deepLink);
   }
   await load();
   assert((await link.getAttribute("href")).endsWith(revision));
@@ -64,8 +66,14 @@ async function verify(url, hosted) {
     assert.equal(graph.code_revision, revision);
     const names = Object.keys(graph.pipelines);
     for (const width of [1200, 390]) {
+      await page.goto("about:blank");
       await page.setViewportSize({width, height: 800});
-      await page.goto(url);
+      const history = new URL(url);
+      history.hash = "explore";
+      await page.goto(history.href);
+      await page.locator("#explore:visible").waitFor();
+      assert.equal(await page.locator('script[src$="/viewer.js"]').count(), 0);
+      await page.locator('[data-view="trace"]').click();
       await page.locator("#current-graph").scrollIntoViewIfNeeded();
       assert.equal(page.frames().length, 1);
       const documentRoot = await page.locator("html").elementHandle();
@@ -85,9 +93,22 @@ async function verify(url, hosted) {
             nodes.some(node => node.getBoundingClientRect().width > 0);
         }, operations);
         assert(await documentRoot.evaluate(root => root.isConnected));
+        assert.equal(page.url(), url);
         assert.equal(await selector.inputValue(), name);
         assert.equal(await page.locator("#graph-status:visible").count(), 0);
       }
+      await page.locator('[data-view="explore"]').click();
+      await page.locator("#explore:visible").waitFor();
+      await page.goBack();
+      await page.locator("#current-graph .pipeline-flowchart__nodes .pipeline-node").first().waitFor();
+      assert.equal(page.url(), url);
+      await page.goForward();
+      await page.locator("#explore:visible").waitFor();
+      await page.goBack();
+      await page.reload();
+      await page.locator("#current-graph").scrollIntoViewIfNeeded();
+      await page.locator("#current-graph .pipeline-flowchart__nodes .pipeline-node").first().waitFor();
+      assert.equal(page.url(), url);
     }
     assert.deepEqual(errors, []);
     if (hosted) await verifyHosted(browser, url, graph);

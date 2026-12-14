@@ -2,7 +2,7 @@
   "name": "forecast-observatory-graph",
   "private": true,
   "scripts": {
-    "build": "esbuild viewer.jsx --external:./graph-worker.js --define:jest=undefined --inject:offline-fetch.js --bundle --minify --format=iife --define:process.env.NODE_ENV='\"production\"' --outfile=dist/viewer.js --legal-comments=linked && cp node_modules/@quantumblack/kedro-viz/LICENSE.md node_modules/@quantumblack/kedro-viz/COPYING.txt dist/"
+    "build": "esbuild viewer.jsx --external:./graph-worker.js --define:jest=undefined --inject:viewer-environment.js --bundle --minify --format=iife --define:process.env.NODE_ENV='\"production\"' --outfile=dist/viewer.js --legal-comments=linked && cp node_modules/@quantumblack/kedro-viz/LICENSE.md node_modules/@quantumblack/kedro-viz/COPYING.txt dist/"
   },
   "dependencies": {
     "@quantumblack/kedro-viz": "12.6.0",

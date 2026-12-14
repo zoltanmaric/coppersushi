@@ -67,8 +67,13 @@
       revision.textContent = `Published graph · Git ${code_revision.slice(0, 8)} ↗`;
       revision.href = `https://github.com/zoltanmaric/coppersushi/commit/${code_revision}`;
       for (const name of names) selector.add(new Option(name.replaceAll("_", " "), name));
-      const render = window.renderForecastGraph(container, pipelines[selector.value]);
-      selector.addEventListener("change", () => render(pipelines[selector.value]));
+      // Viz cannot measure a graph under display:none. Keep the selection across views.
+      const trace = container.closest(".view");
+      const selectedGraph = () => trace.hidden ? null : pipelines[selector.value];
+      const render = window.renderForecastGraph(container, selectedGraph());
+      const update = () => render(selectedGraph());
+      selector.addEventListener("change", update);
+      new MutationObserver(update).observe(trace, {attributeFilter: ["hidden"]});
       selector.disabled = false;
       status.hidden = !remoteFailure;
       if (remoteFailure) status.textContent = `Showing the site build. Main graph: ${remoteFailure}`;
