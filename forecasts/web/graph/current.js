@@ -1,6 +1,15 @@
-(async () => {
-  const selector = document.querySelector("#pipeline");
-  const status = document.querySelector("#status");
+(() => {
+  const base = document.currentScript.src;
+  const container = document.querySelector("#current-graph");
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    initialize();
+  });
+  observer.observe(container);
+
+  const selector = document.querySelector("#current-pipeline");
+  const status = document.querySelector("#graph-status");
   async function load(url) {
     const response = await fetch(url, {cache: "no-cache"});
     if (!response.ok) throw new Error(`Graph request returned HTTP ${response.status}.`);
@@ -21,59 +30,67 @@
     }
     return graph;
   }
-  try {
-    let graph;
-    let remoteFailure;
-    const hosted = location.hostname === "coppersushi.121gigawatts.org";
-    if (hosted) {
-      try {
-        graph = await load("https://raw.githubusercontent.com/zoltanmaric/coppersushi/forecast-observatory-graphs/current.json");
-      } catch (error) {
-        remoteFailure = error.message;
-      }
-    }
-    if (!graph) {
-      try {
-        graph = await load("current.json");
-      } catch (error) {
-        if (remoteFailure) throw new Error(`Main graph: ${remoteFailure} Bundled graph: ${error.message}`);
-        throw error;
-      }
-    }
-    const {code_revision, pipelines} = graph;
-    const names = Object.keys(pipelines);
-    const revision = document.querySelector("#revision");
-    revision.textContent = `Published graph · Git ${code_revision.slice(0, 8)} ↗`;
-    revision.href = `https://github.com/zoltanmaric/coppersushi/commit/${code_revision}`;
-    for (const name of names) selector.add(new Option(name.replaceAll("_", " "), name));
-    const initial = new URLSearchParams(location.search).get("pid");
-    if (Object.hasOwn(pipelines, initial)) selector.value = initial;
-    window.renderForecastGraph(document.querySelector("#graph"), pipelines[selector.value]);
-    // A fresh iframe document gives each graph its own Kedro-Viz layout worker.
-    selector.addEventListener("change", () => {
-      location.replace(`?${new URLSearchParams({pid: selector.value})}`);
-    });
-    selector.disabled = false;
-    status.hidden = !remoteFailure;
-    if (remoteFailure) status.textContent = `Showing the site build. Main graph: ${remoteFailure}`;
-    if (hosted && !remoteFailure) {
-      // Compare with main so a missed or delayed publication is visible to the reader.
-      try {
-        const response = await fetch("https://api.github.com/repos/zoltanmaric/coppersushi/commits/main",
-          {headers: {Accept: "application/vnd.github.sha"}, cache: "no-cache"});
-        if (!response.ok) throw new Error("Revision check unavailable");
-        const head = (await response.text()).trim();
-        if (!/^[a-f0-9]{40}$/.test(head)) throw new Error("Unknown revision");
-        if (head !== code_revision) {
-          status.hidden = false;
-          status.textContent = `Main is at ${head.slice(0, 8)}. The published graph is from an earlier revision.`;
+
+  async function initialize() {
+    try {
+      const css = document.createElement("link");
+      css.rel = "stylesheet";
+      css.href = new URL("viewer.css", base);
+      const script = document.createElement("script");
+      script.src = new URL("viewer.js", base);
+      await Promise.all([css, script].map(asset => new Promise((resolve, reject) => {
+        asset.onload = resolve;
+        asset.onerror = () => reject(Error("Unable to load the graph viewer."));
+        document.head.append(asset);
+      })));
+      let graph;
+      let remoteFailure;
+      const hosted = location.hostname === "coppersushi.121gigawatts.org";
+      if (hosted) {
+        try {
+          graph = await load("https://raw.githubusercontent.com/zoltanmaric/coppersushi/forecast-observatory-graphs/current.json");
+        } catch (error) {
+          remoteFailure = error.message;
         }
-      } catch {
-        status.hidden = false;
-        status.textContent = "The latest main revision could not be checked.";
       }
+      if (!graph) {
+        try {
+          graph = await load(new URL("current.json", base));
+        } catch (error) {
+          if (remoteFailure) throw new Error(`Main graph: ${remoteFailure} Bundled graph: ${error.message}`);
+          throw error;
+        }
+      }
+      const {code_revision, pipelines} = graph;
+      const names = Object.keys(pipelines);
+      const revision = document.querySelector("#graph-revision");
+      revision.textContent = `Published graph · Git ${code_revision.slice(0, 8)} ↗`;
+      revision.href = `https://github.com/zoltanmaric/coppersushi/commit/${code_revision}`;
+      for (const name of names) selector.add(new Option(name.replaceAll("_", " "), name));
+      const render = window.renderForecastGraph(container, pipelines[selector.value]);
+      selector.addEventListener("change", () => render(pipelines[selector.value]));
+      selector.disabled = false;
+      status.hidden = !remoteFailure;
+      if (remoteFailure) status.textContent = `Showing the site build. Main graph: ${remoteFailure}`;
+      if (hosted && !remoteFailure) {
+        // Compare with main so a missed or delayed publication is visible to the reader.
+        try {
+          const response = await fetch("https://api.github.com/repos/zoltanmaric/coppersushi/commits/main",
+            {headers: {Accept: "application/vnd.github.sha"}, cache: "no-cache"});
+          if (!response.ok) throw new Error("Revision check unavailable");
+          const head = (await response.text()).trim();
+          if (!/^[a-f0-9]{40}$/.test(head)) throw new Error("Unknown revision");
+          if (head !== code_revision) {
+            status.hidden = false;
+            status.textContent = `Main is at ${head.slice(0, 8)}. The published graph is from an earlier revision.`;
+          }
+        } catch {
+          status.hidden = false;
+          status.textContent = "The latest main revision could not be checked.";
+        }
+      }
+    } catch (error) {
+      status.textContent = `Unable to load the forecast pipelines. ${error.message}`;
     }
-  } catch (error) {
-    status.textContent = `Unable to load the forecast pipelines. ${error.message}`;
   }
 })();

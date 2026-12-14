@@ -10,7 +10,7 @@ async function verifyHosted(browser, url, graph) {
   let mode = "published";
   await page.route(host + "/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    const source = await page.request.get(new URL(path, url).href);
+    const source = await page.request.get(new URL("." + path, url).href);
     await route.fulfill({response: source});
   });
   await page.route("https://raw.githubusercontent.com/**", route => {
@@ -24,15 +24,15 @@ async function verifyHosted(browser, url, graph) {
   await page.route("https://api.github.com/**", route => route.fulfill({
     body: main, headers: {"access-control-allow-origin": "*"},
   }));
-  const frame = page.frameLocator(".forecast-pipeline-frame");
-  const ready = frame.locator("#pipeline:not(:disabled)");
-  const status = frame.locator("#status");
-  const link = frame.locator("#revision");
+  const ready = page.locator("#current-pipeline:not(:disabled)");
+  const status = page.locator("#graph-status");
+  const link = page.locator("#graph-revision");
   let navigation = 0;
   async function load() {
     await page.goto(host + `/index.html?scenario=${++navigation}#trace`);
+    await page.locator("#current-graph").scrollIntoViewIfNeeded();
     await ready.waitFor();
-    await frame.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
+    await page.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
   }
   await load();
   assert((await link.getAttribute("href")).endsWith(revision));
@@ -54,33 +54,39 @@ async function verify(url, hosted) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     page.on("requestfailed", request => errors.push(request.url()));
-    const graph = await (await page.request.get(new URL("current.json", url).href)).json();
+    const graph = await (await page.request.get(new URL("graph/current.json", url).href)).json();
     const revision = execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim();
     assert.equal(graph.code_revision, revision);
     const names = Object.keys(graph.pipelines);
     for (const width of [1200, 390]) {
       await page.setViewportSize({width, height: 800});
       await page.goto(url);
-      const selector = page.locator("#pipeline:not(:disabled)");
+      await page.locator("#current-graph").scrollIntoViewIfNeeded();
+      assert.equal(page.frames().length, 1);
+      const documentRoot = await page.locator("html").elementHandle();
+      const selector = page.locator("#current-pipeline:not(:disabled)");
       await selector.waitFor();
       assert.deepEqual(await selector.locator("option").evaluateAll(options => options.map(o => o.value)), names);
-      assert.equal(await page.locator("#revision").getAttribute("href"),
+      assert.equal(await page.locator("#graph-revision").getAttribute("href"),
         "https://github.com/zoltanmaric/coppersushi/commit/" + revision);
-      for (const name of names) {
+      for (const name of [...names, names[0]]) {
         await selector.selectOption(name);
-        await page.waitForURL(u => u.searchParams.get("pid") === name);
-        await selector.waitFor();
-        const nodes = page.locator(".pipeline-flowchart__nodes .pipeline-node");
-        await nodes.first().waitFor();
-        const expected = new Set(graph.pipelines[name].nodes.map(node => node.id));
-        const ids = await nodes.evaluateAll(elements => elements.map(el => el.dataset.id));
-        assert(ids.some(id => expected.has(id)), "Missing pipeline nodes for " + name);
+        const operations = graph.pipelines[name].modular_pipelines.__root__.children
+          .filter(node => ["task", "modularPipeline"].includes(node.type)).map(node => node.id);
+        assert(operations.length, name);
+        await page.waitForFunction(ids => {
+          const nodes = [...document.querySelectorAll("#current-graph .pipeline-flowchart__nodes .pipeline-node")];
+          return ids.every(id => nodes.some(node => node.dataset.id === id)) &&
+            nodes.some(node => node.getBoundingClientRect().width > 0);
+        }, operations);
+        assert(await documentRoot.evaluate(root => root.isConnected));
         assert.equal(await selector.inputValue(), name);
-        assert.equal(await page.locator("#status:visible").count(), 0);
+        assert.equal(await page.locator("#graph-status:visible").count(), 0);
       }
     }
     assert.deepEqual(errors, []);

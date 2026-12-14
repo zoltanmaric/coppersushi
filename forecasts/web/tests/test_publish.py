@@ -55,7 +55,7 @@ def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
 
     graphs.assert_called()
     assert '<template id="current-forecast-graphs">' not in objects[entry]
-    assert 'graph/current.html' in objects[entry]
+    assert 'graph/current.js' in objects[entry]
     published = Links()
     published.feed(objects[entry])
     for original, url in zip(links.urls, published.urls, strict=True):

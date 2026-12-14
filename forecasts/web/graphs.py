@@ -53,8 +53,7 @@ def publish_current_graphs(output: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     for name in BUNDLE:
         shutil.copyfile(GRAPH_DIR / "dist" / name, target / name)
-    for name in ("current.html", "current.js", "current.css"):
-        shutil.copyfile(GRAPH_DIR / name, target / name)
+    shutil.copyfile(GRAPH_DIR / "current.js", target / "current.js")
     (target / "current.json").write_text(json.dumps(graph, allow_nan=False, separators=(",", ":")))
 
 

@@ -131,7 +131,7 @@ th {
   align-items: end;
   gap: 8px;
 }
-label {
+label:not(:where(#current-graph *)) {
   font-size: 11px;
   color: var(--muted);
   display: block;
@@ -148,7 +148,7 @@ input[type="date"] {
   padding: 9px 30px 9px 10px;
   min-height: 40px;
 }
-button,
+button:not(:where(#current-graph *)),
 .button-link {
   font: 13px system-ui;
   color: var(--ink);
@@ -167,7 +167,7 @@ button:disabled {
   opacity: 0.35;
   cursor: default;
 }
-button:hover:not(:disabled),
+button:hover:not(:disabled, :where(#current-graph *)),
 .button-link:hover {
   background: var(--soft);
 }
@@ -664,7 +664,7 @@ button.sort-column {
 .statement em { font-weight: 650; font-style: normal; }
 .metric-value { color: #dec5ff; }
 .verdict { border-left-color: var(--gold); }
-select, input[type="date"], button, .button-link { background: var(--surface); }
+select, input[type="date"], button:not(:where(#current-graph *)), .button-link { background: var(--surface); }
 input { accent-color: var(--accent); }
 .legend .band50:before { background: var(--band); }
 .legend .band95:before { background: var(--band-wide); }
@@ -689,9 +689,25 @@ svg [fill="#aa502d"] { fill: var(--gold); }
 .aws-flow li { border-top: 2px solid var(--accent); padding-top: 0.5rem; font-weight: 600; }
 .aws-flow small { display: block; margin-top: 0.35rem; color: var(--muted); font-weight: 400; }
 
-.forecast-pipeline-frame {
-  display: block;
+.graph-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+.graph-controls label, #current-pipeline { max-width: 100%; }
+#current-graph {
+  position: relative;
+  overflow: hidden;
+  font: 1rem system-ui, sans-serif;
+  contain: layout paint;
+  color-scheme: light;
+  color: #151515;
+  background: white;
   width: 100%;
   height: clamp(32rem, 75vh, 60rem);
   border: 1px solid var(--line);
 }
+#current-graph :where(h1, h2, h3, h4) { color: inherit; }

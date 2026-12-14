@@ -327,8 +327,13 @@
         </details>
         <template id="current-forecast-graphs">
           <h3>Current forecast pipelines</h3>
-          <iframe class="forecast-pipeline-frame" src="graph/current.html"
-            title="Explore the registered forecast pipelines" loading="lazy"></iframe>
+          <div class="graph-controls">
+            <label>Pipeline <select id="current-pipeline" disabled></select></label>
+            <a id="graph-revision" target="_blank" rel="noopener"></a>
+          </div>
+          <p id="graph-status" role="status">Loading pipelines…</p>
+          <div id="current-graph" role="region" aria-label="Pipeline graph"></div>
+          <script defer src="graph/current.js"></script>
         </template>
         <div id="schedule-snapshot" hidden><h3>AWS schedules at export</h3><p id="aws-as-of"></p><ul id="schedules"></ul></div>
         <p>
