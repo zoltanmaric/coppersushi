@@ -43,7 +43,16 @@
       <li><strong>20 retries</strong>NO5 recovered on its third attempt</li>
       <li><strong>54 complete</strong>4,879,293 points and 9 gaps</li>
     </ol>
-    <p><b>Proposed schedule in Berlin time</b> · At 14:00, save the window EPEX lists and poll every pair, including overlapping dates. At 14:30 and 15:30, retry only missing pairs from that run, respecting publisher cooldowns. After the last pass, report unresolved zones, dates, causes and attempt IDs via the existing SNS topic.</p>
+    <h3>Start at the first possible release</h3>
+    <p>Each scheduled ingestion uses its source’s earliest plausible release time. For EPEX, start at <b>12:55 Berlin time</b>, when <a href="https://www.epexspot.com/sites/default/files/download_center_files/sdac-fallback-manual.pdf#page=7" target="_blank" rel="noopener">preliminary SDAC results can first appear</a>. Website curves may arrive later.</p>
+    <ol class="flow">
+      <li><strong>12:55 · Discover</strong>Read the listed dates and zones. Refresh all three days, including overlaps.</li>
+      <li><strong>13:10 · Recheck</strong>If tomorrow is missing, repeat discovery. Collect newly listed pairs and retry gaps.</li>
+      <li><strong>13:25 · Continue</strong>Repeat every 15 minutes while work remains. Honor publisher cooldowns.</li>
+      <li><strong>Finish</strong>Require the new window and both sides of every quarter. Report expired gaps with their evidence.</li>
+    </ol>
+    <p>Keep one retry policy across publishers. Anchor each run to its scheduled date. A stale three-day window cannot complete the run. Once the new window appears, pin it for retries. Share outstanding work across runs and preserve the next daily refresh. Alert through the existing incident path if a deadline passes. Keep retrying recoverable gaps while the source offers them.</p>
+    <p>The existing Critical Elements ⚡️ workflow handles partial Polish prices. Its wait logic lives inside Step Functions. Sharing that timing policy with the collector requires a change to the scheduler. The local replay only shows recorded attempts.</p>
   </section>
   <section>
     <h2>What to verify before rollout</h2>
@@ -60,9 +69,9 @@
     </details>
     <details>
       <summary>Failure isolation and AWS limits</summary>
-      <p>Fail discovery if the three dates or zones cannot be established. Reject wrong dates, mismatched zones and missing sides. Check 92 or 96 intervals on short or regular days. Fail explicitly on the repeated autumn hour until its ordering is verified.</p>
+      <p>Test a stale window at 12:55 and a new window at 13:10. Verify discovery retries, completed pairs stay skipped within the run, and a missing window remains a visible failure. Check cooldowns and delivery dates across clock changes. Reject wrong dates, mismatched zones and missing sides. Check 92 or 96 intervals on short or regular days. Fail explicitly on the repeated autumn hour until its ordering is verified.</p>
       <p>Test an empty HTTP 200, a cooldown, and interruption after a partial write. Verify the next pass resumes outstanding work and retains the original diagnostics. Measure a full pass against the 2,048 MB and 900 second Lambda limits before enabling the schedule.</p>
-      <p>Run existing price resolution and incident tests. Check the Terraform plan preserves the schedules for all four existing publishers and uses the existing incident path. Verify an empty curve response opens a curve gap, a complete retry resolves it, and neither changes price coverage. Read older price and spread editions unchanged. Deployment remains separate.</p>
+      <p>Run existing price resolution and incident tests. For ENTSO-E, Electricity Maps, SMARD, JAO and EPEX, document the first possible release per feed from publisher guidance or observations. Check the rendered schedule starts at that time, retries missing records every 15 minutes subject to cooldowns, preserves revision checks and uses the existing incident path. Test that a later dependency cannot delay ingestion of an earlier feed. Verify an empty curve response opens a curve gap, a complete retry resolves it, and neither changes price coverage. Read older price and spread editions unchanged. Deployment remains separate.</p>
     </details>
   </section>
 </main>
