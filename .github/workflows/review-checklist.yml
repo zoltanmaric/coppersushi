@@ -25,4 +25,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: zoltanmaric/zaprega/.github/actions/review-checklist@16e46d5860f84c250fd3378c9d08c088e9cc8e0f
+      - name: Read the Zaprega revision from the PR base
+        id: zaprega
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/apm.lock.yaml?ref=$BASE_SHA" |
+            ruby -ryaml -e '
+              dependencies = YAML.safe_load(STDIN.read).fetch("dependencies")
+              pin = dependencies.find { |dep| dep.fetch("repo_url") == "zoltanmaric/zaprega" }
+              sha = pin.fetch("resolved_commit")
+              abort "Invalid Zaprega revision" unless /\A[0-9a-f]{40}\z/.match?(sha)
+              puts "sha=#{sha}"
+            ' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: zoltanmaric/zaprega
+          ref: ${{ steps.zaprega.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/review-checklist
