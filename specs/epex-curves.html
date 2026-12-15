@@ -10,13 +10,13 @@
 <body>
 <header>
   <a class="brand" href="#archive">COPPER SUSHI <span>/ MARKET DATA</span></a>
-  <span class="status">DESIGN REVIEW</span>
+  <span class="status">ROLLOUT REVIEW</span>
 </header>
 <main id="archive">
   <div class="intro">
     <p class="eyebrow">DAY-AHEAD AUCTION · 15 MINUTES · ALL EPEX SDAC ZONES</p>
     <h1>Five publishers, <em>one collector.</em></h1>
-    <p class="dek">Forecasters use auction prices and border spreads from the market archive. Add EPEX to the same collector so they can study supply and demand at each quarter-hour.</p>
+    <p class="dek">Forecasters use auction prices and border spreads from the market archive. The collector now supports EPEX supply and demand curves at each quarter-hour. AWS activation is pending.</p>
   </div>
   <section>
     <h2>One path from poll to edition</h2>
@@ -30,9 +30,9 @@
     <ul class="products">
       <li><strong>Prices</strong>ENTSO-E · Electricity Maps · SMARD<br>One price per zone and interval.</li>
       <li><strong>Spreads</strong>JAO<br>One signed difference per directed border and interval.</li>
-      <li class="new"><strong>Curves · proposed</strong>EPEX<br>Ordered demand and supply points per zone and interval.</li>
+      <li class="new"><strong>Curves · opt-in</strong>EPEX<br>Ordered demand and supply points per zone and interval.</li>
     </ul>
-    <p>Register EPEX with a three-day window policy and a curve parser. Route editions by the receipt’s dataset before decoding rows. The price resolver reads prices and spreads. Curve analysis reads curves. All feeds share retry tracking and incident reporting, with completeness checks per product.</p>
+    <p>EPEX uses a three-day window and a curve parser. Route editions by the receipt’s dataset before decoding rows. The price resolver reads prices and spreads. Curve analysis reads curves. All feeds share retry tracking and incident reporting, with completeness checks per product.</p>
   </section>
   <section>
     <h2>Retry the gaps</h2>
@@ -52,15 +52,15 @@
       <li><strong>Finish</strong>Require the new window and both sides of every quarter. Report expired gaps with their evidence.</li>
     </ol>
     <p>Keep one retry policy across publishers. Anchor each run to its scheduled date. A stale three-day window cannot complete the run. Once the new window appears, pin it for retries. Share outstanding work across runs and preserve the next daily refresh. Alert through the existing incident path if a deadline passes. Keep retrying recoverable gaps while the source offers them.</p>
-    <p>The existing Critical Elements ⚡️ workflow handles partial Polish prices. Its wait logic lives inside Step Functions. Sharing that timing policy with the collector requires a change to the scheduler. The local replay only shows recorded attempts.</p>
+    <p>The existing Critical Elements ⚡️ workflow handles partial Polish prices. Its wait logic lives inside Step Functions. Terraform shares the 15-minute interval with the collector. The collector uses EventBridge ticks and S3 checkpoints. The Polish publication workflow keeps its hourly backoff after 24 hours.</p>
   </section>
   <section>
     <h2>What to verify before rollout</h2>
     <details open>
-      <summary>Local Kedro replay and proposed AWS adapters</summary>
-      <p>The 13-node design replay lists five feeds in <code>publisher_products</code>. Only EPEX has saved inputs here. The selected <code>publisher_feed</code> drives window discovery and labels the final <code>market_editions</code> index. Saved files stand in for live discovery, collection, retries and S3. Inspect <code>bronze_receipts → first_attempts → initial_results → retry_attempts → retry_results</code>. Resolution emits complete markets and gaps. Compare complete markets with earlier revisions, then verify the published point count per edition. Expect 54 indexed editions.</p>
+      <summary>Local replay and archive verification</summary>
+      <p>The 13-node Kedro replay lists five feeds in <code>publisher_products</code>. Only EPEX has saved inputs here. The selected <code>publisher_feed</code> drives window discovery and labels the final <code>market_editions</code> index. Saved files stand in for live discovery, collection, retries and S3. Inspect <code>bronze_receipts → first_attempts → initial_results → retry_attempts → retry_results</code>. Resolution emits complete markets and gaps. Compare complete markets with earlier revisions, then verify the published point count per edition. Expect 54 indexed editions.</p>
       <p>Run <code>kedro run --pipeline replay_market_editions --params "output=$EPEX_REPLAY_OUTPUT"</code> in <code>coppersushi/pipelines/market_data</code> with the two private manifests set as described in its README. Match the counts above and all 83 receipts. Confirm the nine gaps on 16 December cover AT, EE, FI, LT, LV and SE1–4.</p>
-      <p>For AWS, replace file inputs with the collector’s receipts and archived bytes. Call the same Python validation and revision logic from Lambda without loading Kedro or Viz. Replay through both paths and compare selected hashes, points and diagnostics per zone and day.</p>
+      <p>The offline collector replay matched all 83 saved responses, 54 complete editions and 4,879,293 points. With mocked S3, collection took 38 seconds and peak memory reached 729 MiB. Verify live EPEX access, latency and resource use in AWS before enabling the schedule.</p>
     </details>
     <details>
       <summary>Silver contract and duplicate deliveries</summary>

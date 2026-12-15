@@ -13,6 +13,18 @@ configuration and credentials access live in `data_sources/`. A shared helper ne
 actual callers in multiple features. No request-serving application is required for
 published map data.
 
+## Ingestion timing
+
+Start each scheduled feed at its earliest plausible release time, based on publisher
+guidance or observed availability. Collect each input as soon as it can arrive,
+even if another input is due later.
+
+Retry missing or incomplete records every 15 minutes by default. Respect publisher
+rate limits and cooldowns. Keep retrying while recovery is possible. Report gaps
+at the deadline and mark any records that expire without recovery as failed.
+
+## Shared inputs and checks
+
 The [market data archive](market_data/README.md) stores publisher poll receipts and raw responses.
 
 Grid and Critical Elements share [JAO publications and constraint normalization](jao/).

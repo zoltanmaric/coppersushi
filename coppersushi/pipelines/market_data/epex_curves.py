@@ -1,6 +1,7 @@
 """Decode one day of SDAC curves from an archived EPEX Drupal response."""
 import hashlib
 import json
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, TypedDict
@@ -8,10 +9,11 @@ from zoneinfo import ZoneInfo
 
 import pandera.polars as pa
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 from pandera.typing.polars import DataFrame
 
 from coppersushi.pipelines.market_data.edition_models import UtcColumn
+from coppersushi.pipelines.market_data.response_models import EpexZone
 from coppersushi.pipelines.market_day import MarketDay
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -19,11 +21,15 @@ SIDES = ("demand", "supply")
 Coordinate = Annotated[pl.Decimal, 38, 13]
 
 
+class NoCurvesPublished(ValueError):
+    """EPEX returned an empty aggregate for an otherwise valid market request."""
+
+
 class CurveRequest(BaseModel):
     """One SDAC market area and local delivery date."""
 
     model_config = ConfigDict(frozen=True)
-    zone: str = Field(pattern=r"^[A-Z]{2}(?:-LU|[1-5])?$")
+    zone: EpexZone
     delivery_date: date
 
 
@@ -61,8 +67,37 @@ class SilverCurves(TypedDict):
     curve_captures: DataFrame[CurveCapture]
 
 
+def quarter_labels(day: MarketDay) -> dict[str, datetime]:
+    """Map unique EPEX quarter labels to delivery instants."""
+    intervals = day.intervals().to_pydatetime()
+    by_period = {}
+    for start in intervals:
+        local = start.astimezone(BERLIN)
+        by_period[f"{local.hour:02}Q{1 + local.minute // 15}"] = start
+    if len(by_period) != len(intervals):
+        raise ValueError(f"{day.date}: repeated-hour EPEX period labels require verification")
+    return by_period
+
+
+def curve_revision(request: CurveRequest,
+                   vertices: Iterable[tuple[str, datetime, str, int, Decimal, Decimal]]) -> str:
+    """Hash side-major vertices on a fixed scale independent of JSON formatting."""
+    periods = {start: label for label, start in quarter_labels(MarketDay(request.delivery_date, BERLIN)).items()}
+    revision = hashlib.sha256(f"{request.zone}|{request.delivery_date}|SDAC|15min\n".encode())
+    for _, start, side, order, x, y in vertices:
+        revision.update(f"{periods[start]}|{side}|{order}|{x or 0:.13f}|{y or 0:.13f}\n".encode())
+    return revision.hexdigest()
+
+
 def decode_curves(bronze_response: bytes, request: CurveRequest) -> SilverCurves:
     """Validate the returned market and quarter labels before exposing either table."""
+    try:
+        return _decode(bronze_response, request)
+    except (KeyError, TypeError, IndexError, AttributeError, OSError, OverflowError) as error:
+        raise ValueError(f"{request.delivery_date} {request.zone}: invalid EPEX chart: {error}") from error
+
+
+def _decode(bronze_response: bytes, request: CurveRequest) -> SilverCurves:
     requested_day = request.delivery_date
     charts, = (cmd["settings"]["charts"] for cmd in json.loads(bronze_response)
                if cmd["command"] == "settings" and "charts" in cmd["settings"])
@@ -75,21 +110,15 @@ def decode_curves(bronze_response: bytes, request: CurveRequest) -> SilverCurves
         if details[field] != value:
             raise ValueError(f"{requested_day}: expected {field}={value!r}, received {details[field]!r}")
 
-    intervals = day.intervals().to_pydatetime()
-    by_period = {}
-    for start in intervals:
-        local = start.astimezone(BERLIN)
-        by_period[f"{local.hour:02}Q{1 + local.minute // 15}"] = start
-    if len(by_period) != len(intervals):
-        raise ValueError(f"{requested_day}: repeated-hour EPEX period labels require verification")
+    by_period = quarter_labels(day)
     series = json.loads(charts["aggregated"], parse_float=Decimal, parse_int=Decimal)
-    if not series:
-        raise ValueError("No aggregated curves published")
+    if series == []:
+        raise NoCurvesPublished("No aggregated curves published")
+    if not isinstance(series, dict):
+        raise ValueError(f"{requested_day}: invalid curves type {type(series).__name__}")
     if set(series) != set(SIDES):
         raise ValueError(f"{requested_day}: unexpected curve sides {list(series)}")
 
-    # Fixed-scale coordinates make equivalent JSON numbers hash identically.
-    revision = hashlib.sha256(f"{request.zone}|{requested_day}|SDAC|15min\n".encode())
     rows = []
     for side in SIDES:
         periods = series[side]["data"]
@@ -109,14 +138,16 @@ def decode_curves(bronze_response: bytes, request: CurveRequest) -> SilverCurves
                     and v.adjusted() < 25 for v in (x, y)
                 ):
                     raise ValueError(f"{requested_day} {side} {period} point {order}: invalid label or coordinates")
-                revision.update(f"{period}|{side}|{order}|{x:.13f}|{y:.13f}\n".encode())
                 rows.append((request.zone, start, side, order, x, y))
+    revision = curve_revision(request, rows)
     schema = {k: v.type for k, v in CurvePoints.to_schema().dtypes.items() if k != "revision_sha256"}
     points = pl.DataFrame(rows, schema=schema, orient="row").with_columns(
-        revision_sha256=pl.lit(revision.hexdigest())
+        revision_sha256=pl.lit(revision)
     )
+    if type(details["last_update_time"]) is not int:
+        raise ValueError(f"{requested_day}: invalid EPEX update timestamp")
     updated = datetime.fromtimestamp(details["last_update_time"], tz=UTC)
     captures = pl.DataFrame([(requested_day, request.zone, updated,
-                              hashlib.sha256(bronze_response).hexdigest(), revision.hexdigest())],
+                              hashlib.sha256(bronze_response).hexdigest(), revision)],
                             schema={k: v.type for k, v in CurveCapture.to_schema().dtypes.items()}, orient="row")
     return {"curve_points": CurvePoints.validate(points.sort(["interval", "source_order", "side"])), "curve_captures": CurveCapture.validate(captures)}

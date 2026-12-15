@@ -2,15 +2,18 @@
 
 [Data pipelines](../README.md)
 
-An **edition** is the validated price or border-spread table from one publisher response. For a delivery day and cutoff, the archive returns every eligible edition, including zero-row tables and earlier versions later corrected.
+An **edition** is the validated price, border-spread or curve capture table from one publisher response. For a delivery day and cutoff, the archive returns every eligible edition, including zero-row tables and earlier versions later corrected.
 
 Suppose a response arrives at 10:58 and its edition reaches S3 at 11:04. An 11:00 replay returns nothing. An 11:05 replay returns that edition. If a correction reaches S3 at noon, a 12:01 replay returns both.
 
 ```mermaid
 flowchart TB
-    Publishers["Market publishers<br/>e.g. ENTSO-E, SMARD"]
-    Scheduler["EventBridge Scheduler"] -->|Publisher, scheduled time and day offset| Runtime["Collector · AWS Lambda"]
-    Runtime -->|Publisher, day and zones| Caller
+    Publishers["Market publishers<br/>including EPEX SPOT"]
+    Scheduler["EventBridge Scheduler"] -->|Publisher and scheduled time| Runtime["Collector · AWS Lambda"]
+    Runtime -->|Read EPEX dates and zones| Publishers
+    Runtime -->|Pin window and checkpoint completed scopes| Archive
+    Archive -->|Window and completed scopes| Runtime
+    Runtime -->|Due delivery days and zones| Caller
     Scheduler -->|Dropped invocations| Alarm["Delivery alarm · CloudWatch"]
     Alarm -->|Delivery failure alarm| Alerts["Operator alerts · SNS"]
     Runtime -->|Exhausted invocations| Route["EventBridge"]
@@ -27,6 +30,7 @@ flowchart TB
         Resolver["Price resolver"]
     end
     Archive[("Private S3 archive")]
+    Archive -->|Capture and ordered vertices by revision| Curves["Curve analysis"]
     Caller -->|Poll for delivery day| Publishers
     Publishers -->|HTTP response| Caller
     Caller -->|Publisher retry time| Archive
@@ -46,12 +50,33 @@ The [collector](data_sources/collect_market_editions.py) checks the publisher’
 
 SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Before 14:00 market time the collector records that response as pending. From 14:00 it reports a missing file or missing delivery intervals as a failure. Valid prices remain available in the archive.
 
+## Selecting work
+
+[Scheduler](../../infra/lambda/README.md#market-archive-collection) supplies the instant for each
+[collection pass](data_sources/scheduled_collection.py). A conditional S3 write under
+`market-data/polls/` identifies duplicate deliveries. Each completed zone and day
+gets a checkpoint for its [refresh period](polling.py). A retry skips those checkpoints.
+Prices and spreads reopen for correction checks. EPEX reopens every auction day.
+An incomplete publication still missing at the first tick after 18:30 Berlin on
+the auction day becomes a failure. The collector keeps checking through the delivery
+day for prices and spreads and while the delivery date remains in the EPEX window
+for curves. SMARD retains its earlier deadline below.
+
+For EPEX the collector archives the date picker response, checks all 21 supported
+zones and pins three consecutive dates only when the latest is tomorrow relative
+to the auction day. An older window leaves discovery pending. A curve requires
+both sides of every quarter. Repeated autumn clock labels fail validation until
+their ordering can be verified.
+
 ## Write and read an edition
 
 1. Save the response with [`save_response`](data_sources/responses.py). It returns the receipt once the raw bytes are durable. A transport error goes through `save_failure`.
-2. Parse the bytes held by the caller. Pass the receipt and rows to [`publish_edition`](data_sources/editions.py). It validates the [price or spread schema](edition_models.py) and writes one immutable Parquet object. A retry with identical evidence preserves the original publication time.
+2. Parse the bytes held by the caller. Pass the receipt and rows to [`publish_edition`](data_sources/editions.py). It validates [prices and spreads](edition_models.py) or [curve tables](epex_curves.py) and writes an immutable Parquet edition. A retry with identical evidence preserves the original publication time.
 
-Use `read_editions(client, bucket, day, cutoff)` for the validated tables. S3 reports publication to the second, so the reader excludes objects written during the cutoff second.
+For curves the writer first stores the ordered vertices under `market-data/curve-points/v1/`
+by revision hash. The capture edition links that revision to its raw receipt.
+`read_edition` verifies the receipt, capture and point hash for a given edition key and ETag.
+Use `read_editions(client, bucket, day, cutoff)` for prices and spreads. S3 reports publication to the second, so the reader excludes objects written during the cutoff second.
 
 ## Inspect an attempt
 
@@ -79,7 +104,7 @@ kedro run --pipeline replay_market_editions --params "output=$EPEX_REPLAY_OUTPUT
 kedro viz run --include-hooks --params "output=$EPEX_REPLAY_OUTPUT"
 ```
 
-The design replay lists all five publishers in `publisher_products` and selects
+The local replay lists all five publishers in `publisher_products` and selects
 the EPEX archive for this run. Expand `validate_publisher_attempts` to inspect
 the original polls and retries. The local `market_editions` index checks the
 stored point count for each selected response. No AWS resources are accessed.

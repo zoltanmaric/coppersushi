@@ -21,8 +21,8 @@ def validate_publisher_attempts() -> Pipeline:
              name="validate_retries"),
         Node(resolve_attempts, ["requested_markets", "initial_results", "retry_results"],
              {"selected": "complete_markets", "gaps": "unresolved_gaps"}, name="resolve_attempts"),
-    ], namespace="validate_publisher_attempts", inputs=["requested_markets", "bronze_receipts"],
-        outputs=["complete_markets", "unresolved_gaps", "initial_points", "retry_points"])
+    ], namespace="validate_publisher_attempts", inputs={"requested_markets", "bronze_receipts"},
+        outputs={"complete_markets", "unresolved_gaps", "initial_points", "retry_points"})
 
 
 def create_pipeline() -> Pipeline:
