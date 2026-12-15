@@ -1,0 +1,20 @@
+main { max-width: 1080px; padding-bottom: 60px; }
+.intro { padding: 36px 0 16px; }
+h1 { font-size: clamp(36px,5vw,58px); }
+section { margin-top: 32px; }
+.flow { display: grid; grid-template-columns: repeat(4,1fr); gap: 24px; padding: 0; list-style: none; }
+.flow li { position: relative; border-top: 2px solid var(--accent); background: var(--surface); padding: 12px; color: var(--muted); }
+.flow strong { display: block; color: var(--accent); }
+.flow .new { border-color: var(--teal); }
+.new strong { color: var(--teal); }
+.flow li + li::before { content: '→'; position: absolute; left: -20px; top: 36%; }
+details { border-top: 1px solid var(--line); padding: 14px 0; }
+summary { cursor: pointer; color: var(--accent); font-weight: bold; }
+details p { margin: 12px 0 0; }
+code { overflow-wrap: anywhere; }
+@media(max-width: 720px) {
+  main { padding: 0 18px 36px; }
+  .flow { grid-template-columns: 1fr; }
+  .flow li + li::before { content: '↓'; top: -27px; left: 48%; }
+  .brand span { display: none; }
+}
