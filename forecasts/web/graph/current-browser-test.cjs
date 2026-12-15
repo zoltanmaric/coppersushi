@@ -10,7 +10,7 @@ async function verifyHosted(browser, url, graph) {
   let mode = "published";
   await page.route(host + "/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    const source = await page.request.get(new URL("." + path, url).href);
+    const source = await page.request.get(new URL(path, url).href);
     await route.fulfill({response: source});
   });
   await page.route("https://raw.githubusercontent.com/**", route => {
@@ -29,7 +29,7 @@ async function verifyHosted(browser, url, graph) {
   const link = page.locator("#graph-revision");
   let navigation = 0;
   async function load() {
-    const deepLink = host + `/index.html?scenario=${++navigation}#trace`;
+    const deepLink = host + new URL(url).pathname + `?scenario=${++navigation}#trace`;
     await page.goto(deepLink);
     await page.locator("#current-graph").scrollIntoViewIfNeeded();
     await ready.waitFor();
@@ -61,10 +61,9 @@ async function verify(url, hosted) {
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     page.on("requestfailed", request => errors.push(request.url()));
-    const graph = await (await page.request.get(new URL("graph/current.json", url).href)).json();
+    let graph;
     const revision = execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim();
-    assert.equal(graph.code_revision, revision);
-    const names = Object.keys(graph.pipelines);
+    let names;
     for (const width of [1200, 390]) {
       await page.goto("about:blank");
       await page.setViewportSize({width, height: 800});
@@ -73,8 +72,12 @@ async function verify(url, hosted) {
       await page.goto(history.href);
       await page.locator("#explore:visible").waitFor();
       assert.equal(await page.locator('script[src$="/viewer.js"]').count(), 0);
+      const registry = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/graph/current.json"));
       await page.locator('[data-view="trace"]').click();
       await page.locator("#current-graph").scrollIntoViewIfNeeded();
+      graph = await (await registry).json();
+      assert.equal(graph.code_revision, revision);
+      names = Object.keys(graph.pipelines);
       assert.equal(page.frames().length, 1);
       const documentRoot = await page.locator("html").elementHandle();
       const selector = page.locator("#current-pipeline:not(:disabled)");

@@ -102,11 +102,11 @@ flowchart LR
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
 ```
 
-To check the embedded React graph and registry fallback locally, serve a site directory
-prepared by the Observatory publisher and run:
+To check the embedded React graph and registry fallback locally, start the
+[local Observatory](#local-observatory) and run:
 
 ```sh
-node forecasts/web/graph/current-browser-test.cjs http://127.0.0.1:8765/index.html#trace --hosted
+node forecasts/web/graph/current-browser-test.cjs http://127.0.0.1:8050/forecasts/#trace --hosted
 ```
 
 The test routes the production hostname to that local build and supplies successful,
