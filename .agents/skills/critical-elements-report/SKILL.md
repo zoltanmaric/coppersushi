@@ -3,6 +3,8 @@ name: critical-elements-report
 description: Drafts a short daily LinkedIn report from Critical Elements ⚡️, identifying regional day-ahead price splits and the constraints that explain them.
 ---
 
+Keep this local workflow out of the top-level architecture diagram while it only consumes published data. Preserve the ignored `data/critical-elements-report/` archive when moving the reporting checkout.
+
 Run `pixi run python .agents/skills/critical-elements-report/scripts/series.py YYYY-MM-DD` for the delivery day. Save stdout as JSON. Read the prior week and check longer claims against the ignored `data/critical-elements-report/YYYY-MM-DD/` snapshots. Resolve quarter indices against the same generation’s labels, including clock changes. Use `--since YYYY-MM-DD` to backfill. Missing days break streaks.
 
 Read `data/critical-elements-report/posts.json` for what readers saw. In the built-in browser, check recent author activity through the last known post plus one older entry for edits. Expand relevant posts, corrections, forecasts and author follow-ups. Import verified wording with `--posts FILE` using a local JSON array of `{day, kind, url, text}` with delivery date, report/forecast/followup/comment and permanent LinkedIn link. Keep drafts out. If unavailable, state the latest verified delivery date outside the draft. Check earlier forecasts against results and flag meaningful changes or recoveries.
