@@ -94,6 +94,10 @@ flowchart TB
     website -->|Page and release files| edge["CloudFront directory lookup"]
     edge -->|Forecasts page URL| browser["Observatory reader"]
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#static-product-pages"
+    web -->|Stage release| localSite[("Local site directory")]
+    localSite --> preview["Flask preview"]
+    preview -->|Local page| browser
+    click preview "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/packaging/preview.py"
     click web "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click research "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md"
@@ -161,7 +165,9 @@ reads published map data. You can browse both maps without a local solved networ
 For an unpublished network, follow [Preview a candidate network](coppersushi/pipelines/powerflow/README.md#preview-a-candidate-network).
 
 For the Forecast Observatory, follow the [Forecasts preview instructions](forecasts/web/README.md).
-The map server has no `/forecasts/` route.
+Use `pixi run --locked dev --forecast-run RUN_DIRECTORY` to prepare and serve
+[Forecasts](http://localhost:8050/forecasts/) alongside the maps. Static pages under
+`coppersushi/data/browser/site/` follow the [production directory convention](coppersushi/infra/lambda/README.md#static-product-pages).
 
 ### Mapbox Token
 

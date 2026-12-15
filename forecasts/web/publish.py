@@ -12,32 +12,37 @@ import boto3
 from forecasts.web.explain import export
 
 
+def stage(run: Path, site: Path) -> Path:
+    """Prepare a complete release before switching the public entry page."""
+    page = site / "forecasts"
+    release = f"releases/{uuid4().hex}/"
+    directory = page / release
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    index = export(run, directory)
+
+    # Keep fragment navigation at /forecasts/ and assets in the same release.
+    entry = re.sub(r'(?:src|href)="([a-zA-Z0-9_.-][^"#:?]*)(?:[?#][^"]*)?"',
+                   lambda match: match.group().replace('="', f'="{release}', 1),
+                   index.read_text())
+    temporary = directory / ".entry"
+    temporary.write_text(entry)
+    return temporary.replace(page / "index.html")
+
+
 def publish(run: Path, bucket: str) -> None:
-    """Build from a verified run and publish only files produced by this build."""
+    """Upload dependencies before the entry page so previous releases stay readable."""
     with TemporaryDirectory() as temporary:
         site = Path(temporary) / "site"
-        index = export(run, site)
+        entry = stage(run, site)
         client = boto3.client("s3")
-        release = f"releases/{uuid4().hex}/"
-
-        def upload(key: str, body: bytes) -> None:
+        files = sorted(path for path in site.rglob("*") if path.is_file() and path != entry)
+        for path in [*files, entry]:
             client.put_object(
-                Bucket=bucket, Key=f"site/forecasts/{key}",
-                Body=gzip.compress(body, mtime=0),
-                ContentType=mimetypes.guess_type(key)[0] or "application/octet-stream",
+                Bucket=bucket, Key=path.relative_to(temporary).as_posix(),
+                Body=gzip.compress(path.read_bytes(), mtime=0),
+                ContentType=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
                 ContentEncoding="gzip", CacheControl="public,max-age=0,must-revalidate",
             )
-
-        for path in sorted(site.rglob("*")):
-            if path.is_file():
-                upload(release + path.relative_to(site).as_posix(), path.read_bytes())
-
-        # Keep same-page fragment navigation at /forecasts/. Point relative file
-        # references at the complete release, including the graph page.
-        entry = re.sub(r'(?:src|href)="([a-zA-Z0-9_.-][^"#:?]*)(?:[?#][^"]*)?"',
-                       lambda match: match.group().replace('="', f'="{release}', 1),
-                       index.read_text())
-        upload("index.html", entry.encode())
 
 
 if __name__ == "__main__":
