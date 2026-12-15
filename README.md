@@ -90,14 +90,15 @@ flowchart TB
     batch -->|Fits, dated pins and editions| operations[("Forecast operations · private S3")]
     operations -->|Edition and first-read receipt| reader["Forecast reader"]
     research -->|Verified historical run| web["Forecast Observatory publisher"]
-    web -->|Historical edition| website[("Website S3 bucket")]
+    web -->|Historical edition| website[("Private S3 cache bucket")]
     reader -->|Witnessed forecast| series["Publish dated forecast series"]
     series -->|Forecast and available actuals| website
-    collector["Market collector"] -->|Archive SMARD editions| inputs
-    inputs -->|Archived SMARD editions| series
+    collector["Market collector"] -->|Archive SMARD editions| website
+    website -->|Archived SMARD editions| series
     collector -->|Refresh after archiving prices| series
-    website -->|Page, editions and clearing prices| edge["CloudFront directory lookup"]
-    edge -->|Forecasts page URL| browser["Observatory reader"]
+    website -->|site/ · directory lookup| edge["CloudFront"]
+    website -->|data/forecasts/editions/ · prepared data| edge
+    edge -->|Page and dated series| browser["Observatory reader"]
     actions["GitHub Actions · main"] -->|Export current registry| graphBranch[("forecast-observatory-graphs · GitHub")]
     graphBranch -->|Graph and revision| browser
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#static-product-pages"

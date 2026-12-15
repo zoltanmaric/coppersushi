@@ -89,8 +89,9 @@ and production state belong to the [site runbook](../../coppersushi/infra/lambda
 ```mermaid
 flowchart LR
     run["Verified historical run"] --> publisher["Observatory publisher"]
-    publisher -->|Page, graph and forecast data| site[("Website S3 bucket")]
-    site -->|Published files| edge["CloudFront directory lookup"]
+    publisher -->|Page, graph and forecast data| site[("Private S3 cache bucket")]
+    site -->|site/ · directory lookup| edge["CloudFront"]
+    site -->|data/forecasts/editions/ · prepared data| edge
     publisher -->|Stage release| localSite[("Local site directory")]
     edge -->|Published schedule and editions| preview
     localSite --> preview["Flask preview"]
@@ -102,8 +103,8 @@ flowchart LR
     workflow["GitHub Actions · main"] -->|Registry and revision| graphs[("GitHub graph branch")]
     edge -->|Page, editions and clearing prices| reader["Reader's browser"]
     graphs -->|Current pipelines| reader
-    collector["Market collector"] -->|Archive SMARD editions| archive[("Archived SMARD editions")]
-    archive -->|Archived price revisions| series
+    collector["Market collector"] -->|Archive SMARD editions| site
+    site -->|Archived price revisions| series
     collector -->|Refresh observed prices| series
     click collector "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/market_data/README.md"
     click witness "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md"
