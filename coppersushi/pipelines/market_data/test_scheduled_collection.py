@@ -17,7 +17,9 @@ from coppersushi.pipelines.market_data.data_sources import (
 from coppersushi.pipelines.market_data.data_sources.responses import read_response
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown
 from coppersushi.pipelines.market_data.polling import BERLIN, ScheduledPoll
-from coppersushi.pipelines.market_data.response_models import Publisher
+from coppersushi.pipelines.market_data.response_models import AttemptOutcome, Poll, Publisher
+from coppersushi.pipelines.market_data.data_sources.market_incident_evidence import read_evidence
+from coppersushi.pipelines.market_data.test_market_incident_evidence import event_fixture
 from coppersushi.pipelines.market_data.test_market_collection import CollectorS3
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -55,13 +57,14 @@ def test_retry_keeps_auction_day_across_clock_changes(day: date) -> None:
     assert tick("epex", at).days()[0] == day + timedelta(days=1)
 
 
-def test_discovery_rechecks_stale_window_and_pins_fresh_one(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("lose_ack", [False, True])
+def test_discovery_rechecks_stale_window_and_pins_fresh_one(monkeypatch: pytest.MonkeyPatch, lose_ack: bool) -> None:
     store = CollectorS3()
     pages = iter(["epex_stale_window.html", "epex_window.html"])
     monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response(next(pages)))
     # All but one market have already committed in this run.
-    prefix = f"market-data/polls/epex/{FIRST.isoformat()}/"
-    for day in tick("epex", FIRST).days():
+    for day in tick("epex", FIRST).possible_days():
+        prefix = f"market-data/polls/epex/{tick('epex', FIRST).refresh(day).isoformat()}/"
         for zone in scheduled_collection.publisher_scopes("epex"):
             if (day, zone) != (DAY, "DE-LU"):
                 store.put_object(Bucket="test", Key=f"{prefix}{day}/{zone}", Body=str(uuid4()).encode(), IfNoneMatch="*")
@@ -73,11 +76,17 @@ def test_discovery_rechecks_stale_window_and_pins_fresh_one(monkeypatch: pytest.
     pending, = run(FIRST + STEP).attempts
     assert pending.outcome == "pending" and pending.diagnostic == "No aggregated curves published"
     assert not run(FIRST + STEP).attempts
-    recovered, = run(FIRST + 2 * STEP).attempts
-    assert recovered.outcome == "validated" and recovered.rows == 288
-    assert read_response(store.client, "test", recovered.attempt_id).body == (FIXTURES / "epex_day.json").read_bytes()
+    if lose_ack:
+        store.lose_ack = "/editions/"
+        with pytest.raises(RuntimeError, match="lost S3 acknowledgement"):
+            run(FIRST + 2 * STEP)
+    else:
+        recovered, = run(FIRST + 2 * STEP).attempts
+        assert recovered.outcome == "validated" and recovered.rows == 288
+        assert read_response(store.client, "test", recovered.attempt_id).body == (FIXTURES / "epex_day.json").read_bytes()
     assert not run(FIRST + 3 * STEP).attempts
     assert len([k for k in store.objects if k.startswith("market-data/editions/")]) == 1
+    assert len([k for k in store.objects if k.startswith("market-data/attempts/")]) == 2
 
 
 def test_discovery_cooldown_defers_the_whole_publisher(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,12 +124,12 @@ def test_interrupted_pass_resumes_after_last_durable_scope(monkeypatch: pytest.M
     event = tick("jao", FIRST)
     fetched = []
 
-    def collect(client: object, bucket: str, poll: scheduled_collection.Poll, *args: object,
-                **kwargs: object) -> scheduled_collection.AttemptOutcome:
+    def collect(client: object, bucket: str, poll: Poll, *args: object,
+                **kwargs: object) -> AttemptOutcome:
         fetched.append(poll.delivery_day)
         if len(fetched) == 2:
             raise TimeoutError("interrupted during second day")
-        return scheduled_collection.AttemptOutcome(**poll.model_dump(), outcome="validated",
+        return AttemptOutcome(**poll.model_dump(), outcome="validated",
                                                    rows=96, completed_at=FIRST)
 
     monkeypatch.setattr(collect_market_editions, "_collect", collect)
@@ -130,3 +139,64 @@ def test_interrupted_pass_resumes_after_last_durable_scope(monkeypatch: pytest.M
     assert fetched == [DAY, FIRST.date(), FIRST.date()]
     duplicate = scheduled_collection.scheduled_collection(store.client, "test", event, uuid4())
     assert duplicate.duplicate and len(fetched) == 3
+
+
+def test_unfinished_throttle_survives_scheduled_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CollectorS3()
+    monkeypatch.setenv("COPPERSUSHI_CACHE_BUCKET", "test")
+    monkeypatch.setattr(market_collection_handler.boto3, "client", lambda service: store.client)
+    monkeypatch.setattr(collect_market_editions, "urlopen", lambda *a, **k: response("epex_empty.json", 429))
+    store.lose_ack = "/attempts/"
+    event = tick("jao", FIRST).model_dump(mode="json")
+    invocation = SimpleNamespace(aws_request_id=str(uuid4()))
+    with pytest.raises(RuntimeError, match="lost S3 acknowledgement"):
+        market_collection_handler.handler(event, invocation)
+    with pytest.raises(RuntimeError, match="Unfinished archive write"):
+        market_collection_handler.handler(event, invocation)
+
+
+def test_overdue_discovery_only_opens_incidents_for_unlisted_day() -> None:
+    store = CollectorS3()
+    overdue_tick = tick("epex", FIRST + timedelta(hours=6))
+    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
+        scheduled_collection.overdue(store.client, "test", overdue_tick, awaiting=True)
+    event = event_fixture("collector_failure_event.json")
+    detail = event["detail"]
+    detail["requestPayload"] = overdue_tick.model_dump(mode="json")
+    detail["requestContext"]["functionArn"] = detail["requestContext"]["functionArn"].replace("entsoe", "epex")
+    event["resources"] = [detail["requestContext"]["functionArn"]]
+    detail["responsePayload"] = {"errorType": "CoverageOverdue", "errorMessage": str(error.value)}
+    evidence = read_evidence(store.client, "test", event)
+    assert len(evidence) == 21
+    assert {e.delivery_day for e in evidence} == {DAY}
+
+
+def test_overdue_cooldown_skips_completed_scopes() -> None:
+    store = CollectorS3()
+    event = tick("jao", FIRST + timedelta(hours=6))
+    key = f"market-data/polls/jao/{event.refresh(DAY).isoformat()}/{DAY}/CORE"
+    store.put_object(Bucket="test", Key=key, Body=str(uuid4()).encode(), IfNoneMatch="*")
+    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
+        scheduled_collection.overdue(store.client, "test", event, cooldown=uuid4())
+    gap = scheduled_collection.CoverageGap.model_validate_json(str(error.value))
+    assert gap.delivery_day == FIRST.date() and gap.zones == ("CORE",)
+
+
+def test_oldest_gap_is_retried_until_it_leaves_the_picker(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CollectorS3()
+    pages = iter(["epex_stale_window.html", "epex_window.html"])
+    monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response(next(pages)))
+    event = tick("epex", FIRST)
+    oldest = event.possible_days()[-1]
+    old_prefix = f"market-data/polls/epex/{event.refresh(oldest).isoformat()}/{oldest}/"
+    for day in event.possible_days():
+        prefix = f"market-data/polls/epex/{event.refresh(day).isoformat()}/{day}/"
+        for zone in scheduled_collection.publisher_scopes("epex"):
+            if (day, zone) != (oldest, "SE4"):
+                store.put_object(Bucket="test", Key=prefix + zone, Body=str(uuid4()).encode(), IfNoneMatch="*")
+    monkeypatch.setattr(collect_market_editions, "urlopen", lambda *a, **k: response("epex_empty.json"))
+    attempt, = scheduled_collection.scheduled_collection(store.client, "test", event, uuid4()).attempts
+    assert (attempt.delivery_day, attempt.zone, attempt.outcome) == (oldest, "SE4", "failed")
+    scheduled_collection.scheduled_collection(store.client, "test", tick("epex", FIRST + STEP), uuid4())
+    expired = scheduled_collection.CoverageGap.model_validate_json(store.objects[old_prefix + "expired.json"])
+    assert expired.delivery_day == oldest and expired.zones == ("SE4",)

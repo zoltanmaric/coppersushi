@@ -55,7 +55,9 @@ SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Bef
 [Scheduler](../../infra/lambda/README.md#market-archive-collection) supplies the instant for each
 [collection pass](data_sources/scheduled_collection.py). A conditional S3 write under
 `market-data/polls/` identifies duplicate deliveries. Each completed zone and day
-gets a checkpoint for its [refresh period](polling.py). A retry skips those checkpoints.
+gets a checkpoint for its [refresh period](polling.py). The writer pins a validated
+receipt before publishing the edition. If the checkpoint write is interrupted, the
+next attempt republishes from the same raw bytes. A retry skips completed scopes.
 Prices and spreads reopen for correction checks. EPEX reopens every auction day.
 An incomplete publication still missing at the first tick after 18:30 Berlin on
 the auction day becomes a failure. The collector keeps checking through the delivery
@@ -64,9 +66,24 @@ for curves. SMARD retains its earlier deadline below.
 
 For EPEX the collector archives the date picker response, checks all 21 supported
 zones and pins three consecutive dates only when the latest is tomorrow relative
-to the auction day. An older window leaves discovery pending. A curve requires
+to the auction day. While the previous window remains visible, retries include its
+oldest outstanding scopes. On rollover, any unresolved scopes for the departing
+date are recorded under its checkpoint prefix in `expired.json`. A curve requires
 both sides of every quarter. Repeated autumn clock labels fail validation until
 their ordering can be verified.
+
+### First check by source
+
+All five feeds depend on the same [12:55 preliminary SDAC result](../../../coppersushi-wiki/flow-based-market-coupling.md#day-ahead-timeline-core-cet).
+Use that lower bound for the first check. A source may publish later.
+
+| Feed | Timing evidence |
+| --- | --- |
+| ENTSO-E | [Exchanges or grid operators supply the auction result](../../../coppersushi-wiki/price-forecasting/data-sources.md). |
+| Electricity Maps | [The actual-price feed](../../../coppersushi-wiki/electricity-maps-api.md) reports day-ahead prices. No earlier release has been established. |
+| SMARD | [SMARD republishes ENTSO-E and allows until 14:00](../../../coppersushi-wiki/price-forecasting/data-sources.md). |
+| JAO | [The Core handbook](../../../coppersushi-wiki/literature/jao-core-publication-handbook.md) lists 15:50 for spreads. Check from 12:55 to catch an early release. |
+| EPEX | [Observed update times](../../../coppersushi-wiki/flow-based-market-coupling.md#day-ahead-timeline-core-cet) do not guarantee complete curves. |
 
 ## Write and read an edition
 

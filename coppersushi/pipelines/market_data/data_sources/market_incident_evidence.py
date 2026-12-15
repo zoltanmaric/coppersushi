@@ -12,6 +12,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from coppersushi.pipelines.market_data.data_sources.editions import read_edition
 from coppersushi.pipelines.market_data.data_sources.market_collection_handler import FAILURE_ATTEMPTS_PREFIX, PollRequest
 from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures
+from coppersushi.pipelines.market_data.data_sources.scheduled_collection import CoverageGap, CoverageOverdue
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, Publisher
 from coppersushi.pipelines.market_data.polling import MarketScope, ScheduledPoll, publisher_scopes
 from coppersushi.pipelines.market_day import MarketDay
@@ -111,7 +112,18 @@ def _failure_evidence(client: "S3Client", bucket: str, event: _FailureEvent) -> 
     else:
         days = (request.day(),)
         zones = request.scopes()
+    if isinstance(request, ScheduledPoll) and payload and payload.error_type == CoverageOverdue.__name__:
+        gaps = [CoverageGap.model_validate_json(line) for line in (payload.error_message or "").splitlines()]
+        if not gaps or any(g.delivery_day not in days or not g.zones or not set(g.zones) <= set(zones) for g in gaps):
+            raise ValueError("Invalid overdue scope in collector event")
+        return tuple(MarketEvidence(
+            publisher=request.publisher, delivery_day=g.delivery_day, zone=zone, observed_at=record.timestamp,
+            kind="failure", evidence_id=str(context.request_id),
+            diagnostic=f"Coverage overdue: {g.reason}." + (f" Attempt {g.attempt}." if g.attempt else ""),
+        ) for g in gaps for zone in g.zones)
     attempt_ids = _current_attempt_ids(payload)
+    if attempt_ids and isinstance(request, ScheduledPoll):
+        days = request.possible_days()
     attempts, uncertainty = _archived_failures(client, bucket, record, attempt_ids, days, zones)
     condition = {
         "RetriesExhausted": "Lambda retry budget exhausted.",
@@ -151,7 +163,7 @@ def _archived_failures(client: "S3Client", bucket: str, record: _InvocationRecor
         return [], "Lambda did not identify specific failed attempts."
     invocation_id = record.context.request_id
     try:
-        failures = [f for day in days for f in read_invocation_failures(client, bucket, day, invocation_id)]
+        failures = read_invocation_failures(client, bucket, days, invocation_id)
     except (BotoCoreError, ClientError, OSError, HTTPException, ValueError) as error:
         _LOG.warning("Could not read archived failures for invocation %s (%s)", invocation_id, type(error).__name__)
         return [], "The archive could not verify the failed attempts."

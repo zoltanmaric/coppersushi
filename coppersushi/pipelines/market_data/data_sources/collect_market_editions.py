@@ -20,7 +20,7 @@ from coppersushi.pipelines.market_data.data_sources import (
 )
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown, check_ready, save_retry_after
 from coppersushi.pipelines.market_data.data_sources.editions import publish_edition
-from coppersushi.pipelines.market_data.data_sources.responses import save_failure, save_diagnostic, save_response
+from coppersushi.pipelines.market_data.data_sources.responses import read_response, save_failure, save_diagnostic, save_response
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
 from coppersushi.pipelines.market_data.epex_curves import CurveRequest, NoCurvesPublished, SilverCurves, decode_curves
 from coppersushi.pipelines.market_data.response_models import (
@@ -63,6 +63,7 @@ def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_
 
 def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock: Callable[[], datetime],
                   invocation_id: UUID | None, *, deadline: datetime | None = None,
+                  selection: str | None = None,
                   checkpoint: Callable[[AttemptOutcome], None] | None = None) -> tuple[AttemptOutcome, ...]:
     """Persist each result before moving to the next scope, even on a partial pass."""
     outcomes: list[AttemptOutcome] = []
@@ -77,7 +78,7 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
                 raise
             break
         _LOG.info("poll_started %s", _scope(poll))
-        outcome = _collect(client, bucket, poll, clock, invocation_id, scheduled=deadline is not None)
+        outcome = _collect(client, bucket, poll, clock, invocation_id, selection=selection)
         if deadline is not None and outcome.outcome in ("empty", "pending"):
             outcome = outcome.model_copy(update={
                 "outcome": "failed" if clock() >= deadline else "pending",
@@ -98,7 +99,7 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
 
 
 def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], datetime],
-             invocation_id: UUID | None, *, scheduled: bool = False) -> AttemptOutcome:
+             invocation_id: UUID | None, *, selection: str | None = None) -> AttemptOutcome:
     day = MarketDay.on(poll.delivery_day)
     scope = poll.model_dump()
     secrets: list[bytes] = []
@@ -174,9 +175,13 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
         return AttemptOutcome(**scope, completed_at=received, outcome="pending", rows=0, diagnostic=str(error))
     except (ValueError, InvalidOperation, ParseError, SchemaError) as error:
         return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0, diagnostic="parse_response: " + _safe(str(error).encode(), secrets).decode(errors="replace"))
+    selection_key = None
+    if selection is not None and (isinstance(rows, dict) or
+                                  {row.interval for row in rows} == set(day.market_time_units())):
+        selection_key = selection + poll.zone
     with _archive_write(poll, "publish_edition", secrets):
         try:
-            publish_edition(client, bucket, receipt, rows)
+            publish_edition(client, bucket, receipt, rows, selection_key=selection_key)
         except (ValueError, InvalidOperation, SchemaError) as error:
             reason = _safe(str(error).encode(), secrets).decode(errors="replace")
             return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0,
@@ -184,7 +189,7 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
     if isinstance(rows, dict):
         return AttemptOutcome(**scope, completed_at=clock(), outcome="validated", rows=rows["curve_points"].height)
     overdue = poll.publisher == "smard" and received >= smard_auction_prices.publication_deadline(day)
-    if overdue or (scheduled and rows):
+    if overdue or (selection is not None and rows):
         missing = day.market_time_units().difference([row.interval for row in rows])
         if len(missing):
             reason = "SMARD prices overdue" if overdue else "Incomplete edition"
@@ -193,6 +198,23 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
                                              f"starting {missing[0].isoformat()}")
     return AttemptOutcome(**scope, completed_at=clock(), outcome="validated" if rows else "empty",
                           rows=len(rows), diagnostic=None)
+
+
+def resume_edition(client: "S3Client", bucket: str, poll: Poll) -> None:
+    """Finish an interrupted, already selected complete response without another poll."""
+    saved = read_response(client, bucket, poll.attempt_id)
+    receipt = saved.receipt
+    if (receipt.publisher, receipt.delivery_day, receipt.zone) != (poll.publisher, poll.delivery_day, poll.zone):
+        raise ValueError(f"Incorrect selected receipt for {_scope(poll)}")
+    rows: Sequence[PriceRow | SpreadRow] | SilverCurves
+    day = MarketDay.on(poll.delivery_day)
+    if poll.publisher == "epex":
+        rows = decode_curves(saved.body, CurveRequest.model_validate({"delivery_date": day.date, "zone": poll.zone}))
+    else:
+        rows = _PARSE[poll.publisher](saved.body, poll.zone, day)
+        if {row.interval for row in rows} != set(day.market_time_units()):
+            raise ValueError(f"Incomplete selected receipt for {_scope(poll)}")
+    publish_edition(client, bucket, receipt, rows)
 
 
 def _save_failure(client: "S3Client", bucket: str, failure: FailedAttempt) -> AttemptOutcome:

@@ -60,7 +60,7 @@
       <summary>Local replay and archive verification</summary>
       <p>The 13-node Kedro replay lists five feeds in <code>publisher_products</code>. Only EPEX has saved inputs here. The selected <code>publisher_feed</code> drives window discovery and labels the final <code>market_editions</code> index. Saved files stand in for live discovery, collection, retries and S3. Inspect <code>bronze_receipts → first_attempts → initial_results → retry_attempts → retry_results</code>. Resolution emits complete markets and gaps. Compare complete markets with earlier revisions, then verify the published point count per edition. Expect 54 indexed editions.</p>
       <p>Run <code>kedro run --pipeline replay_market_editions --params "output=$EPEX_REPLAY_OUTPUT"</code> in <code>coppersushi/pipelines/market_data</code> with the two private manifests set as described in its README. Match the counts above and all 83 receipts. Confirm the nine gaps on 16 December cover AT, EE, FI, LT, LV and SE1–4.</p>
-      <p>The offline collector replay matched all 83 saved responses, 54 complete editions and 4,879,293 points. With mocked S3, collection took 38 seconds and peak memory reached 729 MiB. Verify live EPEX access, latency and resource use in AWS before enabling the schedule.</p>
+      <p>The offline collector replay matched all 83 saved responses, 54 complete editions and 4,879,293 points. Three simulated scheduler ticks made 63, 10 and 10 requests. With mocked S3 the scheduled collector took 32 seconds across all three passes. Peak memory including readback reached 940 MiB. Verify live EPEX access, latency and resource use in AWS before enabling the schedule.</p>
     </details>
     <details>
       <summary>Silver contract and duplicate deliveries</summary>

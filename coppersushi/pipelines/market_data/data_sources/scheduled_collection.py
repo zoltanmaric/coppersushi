@@ -1,7 +1,7 @@
 """Resume publisher polls from immutable daily windows and per-scope archive checkpoints."""
 from collections.abc import Callable
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Literal
 from urllib.error import HTTPError
 from urllib.request import urlopen
 from uuid import UUID, uuid4
@@ -10,14 +10,51 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
 from coppersushi.pipelines.data_sources.s3 import put_once
-from coppersushi.pipelines.market_data.data_sources.collect_market_editions import collect_polls
+from coppersushi.pipelines.market_data.data_sources.collect_market_editions import collect_polls, resume_edition
 from coppersushi.pipelines.market_data.data_sources.epex_auction_curves import EpexWindow, discovery_request, parse_window
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import check_ready, save_retry_after
-from coppersushi.pipelines.market_data.polling import ScheduledPoll, publisher_scopes
+from coppersushi.pipelines.market_data.polling import MarketScope, ScheduledPoll, publisher_scopes
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, Poll, publisher_dataset
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+
+
+class CoverageOverdue(RuntimeError):
+    """The scheduled pass could not collect all required scopes by their deadline."""
+
+
+class CoverageGap(BaseModel):
+    """Scope evidence for unavailable dates and gaps blocked by a publisher cooldown."""
+
+    delivery_day: date
+    zones: tuple[MarketScope, ...]
+    reason: Literal["window overdue", "publisher cooldown", "window expired"]
+    attempt: UUID | None
+
+
+def _prefix(tick: ScheduledPoll, day: date) -> str:
+    return f"market-data/polls/{tick.publisher}/{tick.refresh(day).isoformat()}/{day}/"
+
+
+def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: UUID | None = None,
+            awaiting: bool = False) -> None:
+    """Signal only missing markets, even when no individual HTTP request was possible."""
+    gaps = []
+    for day in tick.days():
+        if tick.local < tick.deadline(day):
+            continue
+        if awaiting and day == tick.days()[0]:
+            gaps.append(CoverageGap(delivery_day=day, zones=publisher_scopes(tick.publisher),
+                                    reason="window overdue", attempt=None))
+        elif cooldown:
+            prefix = _prefix(tick, day)
+            complete = _keys(client, bucket, prefix)
+            zones = tuple(z for z in publisher_scopes(tick.publisher) if prefix + z not in complete)
+            if zones:
+                gaps.append(CoverageGap(delivery_day=day, zones=zones, reason="publisher cooldown", attempt=cooldown))
+    if gaps:
+        raise CoverageOverdue("\n".join(gap.model_dump_json() for gap in gaps))
 
 
 class PassResult(BaseModel):
@@ -53,7 +90,7 @@ def _window(client: "S3Client", bucket: str, tick: ScheduledPoll, clock: Callabl
     with response:
         status = int(response.status)
         save_retry_after(client, bucket, "epex", attempt, status=status,
-                         retry_after=response.headers.get("Retry-After"), observed_at=clock(), invocation_id=invocation_id)
+                         retry_after=response.headers.get("Retry-After"), observed_at=clock())
         body = response.read()
     key = f"{prefix}discovery/{attempt}.html"
     put_once(client, bucket, key, body, metadata={"status": str(status)})
@@ -64,6 +101,15 @@ def _window(client: "S3Client", bucket: str, tick: ScheduledPoll, clock: Callabl
     except ValueError as error:
         raise ValueError(f"EPEX discovery for {tick.auction_day} at {key}: {error}") from error
     if window.date_window[-1] == tick.days()[0]:
+        expired = tick.possible_days()[-1]
+        previous = _prefix(tick, expired)
+        prior_keys = _keys(client, bucket, previous)
+        prior_window = f"market-data/polls/epex/{tick.refresh(expired).date()}/window.json"
+        if prior_keys or prior_window in _keys(client, bucket, prior_window):
+            missing = tuple(z for z in window.zones if previous + z not in prior_keys)
+            if missing:
+                gap = CoverageGap(delivery_day=expired, zones=missing, reason="window expired", attempt=None)
+                put_once(client, bucket, previous + "expired.json", gap.model_dump_json().encode())
         put_once(client, bucket, pinned, window.model_dump_json().encode())
     return window
 
@@ -94,15 +140,29 @@ def scheduled_collection(client: "S3Client", bucket: str, tick: ScheduledPoll, i
     if tick.publisher == "epex":
         window = _window(client, bucket, tick, clock, invocation_id)
         awaiting = window.date_window[-1] != days[0]
-        days = tuple(day for day in days if day in window.date_window)
+        if not set(window.date_window) <= set(tick.possible_days()):
+            raise ValueError(f"Unexpected EPEX dates for {tick.auction_day}: {window.date_window}")
+        days = tuple(reversed(window.date_window))
         zones = window.zones
 
     results: list[AttemptOutcome] = []
     for day in days:
-        prefix = f"market-data/polls/{tick.publisher}/{tick.refresh(day).isoformat()}/{day}/"
+        prefix = _prefix(tick, day)
         complete = _keys(client, bucket, prefix)
-        polls = [Poll(attempt_id=uuid4(), publisher=tick.publisher, dataset=publisher_dataset(tick.publisher),
-                      delivery_day=day, zone=zone) for zone in zones if prefix + zone not in complete]
+        selection = prefix + "selected/"
+        polls = []
+        for zone in zones:
+            if prefix + zone in complete:
+                continue
+            poll = Poll(attempt_id=uuid4(), publisher=tick.publisher, dataset=publisher_dataset(tick.publisher),
+                        delivery_day=day, zone=zone)
+            if selection + zone in complete:
+                with client.get_object(Bucket=bucket, Key=selection + zone)["Body"] as stream:
+                    selected = UUID(stream.read().decode())
+                resume_edition(client, bucket, poll.model_copy(update={"attempt_id": selected}))
+                put_once(client, bucket, prefix + zone, str(selected).encode())
+            else:
+                polls.append(poll)
         if not polls:
             continue
 
@@ -111,7 +171,7 @@ def scheduled_collection(client: "S3Client", bucket: str, tick: ScheduledPoll, i
                 put_once(client, bucket, prefix + outcome.zone, str(outcome.attempt_id).encode())
 
         attempts = collect_polls(client, bucket, polls, clock, invocation_id,
-                                 deadline=tick.deadline(day), checkpoint=checkpoint)
+                                 deadline=tick.deadline(day), selection=selection, checkpoint=checkpoint)
         results.extend(attempts)
         if len(attempts) < len(polls) or attempts[-1].publisher_retry_at is not None:
             break

@@ -44,10 +44,15 @@ class ScheduledPoll(BaseModel):
             return newest, self.auction_day, self.auction_day - DAY
         return (newest,) if newest == self.local.date() else (newest, self.local.date())
 
+    def possible_days(self) -> tuple[date, ...]:
+        """Include the previous oldest EPEX date until discovery confirms it has expired."""
+        days = self.days()
+        return (*days, days[-1] - DAY) if self.publisher == "epex" else days
+
     def refresh(self, delivery: date) -> datetime:
         """A new revision check reopens complete scopes. Other ticks only fill gaps."""
         if self.publisher == "epex":
-            return datetime.combine(self.auction_day, FIRST_RESULTS, tzinfo=BERLIN)
+            return datetime.combine(min(self.auction_day, delivery + DAY), FIRST_RESULTS, tzinfo=BERLIN)
         start = datetime.combine(delivery - DAY, FIRST_RESULTS, tzinfo=BERLIN)
         afternoon = [start.replace(hour=h, minute=m) for h in range(13, 19) for m in (10, 40)]
         morning = [(start + DAY).replace(hour=h, minute=m) for h in (9, 10) for m in (10, 25, 40, 55)]

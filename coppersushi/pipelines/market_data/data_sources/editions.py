@@ -12,6 +12,7 @@ from pandera.typing.polars import DataFrame
 from pandera.errors import SchemaError
 from polars.exceptions import PolarsError
 
+from coppersushi.pipelines.data_sources.s3 import put_once
 from coppersushi.pipelines.market_data.data_sources.responses import read_attempt
 from coppersushi.pipelines.market_data.data_sources.parquet import SCHEMA_VERSION, EditionRows, decode_table, encode_table, validate_points
 from coppersushi.pipelines.market_data.edition_models import PriceRow, PublishedEdition, SpreadRow, object_visible_by
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
 
 def publish_edition(client: "S3Client", bucket: str, receipt: ResponseReceipt,
-                    rows: Sequence[PriceRow | SpreadRow] | SilverCurves) -> None:
+                    rows: Sequence[PriceRow | SpreadRow] | SilverCurves, *, selection_key: str | None = None) -> None:
     """Make the receipt visible as an edition only once all its data is durable."""
     key = _edition_key(receipt)
     if isinstance(rows, dict):
@@ -41,6 +42,10 @@ def publish_edition(client: "S3Client", bucket: str, receipt: ResponseReceipt,
             _read_curves(client, bucket, capture)
     else:
         data = encode_table(receipt, rows)
+    if selection_key is not None:
+        # Only a validated candidate can win. Retry the same receipt if the
+        # edition PUT succeeds but the completion checkpoint never lands.
+        put_once(client, bucket, selection_key, str(receipt.attempt_id).encode())
     try:
         client.put_object(Bucket=bucket, Key=key, Body=data, Metadata=_metadata(receipt), IfNoneMatch="*")
     except ClientError as error:
