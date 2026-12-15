@@ -28,6 +28,7 @@ async function verify() {
     for (const name of ["backtest.day_ahead_features", "build_training_examples_by_window", "select_evaluation_features"]) {
       await nodes.filter({hasText: name}).first().waitFor();
     }
+    assert.equal(await main.locator("#graph > .kui-theme--dark").count(), 1);
     const zoom = main.locator(".pipeline-zoom-wrapper");
     const transform = await zoom.getAttribute("transform");
     await main.getByRole("button", {name: "Zoom in"}).click();

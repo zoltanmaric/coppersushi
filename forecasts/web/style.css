@@ -703,9 +703,7 @@ svg [fill="#aa502d"] { fill: var(--gold); }
   overflow: hidden;
   font: 1rem system-ui, sans-serif;
   contain: layout paint;
-  color-scheme: light;
-  color: #151515;
-  background: white;
+  background: var(--surface);
   width: 100%;
   height: clamp(32rem, 75vh, 60rem);
   border: 1px solid var(--line);

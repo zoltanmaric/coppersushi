@@ -64,12 +64,15 @@ async function verify(url, hosted) {
     let graph;
     const revision = execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim();
     let names;
-    for (const width of [1200, 390]) {
+    for (const [width, theme] of [[1200, "dark"], [390, "light"]]) {
       await page.goto("about:blank");
       await page.setViewportSize({width, height: 800});
       const history = new URL(url);
       history.hash = "explore";
       await page.goto(history.href);
+      // The host can choose a different scheme from the browser preference.
+      await page.emulateMedia({colorScheme: theme === "dark" ? "light" : "dark"});
+      if (theme === "light") await page.addStyleTag({content: ":root { color-scheme: light }"});
       await page.locator("#explore:visible").waitFor();
       assert.equal(await page.locator('script[src$="/viewer.js"]').count(), 0);
       const registry = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/graph/current.json"));
@@ -95,6 +98,7 @@ async function verify(url, hosted) {
           return ids.every(id => nodes.some(node => node.dataset.id === id)) &&
             nodes.some(node => node.getBoundingClientRect().width > 0);
         }, operations);
+        assert.equal(await page.locator("#current-graph > .kui-theme--" + theme).count(), 1);
         assert(await documentRoot.evaluate(root => root.isConnected));
         assert.equal(page.url(), url);
         assert.equal(await selector.inputValue(), name);
