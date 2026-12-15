@@ -15,25 +15,24 @@
 <main id="archive">
   <div class="intro">
     <p class="eyebrow">DAY-AHEAD AUCTION · 15 MINUTES · ALL EPEX SDAC ZONES</p>
-    <h1>One collector, <em>two outputs.</em></h1>
-    <p class="dek">Forecasters already get cleared prices from the market archive. Add EPEX as its fifth publisher so they can also inspect the full supply and demand curves for each quarter-hour.</p>
+    <h1>Five publishers, <em>one collector.</em></h1>
+    <p class="dek">Forecasters use auction prices and border spreads from the market archive. Add EPEX to the same collector so they can study supply and demand at each quarter-hour.</p>
   </div>
   <section>
-    <h2>Where curves branch off</h2>
-    <p>Existing AWS steps appear in purple. Proposed EPEX steps appear in teal.</p>
+    <h2>One path from poll to edition</h2>
     <ol class="flow">
-      <li><strong>Scheduler</strong>Poll a publisher for a delivery day.</li>
-      <li><strong>Collector Lambda</strong>Check cooldown and fetch the response.</li>
-      <li><strong>Bronze in S3</strong>Save bytes and a receipt before parsing.</li>
-      <li><strong>Price editions</strong>Read prices and spreads for the requested cutoff.</li>
+      <li><strong>Scheduler</strong>Invoke the collector with a publisher and its polling policy.</li>
+      <li><strong>Collector Lambda</strong>Resolve dates and zones. Honor cooldowns and fetch each request.</li>
+      <li><strong>Bronze in S3</strong>Save original bytes and receipts before parsing. Retain failures.</li>
+      <li><strong>Market editions</strong>Validate by product and publish immutable Parquet with receipt links.</li>
     </ol>
-    <ol class="flow">
-      <li class="new"><strong>Daily EPEX window</strong>Read the three listed dates and all zones.</li>
-      <li><strong>Collector Lambda</strong>Use the same image and role. Process one zone and day at a time.</li>
-      <li><strong>Bronze in S3</strong>Keep each attempt, including empty responses and failures.</li>
-      <li class="new"><strong>Curve revisions</strong>Validate both sides. Save points and link each capture to its receipt.</li>
-    </ol>
-    <p>Adding a parser alone would send curves to readers that expect price or spread rows. Give curves their own S3 prefix in the same archive. Keep the existing price resolver, zone defaults and incident rules unchanged.</p>
+    <h2>Three products</h2>
+    <ul class="products">
+      <li><strong>Prices</strong>ENTSO-E · Electricity Maps · SMARD<br>One price per zone and interval.</li>
+      <li><strong>Spreads</strong>JAO<br>One signed difference per directed border and interval.</li>
+      <li class="new"><strong>Curves · proposed</strong>EPEX<br>Ordered demand and supply points per zone and interval.</li>
+    </ul>
+    <p>Register EPEX with a three-day window policy and a curve parser. Route editions by the receipt’s dataset before decoding rows. The price resolver reads prices and spreads. Curve analysis reads curves. All feeds share retry tracking and incident reporting, with completeness checks per product.</p>
   </section>
   <section>
     <h2>Retry the gaps</h2>
@@ -50,8 +49,8 @@
     <h2>What to verify before rollout</h2>
     <details open>
       <summary>Local Kedro replay and proposed AWS adapters</summary>
-      <p>The ten-node replay uses saved files as stubs for discovery, HTTP collection, retries and archive reads. Inspect <code>bronze_receipts → first_attempts → initial_results → retry_attempts → retry_results</code>. Resolution emits complete markets and gaps. Compare complete markets with earlier revisions, then publish points.</p>
-      <p>Run <code>kedro run --params "output=$EPEX_REPLAY_OUTPUT"</code> in <code>coppersushi/pipelines/market_data</code> with the two private manifests set as described in its README. Match the counts above and all 83 receipts. Confirm the nine gaps on 16 December cover AT, EE, FI, LT, LV and SE1–4.</p>
+      <p>The 13-node design replay lists five feeds in <code>publisher_products</code>. Only EPEX has saved inputs here. The selected <code>publisher_feed</code> drives window discovery and labels the final <code>market_editions</code> index. Saved files stand in for live discovery, collection, retries and S3. Inspect <code>bronze_receipts → first_attempts → initial_results → retry_attempts → retry_results</code>. Resolution emits complete markets and gaps. Compare complete markets with earlier revisions, then verify the published point count per edition. Expect 54 indexed editions.</p>
+      <p>Run <code>kedro run --pipeline replay_market_editions --params "output=$EPEX_REPLAY_OUTPUT"</code> in <code>coppersushi/pipelines/market_data</code> with the two private manifests set as described in its README. Match the counts above and all 83 receipts. Confirm the nine gaps on 16 December cover AT, EE, FI, LT, LV and SE1–4.</p>
       <p>For AWS, replace file inputs with the collector’s receipts and archived bytes. Call the same Python validation and revision logic from Lambda without loading Kedro or Viz. Replay through both paths and compare selected hashes, points and diagnostics per zone and day.</p>
     </details>
     <details>
@@ -63,7 +62,7 @@
       <summary>Failure isolation and AWS limits</summary>
       <p>Fail discovery if the three dates or zones cannot be established. Reject wrong dates, mismatched zones and missing sides. Check 92 or 96 intervals on short or regular days. Fail explicitly on the repeated autumn hour until its ordering is verified.</p>
       <p>Test an empty HTTP 200, a cooldown, and interruption after a partial write. Verify the next pass resumes outstanding work and retains the original diagnostics. Measure a full pass against the 2,048 MB and 900 second Lambda limits before enabling the schedule.</p>
-      <p>Run existing price resolution and incident tests. Check the Terraform plan preserves the schedules for all four existing publishers and keeps curve failures out of price incident handling. Deployment remains separate.</p>
+      <p>Run existing price resolution and incident tests. Check the Terraform plan preserves the schedules for all four existing publishers and uses the existing incident path. Verify an empty curve response opens a curve gap, a complete retry resolves it, and neither changes price coverage. Read older price and spread editions unchanged. Deployment remains separate.</p>
     </details>
   </section>
 </main>

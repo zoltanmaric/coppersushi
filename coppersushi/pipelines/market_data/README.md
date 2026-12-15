@@ -66,3 +66,26 @@ Each [publisher client](data_sources/collect_market_editions.py) handles one fee
 Pass a delivery day, zones, cutoff and source policy to [`resolve_day`](data_sources/prices.py). The [resolver](resolution.py) selects revisions per publisher and quarter. The reader checks the raw receipt’s publisher before opening a Parquet file for a policy. Full-day audits skip this receipt lookup and read every eligible edition. A row qualifies once its edition is available and its reported publisher update time, if present, has passed or equals the cutoff. A derived price becomes available with its last qualifying input. A correction to one quarter preserves earlier quotes for the others. Each selected price carries the policy ID, edition key and raw attempt ID for each contributing observation.
 
 Critical Elements ⚡️ accepts Electricity Maps quotes. The free-source forecast excludes them, including as anchors for signed JAO border spreads. Disagreeing eligible direct quotes raise a conflict. If Electricity Maps and another eligible direct publisher agree for the same zone and quarter, the resolver accepts the direct price. If Electricity Maps is the only eligible direct publisher for that zone and quarter, the resolver checks its quote against prices implied by eligible anchors and spreads. A disagreement stops resolution with both evidence chains. A missing quarter carries the attempt IDs of eligible empty direct editions for its zone and its reachable anchors. Only when a quarter is missing does the resolver read the day’s failure diagnostics. It attaches direct-publisher failures in the requested zone or a zone reachable through eligible spreads that quarter. The day audit retains all failure diagnostics.
+
+## Replay EPEX aggregated curves locally
+
+From this directory, set `PYTHONPATH` to the repository root and use its default Pixi environment.
+Set `EPEX_CURRENT` to the current coverage JSON (with the original attempts) and
+`EPEX_PREVIOUS` to the previous manifest. Each response file is relative to its manifest.
+Set `EPEX_REPLAY_OUTPUT` to a fresh private output directory per replay.
+
+```sh
+kedro run --pipeline replay_market_editions --params "output=$EPEX_REPLAY_OUTPUT"
+kedro viz run --include-hooks --params "output=$EPEX_REPLAY_OUTPUT"
+```
+
+The design replay lists all five publishers in `publisher_products` and selects
+the EPEX archive for this run. Expand `validate_publisher_attempts` to inspect
+the original polls and retries. The local `market_editions` index checks the
+stored point count for each selected response. No AWS resources are accessed.
+
+Inspect `unresolved_gaps` for missing
+market days even when the replay succeeds. `curve_captures` links the selected
+response hash to a revision of the ordered coordinates for that market day.
+Join `curve_points` by `revision_sha256` and order each side by `source_order`.
+The silver snapshot includes all complete market days, including unchanged revisions.
