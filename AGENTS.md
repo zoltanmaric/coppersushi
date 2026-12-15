@@ -20,7 +20,7 @@
 
 - **conciseness** — Conciseness is of utmost importance. The bottleneck of agent-driven development is the human's comprehension and attention. Minimize what the reader must inspect, not just sentence length: a separate page must earn its attention with useful content that has no existing home. Say only what needs to be said — so the human can read it fast and move fast. This applies to chat replies, documents, and wiki pages alike. Follow Simplified Technical English principles: common words, short sentences, and clear explanations; explain necessary technical terms and make their context explicit.
 
-- **browser-verification** — Open previews early. In Codex, open the working preview URL with the browser target. Prefer a direct `file:///` link when the page works without a server. Refresh that same preview as the implementation changes. A queued request still needs rendered verification. Before reporting a page or interaction as working, wait for its relevant asynchronous loads to finish, then inspect the rendered result, visible alerts, console errors, and failed network requests. Verify the requested content and controls are present. If loading does not finish or inspection is unavailable, report that limit explicitly. Investigate relevant failures before claiming success. Use existing browser tools; keep agent-only diagnostics out of application code.
+- **browser-verification** — Open previews early. Before starting a custom server, check [Local development](README.md#local-development) and the component README for an existing preview. In Codex, open the working preview URL with the browser target. Prefer a direct `file:///` link when the page works without a server. Refresh that same preview as the implementation changes. A queued request still needs rendered verification. Before reporting a page or interaction as working, wait for its relevant asynchronous loads to finish, then inspect the rendered result, visible alerts, console errors, and failed network requests. Verify the requested content and controls are present. If loading does not finish or inspection is unavailable, report that limit explicitly. Investigate relevant failures before claiming success. Use existing browser tools; keep agent-only diagnostics out of application code.
 
 - **delete-heavily** — Rely heavily on git — delete code with a heavy hand. Git history is the archive. Never keep commented-out code, unused functions, "just in case" branches, or half-finished experiments in the tree; delete them and recover from history if ever needed. Prefer discarding stale uncommitted work over carrying it along.
 
@@ -94,7 +94,11 @@ When a local Docker task needs disk space, you may run `docker image prune --for
 
 [Rule provenance](../../zaprega-wiki/sources/rule-provenance.md#remove-dangling-docker-images)
 
+Before building a new solution, check how the repository handles similar tasks. Start with the root and component READMEs and follow the documented command or code path. Reuse what works and identify the specific gap before adding another approach.
+
 When naming or changing a domain concept, consult the component vocabulary linked from its README. Keep settled terms and relationships in the existing vocabulary. When they need a home, use an ONTOLOGY.md beside the component README and link it there. Give each concept a heading, define what one instance represents, and link to the owning contract for exact rules.
+
+When naming a table or collection, describe what one row or item represents to its consumer. Name that entity or relationship. If competing names imply different units, use an example that distinguishes them, such as one record with several matches.
 
 Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
 

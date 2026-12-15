@@ -43,7 +43,12 @@ def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
 
     with patch.object(publish, "export", export), patch.object(publish.boto3, "client") as client:
         client.return_value.put_object.side_effect = put
-        publish.publish(tmp_path / "first", "website")
+        with patch.object(publish, "uuid4") as release:
+            release.return_value.hex = "stable"
+            publish.publish(tmp_path / "first", "website")
+            publish.stage(tmp_path / "first", tmp_path / "site")
+        for key, body in objects.items():
+            assert (tmp_path / key).read_text() == body
         with pytest.raises(OSError, match="interrupted"):
             publish.publish(tmp_path / "second", "website")
 

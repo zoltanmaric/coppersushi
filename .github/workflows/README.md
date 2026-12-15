@@ -64,4 +64,4 @@ sends email or applies AWS resources. The production browser journeys are not CI
 
 ## PR review checklist
 
-The [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Copper Sushi’s own `automation/zaprega-pin` branch targeting `main` skips this job and follows the automated update checks above. For other PRs, the job summary supplies the current answer digest and reviewer boxes. Follow the [shared review protocol](../../.agents/skills/pull-request/SKILL.md#review-findings) when submitting a verdict.
+The [review checklist](review-checklist.yml) runs on PR and review events, including drafts. Copper Sushi’s own `automation/zaprega-pin` branch targeting `main` skips this job and follows the automated update checks above. For other PRs, the job runs the action and template from the Zaprega revision in the PR base’s `apm.lock.yaml`. The job summary supplies the current answer digest and reviewer boxes. Follow the [shared review protocol](../../.agents/skills/pull-request/SKILL.md#review-findings) when submitting a verdict.

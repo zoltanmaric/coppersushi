@@ -60,7 +60,7 @@ One file per dataset per snapshot is the starting layout. At the initial data vo
 
 The three dataset names, checked schemas and snapshot manifests provide the initial inventory. Metaflow and MLflow record the snapshot identifier. A separate catalog, input database, feature store and cache service are deferred until a concrete access or discovery need appears.
 
-### Edition replay
+### Edition-replay
 
 Delta Lake supports reading a table at a retained version or timestamp. Historical feature joins in Feast search backwards from each example’s timestamp. For market editions these operations depend on knowing when the validated input became readable. A publisher’s update time can precede that event. The source policy and the delivery interval still determine which committed price observations the consumer may use. [Delta Lake, historical snapshots and retention](https://docs.delta.io/delta-batch/#query-an-older-snapshot-of-a-table-time-travel) · [Feast, point-in-time joins](https://docs.feast.dev/getting-started/concepts/point-in-time-joins) · [Market edition replay example](https://github.com/zoltanmaric/coppersushi/pull/337)
 

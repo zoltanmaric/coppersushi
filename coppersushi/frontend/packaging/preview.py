@@ -1,4 +1,7 @@
 """Local static-view preview; production serves the same shells and files from S3."""
+import argparse
+import re
+
 from coppersushi import REPO
 from datetime import date
 from gzip import decompress
@@ -15,15 +18,15 @@ from coppersushi.frontend.packaging.shell import render_shell
 routes = Blueprint('cnec', __name__)
 
 @routes.get('/')
-@routes.get('/embed/cnec')
-@routes.get('/embed/cnec/')
-@routes.get('/embed/cnec/<day>')
-@routes.get('/cnec')
-@routes.get('/cnec/')
-@routes.get('/cnec/<day>')
+@routes.get('/embed/cnec', strict_slashes=False)
+@routes.get('/embed/cnec/<day>', strict_slashes=False)
+@routes.get('/cnec', strict_slashes=False)
+@routes.get('/cnec/<day>', strict_slashes=False)
 def index(day: str | None = None) -> str | Response:
     embed = request.path.startswith('/embed/')
     if day is not None:
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', day):
+            return static_page(request.path[1:])
         try:
             if date.fromisoformat(day) < FIRST_DAY:
                 return Response(status=302, headers={'Location':'/embed/cnec' if embed else '/cnec'})
@@ -73,8 +76,8 @@ def polish_cap_data(filename: str) -> Response:
 opf_routes = Blueprint('opf_static', __name__)
 
 
-@opf_routes.get('/opf-2024')
-@opf_routes.get('/embed/opf-2024')
+@opf_routes.get('/opf-2024', strict_slashes=False)
+@opf_routes.get('/embed/opf-2024', strict_slashes=False)
 def opf_index() -> str:
     return render_shell(credentials.token('MAPBOX_TOKEN', Path('.secrets/.mapbox_token')),
                         embed=request.path.startswith('/embed/'), view='opf')
@@ -90,10 +93,26 @@ def opf_data(filename: str) -> Response:
     return send_from_directory(REPO / 'coppersushi/data/browser/data/opf/v2/opf-2024', filename)
 
 
+@routes.get('/<path:filename>')
+def static_page(filename: str) -> Response:
+    """Mirror CloudFront directory lookup within the public site tree."""
+    path = request.environ.get('RAW_URI', request.path).split('?', 1)[0]
+    if (path != '/' + filename or filename.split('/')[0] in {'data', 'site', 'assets'}
+            or not re.fullmatch(r'(/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)+/?', path)):
+        return Response(status=404)
+    if path == '/forecasts':
+        return Response(status=302, headers={'Location': '/forecasts/'})
+    if '.' not in filename.rsplit('/', 1)[-1]:
+        filename = filename.rstrip('/') + '/index.html'
+    return send_from_directory(current_app.config['SITE_DIRECTORY'], filename)
+
+
 def create_app(*, production_data: bool) -> Flask:
     """Preview local frontend assets against disk files or public production data."""
     app = Flask(__name__, static_folder=str(REPO / 'coppersushi/frontend/dist/assets'), static_url_path='/assets')
     app.config['PRODUCTION_DATA'] = production_data
+    app.config['SITE_DIRECTORY'] = REPO / 'coppersushi/data/browser/site'
+    app.url_map.merge_slashes = False
     app.register_blueprint(routes)
     app.register_blueprint(opf_routes)
     return app
@@ -102,4 +121,12 @@ def create_app(*, production_data: bool) -> Flask:
 server = create_app(production_data=False)
 
 if __name__ == '__main__':
-    create_app(production_data=True).run(host='127.0.0.1', port=8050)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--forecast-run', type=Path, help='Build the Observatory from this saved run')
+    args = parser.parse_args()
+    app = create_app(production_data=True)
+    if args.forecast_run:
+        from forecasts.web.publish import stage
+
+        stage(args.forecast_run, app.config['SITE_DIRECTORY'])
+    app.run(host='127.0.0.1', port=8050)

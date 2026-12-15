@@ -94,6 +94,10 @@ flowchart TB
     website -->|Page and release files| edge["CloudFront directory lookup"]
     edge -->|Forecasts page URL| browser["Observatory reader"]
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#static-product-pages"
+    web -->|Stage release| localSite[("Local site directory")]
+    localSite --> preview["Flask preview"]
+    preview -->|Local page| browser
+    click preview "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/packaging/preview.py"
     click web "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
     click inputs "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/inputs/README.md"
     click research "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/execution/README.md"
@@ -151,29 +155,32 @@ Use Pixi to change packages, rather than the IDE's package installer.
 Direct IDE Python runs use the interpreter's packages; external tools invoked by name
 may also need the Pixi environment's `bin` directory on the run configuration's `PATH`.
 
+## Local development
+
+Run `pixi run --locked dev` from the repository root after setting the [Mapbox token](#mapbox-token).
+Open [Critical Elements ⚡️](http://localhost:8050/cnec/) or [Power Flow 🍣](http://localhost:8050/opf-2024).
+
+The command builds local frontend assets. The [preview server](coppersushi/frontend/packaging/preview.py)
+reads published map data. You can browse both maps without a local solved network or producer catalogs.
+For an unpublished network, follow [Preview a candidate network](coppersushi/pipelines/powerflow/README.md#preview-a-candidate-network).
+
+For the Forecast Observatory, follow the [Forecasts preview instructions](forecasts/web/README.md).
+Use `pixi run --locked dev --forecast-run RUN_DIRECTORY` to prepare and serve
+[Forecasts](http://localhost:8050/forecasts/) alongside the maps. Static pages under
+`coppersushi/data/browser/site/` follow the [production directory convention](coppersushi/infra/lambda/README.md#static-product-pages).
+
 ### Mapbox Token
-A Mapbox access token is required to run the app. Tokenless startup is unsupported.
-Register for a free token at [mapbox.com](https://www.mapbox.com/), then paste it into
-`.secrets/.mapbox_token`, or export it as `MAPBOX_TOKEN`.
 
-Start the frontend preview against published data for both maps:
+Register for a token at [mapbox.com](https://www.mapbox.com/), then paste it into
+`.secrets/.mapbox_token` or export it as `MAPBOX_TOKEN`.
 
-```bash
-pixi run --locked dev
-```
+### Local producer data
 
-This builds local frontend assets and reads public datasets; it does not require a
-local solved network or producer catalogs. To preview an unpublished Power Flow
-network, follow [Preview a candidate network](coppersushi/pipelines/powerflow/README.md#preview-a-candidate-network).
-
-Producer preparation is separate: `pixi run --locked setup-app` pulls the solved
+`pixi run --locked setup-app` pulls the solved
 network, downloads cached locator inputs and builds catalogs and country outlines
 under ignored `coppersushi/data/`. `pixi run --locked check-data` validates those
 local inputs. Use `pixi run --locked setup-data --refresh` to refresh them, or add
 `--day YYYY-MM-DD` to select an additional domain seed day.
-
-
-Once the server starts, the web app will be available at http://localhost:8050
 
 ### Market Data
 

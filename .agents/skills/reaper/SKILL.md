@@ -30,6 +30,7 @@ For a standalone sweep, discover, execute, deliver and review, then improve from
   protections, including immutable raw sources. Route agent procedures and task-local
   steps to their owning instructions or planning document; do not preserve expired instructions as
   wiki knowledge merely because they were unique to the deleted artifact.
+- Look for obsolete backward compatibility in the affected path, including legacy readers, aliases and tests. Check published commitments, current callers and saved data still in use. When callers and data can move to the current interface, propose that move and deletion of the old path together.
 - For unfinished specs, compare their assumptions and intended outcome with later
   decisions and implemented behavior. Open checkboxes do not establish continuing
   value. Propose deletion when the direction is obsolete; if remaining intent is
