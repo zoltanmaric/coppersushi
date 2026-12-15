@@ -5,6 +5,15 @@ description: Recall project knowledge and automatically record durable, evidence
 
 # LLM wiki
 
+**Every index entry should give an agent enough information to decide whether to open the document.**
+
+Describe the questions the page answers, including distinct secondary topics
+and key findings or decisions. Say what sets it apart from related pages.
+Preserve distinctive search terms when rewriting. Add keywords only when
+aliases or identifiers help readers find the page. Aim for 20–40 words,
+allowing more when needed. Use descriptive headings and link directly to a
+section when it helps readers find the evidence.
+
 ## Obsidian vault
 
 Keep the primary project wiki in a top-level folder named `<repo-name>-wiki`. Use
@@ -80,8 +89,8 @@ of why they were deferred. If the user
 adopts a suggestion, record the decision. If they explicitly ask to save an
 idea for investigation, label it as a proposal or untested hypothesis.
 
-If the wiki is new, create a topic page, link it from
-the vault’s `index.md`, and start `log.md` with the dated change in understanding.
+For a new wiki, create the first topic, link and describe it in
+`index.md` and start `log.md` with the dated change in understanding.
 Leave the wiki alone when the work adds no knowledge.
 
 When a source adds durable knowledge to its owning wiki, create or update its digest.
@@ -98,12 +107,15 @@ observations from project decisions and inferences. Explain unresolved
 disagreements. Keep original evidence intact.
 
 Follow the consumer's rules for disclosure, transfers between projects and
-the scope of its wiki. Keep each finding in one place. Add each new topic or digest to the owning wiki’s catalog in the same edit. Append a dated log entry linking the finding, using the
-existing log format. Check links and report where the result was saved or
+the scope of its wiki. Keep each finding in one place. Link and describe each
+new topic or digest in its owning index in the same edit. When a page changes
+materially, revisit its entry and update it if the reasons to open it have changed.
+Append a dated log entry linking the finding in the existing log format. Check links and report where the result was saved or
 what prevented recording it.
 
 ## Maintain
 
-When asked to maintain the wiki, check the index against the pages, trace
-claims to evidence, and reconcile stale or conflicting material. Preserve
-uncertainty when the available evidence cannot settle a question.
+Check every wiki and nested index in scope. Compare entries with their pages
+and the previous wording. Repair missing links, stale descriptions and
+omitted subjects. Trace claims to evidence and reconcile conflicting material.
+Preserve uncertainty when the available evidence cannot settle a question.
