@@ -98,6 +98,8 @@ Before building a new solution, check how the repository handles similar tasks. 
 
 When naming or changing a domain concept, consult the component vocabulary linked from its README. Keep settled terms and relationships in the existing vocabulary. When they need a home, use an ONTOLOGY.md beside the component README and link it there. Give each concept a heading, define what one instance represents, and link to the owning contract for exact rules.
 
+When naming a table or collection, describe what one row or item represents to its consumer. Name that entity or relationship. If competing names imply different units, use an example that distinguishes them, such as one record with several matches.
+
 Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
 
 Before adding a project-local extension to a third-party tool, check its stock capabilities and supported configuration. Explain the remaining gap and maintenance cost, and obtain the owner’s agreement before implementing the extension.
