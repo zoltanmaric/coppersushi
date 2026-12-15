@@ -8,20 +8,7 @@
     if (!response.ok) throw new Error(`Graph request returned HTTP ${response.status}.`);
     const graph = await response.json();
     if (!/^[a-f0-9]{40}$/.test(graph?.code_revision)) throw new Error("Missing Git revision.");
-    if (graph.viz_version !== KedroEmbed.version) throw new Error("The graph needs a different Kedro-Viz version.");
-    const entries = Object.entries(graph.pipelines ?? {});
-    if (!entries.length || Array.isArray(graph.pipelines)) throw new Error("Invalid pipeline registry.");
-    for (const [name, pipeline] of entries) {
-      if (pipeline?.selected_pipeline !== name ||
-          !["nodes", "edges", "layers", "tags", "pipelines"].every(key => Array.isArray(pipeline[key])) ||
-          !pipeline.modular_pipelines || typeof pipeline.modular_pipelines !== "object" ||
-          Array.isArray(pipeline.modular_pipelines) ||
-          !pipeline.nodes.every(node => typeof node?.id === "string" && typeof node.name === "string") ||
-          !pipeline.edges.every(edge => typeof edge?.source === "string" && typeof edge.target === "string")) {
-        throw new Error(`Invalid topology for ${name}.`);
-      }
-    }
-    return graph;
+    return {code_revision: graph.code_revision, pipelines: KedroEmbed.readPipelines(graph)};
   }
 
   if (!window.KedroEmbed) {
@@ -31,7 +18,6 @@
   const viewer = KedroEmbed.mount(container, {
     panel: container.closest(".view"),
     options: {
-      theme: getComputedStyle(container).colorScheme === "dark" ? "dark" : "light",
       display: {globalNavigation: false, metadataPanel: false, exportBtn: false},
     },
     load: initialize,

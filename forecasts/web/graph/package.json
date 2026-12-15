@@ -5,7 +5,7 @@
     "build": "kedro-viz-embed dist"
   },
   "devDependencies": {
-    "@zoltanmaric/kedro-viz-embed": "https://github.com/zoltanmaric/zaprega/releases/download/kedro-viz-embed-v0.1.0/zoltanmaric-kedro-viz-embed-0.1.0.tgz",
+    "@zoltanmaric/kedro-viz-embed": "https://codeload.github.com/zoltanmaric/zaprega/tar.gz/1235923e7ede0f36aeb719ad3610bfdca9188ef7",
     "playwright": "1.58.2"
   }
 }
