@@ -18,15 +18,15 @@ from coppersushi.frontend.packaging.shell import render_shell
 routes = Blueprint('cnec', __name__)
 
 @routes.get('/')
-@routes.get('/embed/cnec')
-@routes.get('/embed/cnec/')
-@routes.get('/embed/cnec/<day>')
-@routes.get('/cnec')
-@routes.get('/cnec/')
-@routes.get('/cnec/<day>')
+@routes.get('/embed/cnec', strict_slashes=False)
+@routes.get('/embed/cnec/<day>', strict_slashes=False)
+@routes.get('/cnec', strict_slashes=False)
+@routes.get('/cnec/<day>', strict_slashes=False)
 def index(day: str | None = None) -> str | Response:
     embed = request.path.startswith('/embed/')
     if day is not None:
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', day):
+            return static_page(request.path[1:])
         try:
             if date.fromisoformat(day) < FIRST_DAY:
                 return Response(status=302, headers={'Location':'/embed/cnec' if embed else '/cnec'})
@@ -76,8 +76,8 @@ def polish_cap_data(filename: str) -> Response:
 opf_routes = Blueprint('opf_static', __name__)
 
 
-@opf_routes.get('/opf-2024')
-@opf_routes.get('/embed/opf-2024')
+@opf_routes.get('/opf-2024', strict_slashes=False)
+@opf_routes.get('/embed/opf-2024', strict_slashes=False)
 def opf_index() -> str:
     return render_shell(credentials.token('MAPBOX_TOKEN', Path('.secrets/.mapbox_token')),
                         embed=request.path.startswith('/embed/'), view='opf')

@@ -25,9 +25,15 @@ SOURCE = Path('coppersushi/infra/lambda/hostname.tf').read_text().split('code   
     ('/embed/polish-export-caps/intervals/', 'polish-cap-intervals.html'),
     ('/', 'index.html'), ('/cnec/2026-11-10', 'index.html'),
     ('/embed/cnec/2026-11-10', 'embed.html'), ('/opf-2024', 'opf.html'),
-    ('/embed/opf-2024/', 'opf-embed.html'), ('/assets/opf-app.js', 'assets/opf-app.js'),
+    ('/cnec/2026-11-10/', 'index.html'), ('/embed/cnec/2026-11-10/', 'embed.html'),
+    ('/opf-2024/', 'opf.html'), ('/embed/opf-2024/', 'opf-embed.html'), ('/assets/opf-app.js', 'assets/opf-app.js'),
 ])
-def test_static_shell_routes(path: str, filename: str) -> None:
+def test_static_shell_routes(path: str, filename: str, preview: FlaskClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    if filename.endswith('.html'):
+        monkeypatch.setenv('MAPBOX_TOKEN', 'test-public-token')
+        response = preview.get(path)
+        assert response.status_code == 200
+        assert f'data-embed="{str(path.startswith("/embed/")).lower()}"' in response.get_data(as_text=True)
     event = json.dumps({'request': {'uri': path}})
     result = subprocess.check_output(['node', '-e', SOURCE + f'\nconsole.log(JSON.stringify(handler({event})));'], text=True)
     assert json.loads(result)['uri'] == f'/data/cnec/v1/ui/{filename}'
@@ -53,6 +59,8 @@ def test_reserved_or_invalid_paths_are_rejected(path: str, preview: FlaskClient,
     ('/forecasts/', 'forecasts/index.html'),
     ('/forecasts/releases/release/app.js', 'forecasts/releases/release/app.js'),
     ('/forecasts/releases/release/graph/viewer.js', 'forecasts/releases/release/graph/viewer.js'),
+    ('/cnec/app.js', 'cnec/app.js'),
+    ('/embed/cnec/notes/', 'embed/cnec/notes/index.html'),
     ('/notes/method', 'notes/method/index.html'),
     ('/notes/method/', 'notes/method/index.html'),
     ('/notes/method/plot.js', 'notes/method/plot.js'),
