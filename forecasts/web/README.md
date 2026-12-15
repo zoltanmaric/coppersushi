@@ -54,6 +54,16 @@ and on-time first read. Each due date appears even if verification fails.
 The browser opens the latest day and can switch between the two methods.
 The export is a dated offline snapshot. Run the command again to include new issues.
 
+## Local Observatory
+
+Build the graph viewer as above. From the repository root, run
+`pixi run --locked dev --forecast-run RUN_DIRECTORY` with a saved run and its
+MLflow store configured. Open [Forecasts](http://localhost:8050/forecasts/).
+Each build stages the same entry page and versioned assets used for S3 publication
+under `coppersushi/data/browser/site/forecasts/`. Repeat the command after edits.
+Plain `pixi run --locked dev` serves the last staged release. Remove that local
+directory when you no longer need its releases.
+
 ## Public Observatory
 
 The direct route is `/forecasts`. After building the graph viewer, publish from the
@@ -72,6 +82,10 @@ flowchart LR
     publisher -->|Page, graph and forecast data| site[("Website S3 bucket · site prefix")]
     site -->|Published files| edge["CloudFront directory lookup"]
     edge -->|/forecasts/| reader["Reader's browser"]
+    publisher -->|Stage release| localSite[("Local site directory")]
+    localSite --> preview["Flask preview"]
+    preview -->|/forecasts/| reader
+    click preview "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/packaging/preview.py"
     click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
 ```
