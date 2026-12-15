@@ -29,9 +29,9 @@ None
 
 Keep each question visible and write your answer beneath it. If one does not apply, say why in one line. Complete the harness attestation last.
 
-### 1. Fission
+### 1. Fission and ownership
 
-> Should this pull request be fissioned?
+> Should this pull request be fissioned? Does any part belong upstream in Zaprega, including principles, instructions, skills, tooling or reusable implementation? What should remain local, and why?
 
 ### 2. Harness attestation
 
