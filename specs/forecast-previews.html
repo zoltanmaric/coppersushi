@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Follow one quarter · Forecast Observatory</title>
+  <link rel="stylesheet" href="../theme/article.css">
+  <link rel="stylesheet" href="forecast-previews.css">
+</head>
+<body>
+<header><a class="brand" href="#trace">COPPER SUSHI <span>/ FORECASTS</span></a><span class="status">DESIGN REVIEW</span></header>
+<main>
+  <div class="intro">
+    <p class="eyebrow">HOW IT WORKS · KEDRO DATASET PREVIEWS</p>
+    <h1>Follow one quarter<br><em>through the forecast.</em></h1>
+    <p class="dek">A reader clicks a dataset in the Observatory to see the records behind a calculation. A reviewer can rebuild that example on a branch and see exactly what the published page will show.</p>
+  </div>
+  <section id="trace">
+    <h2>One dataset, two readers</h2>
+    <p>These connections come from the registered backtest. Select a reader to see which records its preview needs. The captions describe the proposed previews.</p>
+    <figure>
+      <div class="source">join_price_and_calendar_features</div>
+      <div class="arrow">↓ writes</div>
+      <div class="dataset">backtest.day_ahead_features</div>
+      <div class="arrow">↓ read by</div>
+      <div class="fork">
+        <button type="button" aria-pressed="false">Training<br><small>build_training_examples_by_window</small></button>
+        <button type="button" aria-pressed="true">Evaluation<br><small>select_evaluation_features</small></button>
+      </div>
+      <figcaption aria-live="polite">Evaluation selects the forecast quarter. Follow its features into the prediction, then match the realised price by UTC delivery time.</figcaption>
+    </figure>
+  </section>
+  <section>
+    <h2>One build for both environments</h2>
+    <p>Today the saved graph describes a historical calculation. The current graph on the proposed stack shows connections but omits values. A separate local Viz process can read a different run. Keep that inspector for investigating an execution.</p>
+    <div class="flow" aria-label="Proposed build">
+      <span>Versioned inputs and selection rules</span><b>→</b>
+      <span>Run registered Kedro pipelines</span><b>→</b>
+      <span>Generate and validate previews</span><b>→</b>
+      <span>Graph and examples at one revision</span>
+    </div>
+    <p>Start with a small redistributable example per workflow. Pin larger inputs by digest. Label synthetic inputs and frozen fits. Use the existing catalog previews with a stable key and ordering. Publish only approved fields. Local paths, credentials, raw archive handles and unreviewed parameters stay out.</p>
+    <div class="flow" aria-label="Proposed reader flow">
+      <span>Branch build or published release</span><b>→</b>
+      <span>Choose a pipeline</span><b>→</b>
+      <span>Click a dataset</span><b>→</b>
+      <span>See the example and its source</span>
+    </div>
+    <p>Proposed command <code>pixi run forecast-previews</code> rebuilds from the working tree without a saved research run. Mark dirty builds as local. Dev and CI use the same generator. Keep generated data out of main and publish it with the graph. Plain dev can reuse a matching build.</p>
+    <details><summary>How the viewer finds the right sample</summary>
+      <p>Prove this first with two pipelines sharing a dataset name. Kedro-Viz 12.6 resolves node requests under <code>./api/nodes/</code>. A fixed URL can mix releases. First test native preview support. If it cannot preserve the selected release and pipeline, pass the documented <code>onActionCallback</code> through Zaprega and render a product panel from the selected graph’s example. No global fetch override or second router.</p>
+      <p>Keep small samples together with their graph initially. Measure the payload before splitting it. If needed, load a pipeline’s examples from an immutable relative URL and ignore late responses after switching. Keep the last complete release when publication fails. Show its revision and the reason for using it.</p>
+    </details>
+  </section>
+  <section>
+    <h2>Review from the bottom up</h2>
+    <ol>
+      <li><strong>#456 · Serve the site.</strong> Verify directory routing and release staging. No preview dependency.</li>
+      <li><strong>#451 · Move the shared viewer down.</strong> Preserve saved graphs, offline navigation and revision mismatch messages. Remove the intermediate local viewer from #442.</li>
+      <li><strong>New PR · Generate examples.</strong> Inspect the seven workflows in the standalone inspector with the same example inputs. Include a clean checkout test without private data or a local tracking store.</li>
+      <li><strong>#442 · Embed current graphs.</strong> Show examples from first publication. Keep the saved-run graph separate. Publish the complete registry after validating its examples.</li>
+      <li><strong>#431 · Add the eighth workflow.</strong> Follow a witnessed quarter through <code>align_witnessed_forecast</code> to <code>observatory_edition</code>. Exercise both missing and available clearing prices. The example never replaces live prices.</li>
+    </ol>
+    <p>The trace above follows the graph at <a href="https://github.com/zoltanmaric/coppersushi/commit/e3f3cf8309a38ef4fe02d24ff436cbb8b867ae84" target="_blank" rel="noopener">e3f3cf83</a>. See the <a href="../forecasts/WORKFLOWS.md" target="_blank" rel="noopener">existing workflows</a> and <a href="https://github.com/zoltanmaric/zaprega/pull/51" target="_blank" rel="noopener">shared design principle</a>.</p>
+  </section>
+  <section>
+    <h2>What proves it works?</h2>
+    <ul>
+      <li>Compare two clean builds and the staged publication. The displayed keys, values, units and counts must agree. Change an input on a branch and verify its dependent previews change. Restore it and recover the original example.</li>
+      <li>Inspect every dataset on each collapsed public graph. Show sample and total counts separately. An intentionally opaque resource needs a reason. A failed preview must identify its pipeline and dataset and block publication. A valid zero-row result must say so.</li>
+      <li>Verify both branches of the feature trace. On desktop and mobile, switch pipelines, reload, navigate Back and open a stale release. No sample may survive a change of identity. Check the files for private fields.</li>
+      <li>Keep the historical export usable offline. Verify the review links, diagrams, tests and PR bases after restacking. Merge and deployment require separate approval.</li>
+    </ul>
+  </section>
+</main>
+<script>
+const choices = document.querySelectorAll('button')
+const caption = document.querySelector('figcaption')
+const captions = ['Training selects earlier quarters eligible at the fit cutoff. Show a contributing training row and its model window. The forecast quarter must stay out of training.', caption.textContent]
+choices.forEach((button, index) => button.onclick = () => {
+  choices.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
+  caption.textContent = captions[index]
+})
+</script>
+</body></html>

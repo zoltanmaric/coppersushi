@@ -1,0 +1,22 @@
+main { max-width: 62rem; padding-bottom: 5rem }
+section { margin-top: 2.5rem }
+figure { margin: 1.5rem 0; text-align: center }
+.source, .dataset, button, .flow span { padding: .8rem; border: 1px solid var(--line); border-radius: .45rem; overflow-wrap: anywhere }
+.source, .dataset, small, code { font: .9rem/1.5 monospace; overflow-wrap: anywhere }
+.dataset { background: var(--soft); color: var(--accent) }
+.arrow { color: var(--muted); font-size: .85rem; padding: .3rem }
+.fork { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem }
+button { cursor: pointer; font: inherit; color: var(--ink); background: var(--paper) }
+button[aria-pressed=true] { border-color: var(--teal); color: var(--teal) }
+figcaption { margin-top: 1rem; text-align: left; min-height: 5rem }
+.flow { display: flex; align-items: center; gap: .6rem; text-align: center }
+.flow span { flex: 1 }
+.flow b, strong { color: var(--teal) }
+li, details { margin: .75rem 0 }
+summary { color: var(--accent); cursor: pointer }
+@media (max-width: 46rem) {
+  .fork { grid-template-columns: 1fr }
+  .flow { flex-direction: column }
+  .flow span { width: 100% }
+  .flow b { transform: rotate(90deg) }
+}
