@@ -89,7 +89,7 @@ def test_discovery_rechecks_stale_window_and_pins_fresh_one(monkeypatch: pytest.
     assert len([k for k in store.objects if k.startswith("market-data/attempts/")]) == 2
 
 
-def test_overlapping_ticks_finish_the_same_edition(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_overlapping_ticks_finish_the_same_edition(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     store = CollectorS3()
     first = tick("epex", FIRST)
     monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response("epex_window.html"))
@@ -99,24 +99,24 @@ def test_overlapping_ticks_finish_the_same_edition(monkeypatch: pytest.MonkeyPat
                 store.put_object(Bucket="test", Key=scheduled_collection._prefix(first, day) + zone,
                                  Body=str(uuid4()).encode(), IfNoneMatch="*")
 
-    def run(at: datetime) -> AttemptOutcome:
-        result = scheduled_collection.scheduled_collection(store.client, "test", tick("epex", at),
-                                                           uuid4(), clock=lambda: at)
-        attempt, = result.attempts
-        return attempt
+    def run(at: datetime) -> dict:
+        return market_collection_handler._scheduled(store.client, "test", tick("epex", at), uuid4())
 
     def overlap(request: Request, timeout: int) -> addinfourl:
         monkeypatch.setattr(collect_market_editions, "urlopen", lambda *a, **k: response("epex_day.json"))
-        assert run(FIRST + STEP).outcome == "validated"
+        assert run(FIRST + STEP)["status"] == "complete"
         return response("epex_day.json")
 
     monkeypatch.setattr(collect_market_editions, "urlopen", overlap)
     delayed = run(FIRST)
-    assert delayed.outcome == "validated"
+    assert delayed["status"] == "complete"
     prefix = scheduled_collection._prefix(first, DAY)
     assert store.objects[prefix + "DE-LU"] == store.objects[prefix + "selected/DE-LU"]
-    assert store.objects[prefix + "DE-LU"] == str(delayed.selected_attempt_id).encode()
-    assert delayed.attempt_id != delayed.selected_attempt_id
+    winner, = delayed["edition_attempt_ids"]
+    assert store.objects[prefix + "DE-LU"] == winner.encode()
+    assert delayed["attempt_ids"] != [winner]
+    assert f"market-data/editions/v1/{DAY}/{winner}.parquet" in store.objects
+    assert caplog.text.count(f"edition_attempt_id={winner}") == 2
     assert len([k for k in store.objects if "/editions/" in k]) == 1
     assert len([k for k in store.objects if "/attempts/" in k]) == 2
 
@@ -249,6 +249,29 @@ def test_smard_cooldown_reports_tomorrow_at_the_first_tick_after_1400() -> None:
         scheduled_collection.overdue(store.client, "test", after, cooldown=pause)
     gap, = scheduled_collection.CoverageReport.model_validate_json(str(error.value)).gaps
     assert (gap.delivery_day, gap.zones, gap.attempt) == (DAY, ("DE-LU",), pause)
+
+
+@pytest.mark.parametrize("fixture", ["smard_partial_week.json", "empty"])
+def test_missing_correction_retries_without_delivery_alarm(fixture: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CollectorS3()
+    earlier = tick("smard", FIRST.replace(month=11, day=29, hour=18, minute=10))
+    later = tick("smard", earlier.local + 2 * STEP)
+    for day in earlier.days():
+        key = scheduled_collection._prefix(earlier, day) + "DE-LU"
+        store.put_object(Bucket="test", Key=key, Body=str(uuid4()).encode(), IfNoneMatch="*")
+
+    def fetch(request: Request, timeout: int) -> addinfourl:
+        if fixture == "empty":
+            return addinfourl(BytesIO(b'{"series":[]}'), Message(), request.full_url, 200)
+        return response(fixture)
+
+    monkeypatch.setattr(collect_market_editions, "urlopen", fetch)
+    for at in (later.local, later.local + STEP):
+        result = scheduled_collection.scheduled_collection(store.client, "test", tick("smard", at),
+                                                           uuid4(), clock=lambda: at)
+        attempt, = result.attempts
+        assert attempt.outcome == "pending"
+        assert attempt.rows == (0 if fixture == "empty" else 1)
 
 
 def test_blocked_revision_does_not_reopen_delivery_coverage() -> None:

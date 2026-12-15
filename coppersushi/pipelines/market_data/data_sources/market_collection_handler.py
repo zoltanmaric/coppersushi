@@ -133,7 +133,9 @@ def _scheduled(client: "S3Client", bucket: str, tick: ScheduledPoll, invocation_
         _raise_failures(client, bucket, failures, earlier)
     pending = result.awaiting_window or any(a.outcome != "validated" for a in result.attempts)
     return {"publisher": tick.publisher, "status": "pending" if pending else "complete",
-            "attempt_ids": [str(a.attempt_id) for a in result.attempts]}
+            "attempt_ids": [str(a.attempt_id) for a in result.attempts],
+            "edition_attempt_ids": [str(a.selected_attempt_id or a.attempt_id) for a in result.attempts
+                                    if a.outcome == "validated"]}
 
 
 def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,

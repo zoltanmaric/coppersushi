@@ -56,6 +56,13 @@ def _prefix(tick: ScheduledPoll, day: date) -> str:
     return _delivery(tick, day) + tick.refresh(day).isoformat() + "/"
 
 
+def _covered(tick: ScheduledPoll, day: date, keys: set[str]) -> frozenset[str]:
+    """Only final checkpoints count, across all refreshes for this delivery."""
+    prefix = _delivery(tick, day)
+    return frozenset(key.rsplit("/", 1)[-1] for key in keys
+                     if key.removeprefix(prefix).count("/") == 1)
+
+
 def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: UUID | None = None,
             awaiting: bool = False, failures: tuple[UUID, ...] = ()) -> None:
     """Signal only missing markets, even when no individual HTTP request was possible."""
@@ -67,10 +74,7 @@ def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: U
             gaps.append(CoverageGap(delivery_day=day, zones=publisher_scopes(tick.publisher),
                                     reason="window overdue", attempt=None))
         elif cooldown:
-            # A correction check blocked by a cooldown does not erase prior coverage.
-            prefix = _delivery(tick, day)
-            completed = {key.rsplit("/", 1)[-1] for key in _keys(client, bucket, prefix)
-                         if key.removeprefix(prefix).count("/") == 1}
+            completed = _covered(tick, day, _keys(client, bucket, _delivery(tick, day)))
             zones = tuple(z for z in publisher_scopes(tick.publisher) if z not in completed)
             if zones:
                 gaps.append(CoverageGap(delivery_day=day, zones=zones, reason="publisher cooldown", attempt=cooldown))
@@ -161,7 +165,7 @@ def scheduled_collection(client: "S3Client", bucket: str, tick: ScheduledPoll, i
     results: list[AttemptOutcome] = []
     for day in days:
         prefix = _prefix(tick, day)
-        complete = _keys(client, bucket, prefix)
+        complete = _keys(client, bucket, _delivery(tick, day))
         selection = prefix + "selected/"
         polls = []
         for zone in zones:
@@ -184,7 +188,8 @@ def scheduled_collection(client: "S3Client", bucket: str, tick: ScheduledPoll, i
                 put_once(client, bucket, prefix + outcome.zone, str(outcome.selected_attempt_id or outcome.attempt_id).encode())
 
         attempts = collect_polls(client, bucket, polls, clock, invocation_id,
-                                 deadline=tick.deadline(day), selection=selection, checkpoint=checkpoint)
+                                 deadline=tick.deadline(day), covered=_covered(tick, day, complete),
+                                 selection=selection, checkpoint=checkpoint)
         results.extend(attempts)
         if len(attempts) < len(polls) or attempts[-1].publisher_retry_at is not None:
             break

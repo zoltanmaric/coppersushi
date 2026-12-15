@@ -49,8 +49,9 @@ SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Bef
 `market-data/polls/` identifies duplicate deliveries. Each completed zone and day
 gets a checkpoint for its [refresh period](polling.py). The writer pins a validated
 receipt before publishing the edition. Overlapping passes and interrupted writes
-resume from that receipt. A retry skips completed scopes. A cooldown during a correction
-check reports only deliveries with no completed edition in any refresh period.
+resume from that receipt. A retry skips completed scopes. A cooldown or incomplete
+correction leaves existing delivery coverage intact. Only missing deliveries
+trigger deadline alerts.
 Prices and spreads reopen for correction checks. EPEX reopens every auction day.
 An incomplete publication still missing at the first tick after 18:30 Berlin on
 the auction day becomes a failure. The collector keeps checking through the delivery

@@ -64,7 +64,7 @@ def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_
 
 def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock: Callable[[], datetime],
                   invocation_id: UUID | None, *, deadline: datetime | None = None,
-                  selection: str | None = None,
+                  selection: str | None = None, covered: frozenset[str] = frozenset(),
                   checkpoint: Callable[[AttemptOutcome], None] | None = None) -> tuple[AttemptOutcome, ...]:
     """Persist each result before moving to the next scope, even on a partial pass."""
     outcomes: list[AttemptOutcome] = []
@@ -79,10 +79,11 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
                 raise
             break
         _LOG.info("poll_started %s", _scope(poll))
-        outcome = _collect(client, bucket, poll, clock, invocation_id, selection=selection)
+        correction = poll.zone in covered
+        outcome = _collect(client, bucket, poll, clock, invocation_id, selection=selection, correction=correction)
         if deadline is not None and outcome.outcome in ("empty", "pending"):
             outcome = outcome.model_copy(update={
-                "outcome": "failed" if clock() >= deadline else "pending",
+                "outcome": "failed" if not correction and clock() >= deadline else "pending",
                 "diagnostic": outcome.diagnostic or "Publisher returned no observations",
             })
         if outcome.outcome in ("failed", "pending"):
@@ -92,7 +93,8 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
             with _archive_write(poll, "save_diagnostic"):
                 save_diagnostic(client, bucket, outcome)
         else:
-            _LOG.info("edition_published %s outcome=%s rows=%d", _scope(poll), outcome.outcome, outcome.rows)
+            _LOG.info("edition_published %s edition_attempt_id=%s outcome=%s rows=%d", _scope(poll),
+                      outcome.selected_attempt_id or outcome.attempt_id, outcome.outcome, outcome.rows)
         if checkpoint is not None:
             checkpoint(outcome)
         outcomes.append(outcome)
@@ -102,7 +104,7 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
 
 
 def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], datetime],
-             invocation_id: UUID | None, *, selection: str | None = None) -> AttemptOutcome:
+             invocation_id: UUID | None, *, selection: str | None = None, correction: bool = False) -> AttemptOutcome:
     day = MarketDay.on(poll.delivery_day)
     scope = poll.model_dump()
     secrets: list[bytes] = []
@@ -195,7 +197,7 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
                                   outcome="validated", rows=count)
     if isinstance(rows, dict):
         return AttemptOutcome(**scope, completed_at=clock(), outcome="validated", rows=rows["curve_points"].height)
-    overdue = poll.publisher == "smard" and received >= publication_deadline(poll.publisher, day.date)
+    overdue = not correction and poll.publisher == "smard" and received >= publication_deadline(poll.publisher, day.date)
     if overdue or (selection is not None and rows):
         missing = day.market_time_units().difference([row.interval for row in rows])
         if len(missing):
