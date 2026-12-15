@@ -102,6 +102,7 @@ flowchart TB
     graphBranch -->|Graph and revision| browser
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#static-product-pages"
     web -->|Stage release| localSite[("Local site directory")]
+    edge -->|Published schedule and editions| preview
     localSite --> preview["Flask preview"]
     preview -->|Local page| browser
     click preview "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/packaging/preview.py"

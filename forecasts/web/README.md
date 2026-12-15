@@ -64,6 +64,10 @@ under `coppersushi/data/browser/site/forecasts/`. Repeat the command after edits
 Plain `pixi run --locked dev` serves the last staged release. Remove that local
 directory when you no longer need its releases.
 
+Dev fetches the public schedule and dated editions through CloudFront. For an
+offline test, add `--forecast-editions DIRECTORY` pointing to `schedule.json`
+and `YYYY-MM-DD.json` files. Missing local files return 404.
+
 ## Public Observatory
 
 The public page at `/forecasts/` requests the latest due delivery day when it opens. The browser reads the Berlin publication time from `schedule.json` beside the dated editions. Release binding publishes that time from the same pin as the deadline check.
@@ -88,6 +92,7 @@ flowchart LR
     publisher -->|Page, graph and forecast data| site[("Website S3 bucket")]
     site -->|Published files| edge["CloudFront directory lookup"]
     publisher -->|Stage release| localSite[("Local site directory")]
+    edge -->|Published schedule and editions| preview
     localSite --> preview["Flask preview"]
     preview -->|/forecasts/| reader
     click preview "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/packaging/preview.py"
