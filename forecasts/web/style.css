@@ -703,7 +703,40 @@ svg [fill="#aa502d"] { fill: var(--gold); }
   gap: .5rem;
   margin-bottom: .75rem;
 }
-.graph-controls label, #current-pipeline { max-width: 100%; }
+.graph-controls h3 { margin: 0; }
+#graph-revision { font-size: .8rem; }
+#pipeline-guide {
+  margin-bottom: 1rem;
+  font-size: .9rem;
+  line-height: 1.65;
+}
+#pipeline-guide > div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  border-top: 1px solid var(--line);
+  padding: .45rem 0;
+}
+#pipeline-guide button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+#pipeline-guide > button { margin-right: 1em; }
+#pipeline-guide button:hover,
+#pipeline-guide button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--soft);
+  text-decoration-thickness: 3px;
+  text-decoration-color: var(--accent);
+}
+@media (max-width: 700px) {
+  #pipeline-guide > div { grid-template-columns: 1fr; }
+}
 #current-graph {
   position: relative;
   overflow: hidden;

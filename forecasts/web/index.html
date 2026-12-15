@@ -327,10 +327,25 @@
           <a href="https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md">AWS operator runbook ↗</a>
         </details>
         <template id="current-forecast-graphs">
-          <h3>Current forecast pipelines</h3>
           <div class="graph-controls">
-            <label>Pipeline <select id="current-pipeline" disabled></select></label>
+            <h3 id="graph-title">Current forecast pipelines</h3>
             <a id="graph-revision" target="_blank" rel="noopener"></a>
+          </div>
+          <div id="pipeline-guide" role="group" aria-labelledby="graph-title" hidden>
+            <div><strong>Historical tests</strong><span>
+              <button value="backtest_from_sources">Backtest from sources</button> collects prices, then runs the
+              <button value="backtest">backtest</button> to train and
+              <button value="evaluate_model_versions">evaluate model versions</button>.
+            </span></div>
+            <div><strong>One delivery day</strong><span>
+              <button value="training">Training</button> fits the model.
+              <button value="inference">Inference</button> predicts quarter-hour prices.
+              <button value="inspect_delivery_interval">Inspect a delivery interval</button> to trace one prediction.
+            </span></div>
+            <div><strong>Issued forecasts</strong><span>
+              <button value="prepare_observatory_edition">Prepare an Observatory edition</button> with available prices, or
+              <button value="score_issued_forecast">score an issued forecast</button> against verified prices.
+            </span></div>
           </div>
           <p id="graph-status" role="status">Loading pipelines…</p>
           <div id="current-graph" role="region" aria-label="Pipeline graph"></div>
