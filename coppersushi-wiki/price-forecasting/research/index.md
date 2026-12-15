@@ -10,7 +10,7 @@
 
 ## Methods from other forecasters
 
-- [Kpler day-ahead features](kpler-day-ahead-features.md) — Ranks eight experiments for Germany–Luxembourg. The first asks whether recent median errors recur at the same quarter within an hour. Archived prices suffice for that test.
+- [Kpler day-ahead features](kpler-day-ahead-features.md) — Ranks eight experiments for Germany–Luxembourg. The first uses archived forecasts and observed prices to test whether median errors by quarter within each hour recur in a later development period.
 - [Electricity Maps forecasting](electricity-maps-forecasting.md) — Traces weather through grid forecasts to German prices using 26 forecasts from 12 zones. Identifies which inputs could reach an 11:00 issue and how auction and battery comparisons differ.
 - [GridCast releases](electricity-maps-gridcast-sources.md) — Compares reported gains by model version, market, lead time and reference. Tracks changes to weather arrival and market inputs, including where missing test dates limit comparisons.
 - [Electricity Maps engine and benchmarks](electricity-maps-forecast-engine-sources.md) — Follows the move from local carbon signals to a forecast grid. Separates engineering talks from battery tests and identifies the evidence available for each claim.
