@@ -55,19 +55,18 @@
   <section>
     <h2>Review from the bottom up</h2>
     <ol>
-      <li><strong>#456 · Serve the site.</strong> Verify directory routing and release staging. No preview dependency.</li>
-      <li><strong>#451 · Move the shared viewer down.</strong> Preserve saved graphs, offline navigation and revision mismatch messages. Remove the intermediate local viewer from #442.</li>
-      <li><strong>New PR · Generate examples.</strong> Inspect the seven workflows in the standalone inspector with the same example inputs. Include a clean checkout test without private data or a local tracking store.</li>
-      <li><strong>#442 · Embed current graphs.</strong> Show examples from first publication. Keep the saved-run graph separate. Publish the complete registry after validating its examples.</li>
+      <li><strong>#460 · Agree on the design.</strong> Review the example, publication rules and acceptance checks before implementing dataset previews.</li>
+      <li><strong>Planned PR · Generate examples.</strong> Inspect the seven workflows in the standalone inspector with the same example inputs. Include a clean checkout test without private data or a local tracking store.</li>
+      <li><strong>#442 · Embed current graphs.</strong> Use the shared Zaprega viewer and show examples from first publication. Keep the saved-run graph separate. Publish the complete registry after validating its examples.</li>
       <li><strong>#431 · Add the eighth workflow.</strong> Follow a witnessed quarter through <code>align_witnessed_forecast</code> to <code>observatory_edition</code>. Exercise both missing and available clearing prices. The example never replaces live prices.</li>
     </ol>
     <details>
-      <summary>Reproduce the eight graphs before the proposed reorder</summary>
-      <p>The <a href="../forecasts/WORKFLOWS.md" target="_blank" rel="noopener">guide on this design branch</a> covers seven workflows. The eighth is on the <a href="https://github.com/zoltanmaric/coppersushi/blob/003d6198852c9ee5a01b184cd1c3dd9b0c394ccd/forecasts/WORKFLOWS.md" target="_blank" rel="noopener">current stack</a>. From the root of a clean checkout at <code>003d6198852c9ee5a01b184cd1c3dd9b0c394ccd</code>, run</p>
+      <summary>Inspect the eight workflows on the live forecast branch</summary>
+      <p>The <a href="../forecasts/WORKFLOWS.md" target="_blank" rel="noopener">guide on this design branch</a> covers seven workflows. For all eight, check out the head of <a href="https://github.com/zoltanmaric/coppersushi/pull/431" target="_blank" rel="noopener">#431</a>. From the root of that clean checkout, run</p>
       <p><code>pixi run --locked python -c 'import json; from forecasts.web.graphs import current_graphs; print(json.dumps(current_graphs()))'</code></p>
       <p>This prints the registered graph structure. Inspect the edges from <code>backtest.day_ahead_features</code> and the inputs to <code>align_witnessed_forecast</code>. To check the actual revision choices in the synthetic example, run <code>pixi run --locked python -m pytest -q forecasts/tests/test_trace.py</code>. The proposed preview command will make these examples visible in the product.</p>
     </details>
-    <p><a href="https://github.com/zoltanmaric/zaprega/pull/51" target="_blank" rel="noopener">Shared preview principle</a></p>
+    <p><a href="https://github.com/zoltanmaric/zaprega/blob/9063b184fc14b766b529221d73b2aa11894e0dc2/zaprega-wiki/knowledge/kedro/index.md#reproducible-product-previews" target="_blank" rel="noopener">Shared preview principle</a></p>
   </section>
   <section>
     <h2>What proves it works?</h2>
