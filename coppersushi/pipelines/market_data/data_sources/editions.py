@@ -53,7 +53,7 @@ def read_editions(client: "S3Client", bucket: str, day: date,
                 try:
                     identity = decode_receipt(data)
                 except (PolarsError, ValueError) as error:
-                    raise ValueError(f"Invalid Parquet edition at {key}: {error}") from error
+                    raise ValueError(f"Invalid Parquet edition at {key} ({type(error).__name__})") from error
                 if publishers is not None and identity.publisher not in publishers:
                     continue
                 receipt, rows = _decode_edition(key, data, metadata)
@@ -108,7 +108,7 @@ def _decode_edition(key: str, data: bytes, metadata: Mapping[str, str]) -> tuple
     try:
         receipt, rows = decode_table(data)
     except (PolarsError, SchemaError, ValueError) as error:
-        raise ValueError(f"Invalid Parquet edition at {key}: {error}") from error
+        raise ValueError(f"Invalid Parquet edition at {key} ({type(error).__name__})") from error
     if key != _edition_key(receipt) or metadata != _metadata(receipt):
         raise ValueError(f"Incorrect edition identity at {key}")
     return receipt, rows

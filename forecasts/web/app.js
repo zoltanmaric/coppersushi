@@ -70,13 +70,16 @@
     return localDay(start) === day && localDay(start - quarterMs) !== day
       && localDay(end - quarterMs) === day && localDay(end) !== day;
   }
-  function readIssuedDay(day) {
-    if (day?.points || !Array.isArray(day?.quarters)) return day;
-    const clock = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Berlin", timeStyle: "long"});
-    return {...day, points: day.quarters.map(quarter => ({
-      utc: quarter.delivery_utc, clock: clock.format(new Date(quarter.delivery_utc)),
-      actual: null, q: {prices: quarter.prices, reference: quarter.reference},
+  function readIssuedDay(day, requestedDate) {
+    if (!day?.points && Array.isArray(day?.quarters)) day = {...day, points: day.quarters.map(quarter => ({
+      utc: quarter.delivery_utc, actual: null, q: {prices: quarter.prices, reference: quarter.reference},
     }))};
+    if (requestedDate) validateIssue(day, requestedDate);
+    if (!day?.points) return day;
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+    });
+    return {...day, points: day.points.map(point => ({...point, clock: clock.format(new Date(point.utc))}))};
   }
   function validateIssue(edition, day) {
     const quantiles = [0.025, 0.25, 0.5, 0.75, 0.975];
@@ -85,7 +88,7 @@
         || !coversDeliveryDay(edition.points, day)
         || ![edition.issued, edition.observed, edition.deadline].every(value => Number.isFinite(Date.parse(value)))
         || typeof edition.fit !== "string" || !/^[a-f0-9]{64}$/.test(edition.edition_sha256)
-        || !edition.points.every(p => typeof p.clock === "string" && p.clock.length > 0
+        || !edition.points.every(p => p.q && Object.keys(p.q).length === 2
           && (p.actual === null || Number.isFinite(p.actual)) && [p.q?.prices, p.q?.reference].every(values => Array.isArray(values) && values.length === quantiles.length
             && values.every((value, i) => Number.isFinite(value) && (i === 0 || value >= values[i - 1]))))) {
       throw Error("The published edition is incomplete or invalid.");
@@ -369,9 +372,8 @@
             return;
           }
           if (!response.ok) throw Error(`HTTP ${response.status}`);
-          const edition = readIssuedDay(await response.json());
+          const edition = readIssuedDay(await response.json(), day);
           if (signal.aborted) return;
-          validateIssue(edition, day);
           currentEdition = edition;
           renderIssued(edition);
         } catch (error) {

@@ -304,6 +304,19 @@ def test_observatory_needs_only_smard_raw_receipts() -> None:
         refresh_edition(store.client, "test", DAY)
 
 
+@pytest.mark.parametrize("discover", [False, True])
+def test_invalid_receipt_diagnostics_keep_the_key_but_omit_raw_values(discover: bool) -> None:
+    store = ArchiveS3()
+    saved = publish(store, "smard", "DE-LU", [price()])
+    key = f"market-data/editions/v1/{DAY}/{saved.attempt_id}.parquet"
+    invalid = saved.model_copy(update={"body_sha256": "private-marker"})
+    store.objects[key] = encode_table(invalid, [price()])
+    with pytest.raises(ValueError, match=f"Invalid Parquet edition at {key}") as failure:
+        read_editions(store.client, "test", DAY, T + timedelta(seconds=1), discover_from_edition=discover)
+    assert "private-marker" not in str(failure.value)
+    assert "private-marker" in str(failure.value.__cause__)
+
+
 def test_observatory_discovery_reports_invalid_edition_key() -> None:
     store = ArchiveS3()
     saved = publish(store, "smard", "DE-LU", [price("25")])

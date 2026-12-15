@@ -106,6 +106,7 @@ for (const [label, day, firstUTC, count, duplicate, valid] of [
   ["short regular day", "2027-12-09", "2027-12-08T23:00:00Z", 92, false, false],
   ["long regular day", "2027-12-09", "2027-12-08T23:00:00Z", 100, false, false],
   ["off-grid start", "2027-12-09", "2027-12-08T23:01:00Z", 96, false, false],
+  ["unexpected curve", "2027-12-09", "2027-12-08T23:00:00Z", 96, false, false],
 ]) {
   test("published Berlin delivery grid: " + label, async () => {
     const {window, requests, get} = await open(day + "T01:00:00Z");
@@ -115,6 +116,7 @@ for (const [label, day, firstUTC, count, duplicate, valid] of [
         q: {prices: [10, 20, 30, 40, 50], reference: [0, 10, 20, 30, 40]}, clock: "00:00 CET", actual: null,
       }));
       if (duplicate) points[2] = points[1];
+      if (label === "unexpected curve") points[0].q.extra = ["bad"];
       requests[0].resolve({ok: true, json: async () => ({
         date: day, issued: firstUTC, observed: firstUTC, deadline: firstUTC,
         fit: "test-fit", edition_sha256: "f".repeat(64), quantiles: [.025, .25, .5, .75, .975], points,
@@ -173,6 +175,8 @@ test("realised prices follow UTC quarters, preserve gaps and survive a method sw
     await nextTurn();
     const rows = get("issue-quarters").children;
     assert.equal(rows.length, 100);
+    assert.equal(rows[8].children[0].textContent, "02:00 CEST");
+    assert.equal(rows[12].children[0].textContent, "02:00 CET");
     assert.equal(rows[8].children[1].textContent, "0.00");
     assert.equal(rows[9].children[1].textContent, "unavailable");
     assert.equal(rows[12].children[1].textContent, "-150.00");
