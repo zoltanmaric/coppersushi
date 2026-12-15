@@ -918,3 +918,7 @@ Documented [who runs the coupled auction](flow-based-market-coupling.md#who-runs
 ## [2026-12-14] design | Local preview discovery
 
 Recorded the [Observatory preview failure](rule-provenance.md) and linked browser verification to [Local development](../README.md#local-development).
+
+## [2026-12-15] design | Polish price delays
+
+[Partial publication](jao-availability.md) gets faster retries during the first day and hourly checks thereafter.

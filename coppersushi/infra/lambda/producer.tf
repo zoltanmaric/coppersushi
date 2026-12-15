@@ -86,8 +86,15 @@ resource "aws_sfn_state_machine" "publication" {
         { And = [{ Variable = "$.result.Payload.awaiting_attribution", IsPresent = true }, { Variable = "$.result.Payload.awaiting_attribution", BooleanEquals = true }], Next = "WaitForAttribution" },
         { Variable = "$.result.Payload.ready", BooleanEquals = true, Next = "Done" }
       ], Default = "WaitForPublication" },
-      Expired            = { Type = "Fail", Error = "PublicationWindowExpired" }
-      WaitForAttribution = { Type = "Wait", Seconds = 21600, Next = "Prepare" }
+      Expired = { Type = "Fail", Error = "PublicationWindowExpired" }
+      WaitForAttribution = {
+        Type          = "Wait"
+        QueryLanguage = "JSONata"
+        # Start the clock when this execution first sees a partial day.
+        Assign  = { partialSince = "{% $exists($partialSince) ? $partialSince : $toMillis($states.context.State.EnteredTime) %}" }
+        Seconds = "{% $exists($partialSince) and $millis() - $partialSince >= 86400000 ? 3600 : 900 %}"
+        Next    = "Prepare"
+      }
       WaitForPublication = { Type = "Wait", Seconds = 120, Next = "Prepare" },
       Done               = { Type = "Succeed" }
     }
