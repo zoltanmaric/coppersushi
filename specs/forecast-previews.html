@@ -17,7 +17,7 @@
   </div>
   <section id="trace">
     <h2>One dataset, two readers</h2>
-    <p>These connections come from the registered backtest. Select a reader to see which records its preview needs. The captions describe the proposed previews.</p>
+    <p>These connections come from the registered backtest. Select Training or Evaluation to follow the same synthetic quarter from the <a href="../forecasts/tests/test_trace.py" target="_blank" rel="noopener">trace test</a> at 22:00 UTC on 29 April 2026.</p>
     <figure>
       <div class="source">join_price_and_calendar_features</div>
       <div class="arrow">↓ writes</div>
@@ -27,7 +27,7 @@
         <button type="button" aria-pressed="false">Training<br><small>build_training_examples_by_window</small></button>
         <button type="button" aria-pressed="true">Evaluation<br><small>select_evaluation_features</small></button>
       </div>
-      <figcaption aria-live="polite">Evaluation selects the forecast quarter. Follow its features into the prediction, then match the realised price by UTC delivery time.</figcaption>
+      <figcaption aria-live="polite">Evaluation uses this quarter’s features to predict its price. Scoring uses the corrected price, published after the 1 May refit cutoff.</figcaption>
     </figure>
   </section>
   <section>
@@ -61,14 +61,20 @@
       <li><strong>#442 · Embed current graphs.</strong> Show examples from first publication. Keep the saved-run graph separate. Publish the complete registry after validating its examples.</li>
       <li><strong>#431 · Add the eighth workflow.</strong> Follow a witnessed quarter through <code>align_witnessed_forecast</code> to <code>observatory_edition</code>. Exercise both missing and available clearing prices. The example never replaces live prices.</li>
     </ol>
-    <p>The trace above follows the graph at <a href="https://github.com/zoltanmaric/coppersushi/commit/e3f3cf8309a38ef4fe02d24ff436cbb8b867ae84" target="_blank" rel="noopener">e3f3cf83</a>. See the <a href="../forecasts/WORKFLOWS.md" target="_blank" rel="noopener">existing workflows</a> and <a href="https://github.com/zoltanmaric/zaprega/pull/51" target="_blank" rel="noopener">shared design principle</a>.</p>
+    <details>
+      <summary>Reproduce the eight graphs before the proposed reorder</summary>
+      <p>The <a href="../forecasts/WORKFLOWS.md" target="_blank" rel="noopener">guide on this design branch</a> covers seven workflows. The eighth is on the <a href="https://github.com/zoltanmaric/coppersushi/blob/003d6198852c9ee5a01b184cd1c3dd9b0c394ccd/forecasts/WORKFLOWS.md" target="_blank" rel="noopener">current stack</a>. From the root of a clean checkout at <code>003d6198852c9ee5a01b184cd1c3dd9b0c394ccd</code>, run</p>
+      <p><code>pixi run --locked python -c 'import json; from forecasts.web.graphs import current_graphs; print(json.dumps(current_graphs()))'</code></p>
+      <p>This prints the registered graph structure. Inspect the edges from <code>backtest.day_ahead_features</code> and the inputs to <code>align_witnessed_forecast</code>. To check the actual revision choices in the synthetic example, run <code>pixi run --locked python -m pytest -q forecasts/tests/test_trace.py</code>. The proposed preview command will make these examples visible in the product.</p>
+    </details>
+    <p><a href="https://github.com/zoltanmaric/zaprega/pull/51" target="_blank" rel="noopener">Shared preview principle</a></p>
   </section>
   <section>
     <h2>What proves it works?</h2>
     <ul>
       <li>Compare two clean builds and the staged publication. The displayed keys, values, units and counts must agree. Change an input on a branch and verify its dependent previews change. Restore it and recover the original example.</li>
       <li>Inspect every dataset on each collapsed public graph. Show sample and total counts separately. An intentionally opaque resource needs a reason. A failed preview must identify its pipeline and dataset and block publication. A valid zero-row result must say so.</li>
-      <li>Verify both branches of the feature trace. On desktop and mobile, switch pipelines, reload, navigate Back and open a stale release. No sample may survive a change of identity. Check the files for private fields.</li>
+      <li>Verify both branches of the feature trace. The issuing fit excludes the selected quarter, the May refit uses its original price and scoring uses the correction. On desktop and mobile, switch pipelines, reload, navigate Back and open a stale release. No sample may survive a change of identity. Check the files for private fields.</li>
       <li>Keep the historical export usable offline. Verify the review links, diagrams, tests and PR bases after restacking. Merge and deployment require separate approval.</li>
     </ul>
   </section>
@@ -76,7 +82,7 @@
 <script>
 const choices = document.querySelectorAll('button')
 const caption = document.querySelector('figcaption')
-const captions = ['Training selects earlier quarters eligible at the fit cutoff. Show a contributing training row and its model window. The forecast quarter must stay out of training.', caption.textContent]
+const captions = ['The issuing fit excludes this quarter. The 1 May refit includes it with the original price available at its cutoff. Show both the training window and the price revision.', caption.textContent]
 choices.forEach((button, index) => button.onclick = () => {
   choices.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
   caption.textContent = captions[index]
