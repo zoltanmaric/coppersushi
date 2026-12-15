@@ -69,10 +69,13 @@ async function verify(url, hosted) {
       await page.setViewportSize({width, height: 800});
       const history = new URL(url);
       history.hash = "explore";
-      await page.goto(history.href);
       // The host can choose a different scheme from the browser preference.
       await page.emulateMedia({colorScheme: theme === "dark" ? "light" : "dark"});
-      if (theme === "light") await page.addStyleTag({content: ":root { color-scheme: light }"});
+      if (theme === "light") await page.route("**/theme/article.css", async route => {
+        const response = await route.fetch();
+        await route.fulfill({response, body: await response.text() + "\n:root { color-scheme: light }"});
+      });
+      await page.goto(history.href);
       await page.locator("#explore:visible").waitFor();
       assert.equal(await page.locator('script[src$="/viewer.js"]').count(), 0);
       const registry = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/graph/current.json"));
