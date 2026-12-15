@@ -7,14 +7,14 @@ from types import SimpleNamespace
 from typing import get_args
 from urllib.request import Request
 from urllib.response import addinfourl
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from coppersushi.pipelines.market_data.data_sources import (
     collect_market_editions, market_collection_handler, scheduled_collection,
 )
-from coppersushi.pipelines.market_data.data_sources.responses import read_response
+from coppersushi.pipelines.market_data.data_sources.responses import read_response, save_diagnostic
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown
 from coppersushi.pipelines.market_data.polling import BERLIN, ScheduledPoll
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, Poll, Publisher
@@ -155,20 +155,35 @@ def test_unfinished_throttle_survives_scheduled_retry(monkeypatch: pytest.Monkey
         market_collection_handler.handler(event, invocation)
 
 
-def test_overdue_discovery_only_opens_incidents_for_unlisted_day() -> None:
+@pytest.mark.parametrize("with_failure", [False, True])
+def test_overdue_discovery_retains_individual_failures(with_failure: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     store = CollectorS3()
     overdue_tick = tick("epex", FIRST + timedelta(hours=6))
-    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
-        scheduled_collection.overdue(store.client, "test", overdue_tick, awaiting=True)
     event = event_fixture("collector_failure_event.json")
     detail = event["detail"]
+    detail["timestamp"] = overdue_tick.scheduled_at.isoformat()
+    owner = UUID(detail["requestContext"]["requestId"])
+    failures = []
+    if with_failure:
+        failed = AttemptOutcome(attempt_id=uuid4(), publisher="epex", delivery_day=overdue_tick.possible_days()[-1],
+                                zone="SE4", dataset="day_ahead_auction_curves", completed_at=overdue_tick.scheduled_at,
+                                invocation_id=owner, outcome="failed", rows=0, diagnostic="parse_response: malformed")
+        save_diagnostic(store.client, "test", failed)
+        failures.append(failed)
+    result = scheduled_collection.PassResult(attempts=tuple(failures), awaiting_window=True)
+    monkeypatch.setattr(market_collection_handler, "scheduled_collection", lambda *args: result)
+    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
+        market_collection_handler._scheduled(store.client, "test", overdue_tick, owner)
     detail["requestPayload"] = overdue_tick.model_dump(mode="json")
     detail["requestContext"]["functionArn"] = detail["requestContext"]["functionArn"].replace("entsoe", "epex")
     event["resources"] = [detail["requestContext"]["functionArn"]]
     detail["responsePayload"] = {"errorType": "CoverageOverdue", "errorMessage": str(error.value)}
     evidence = read_evidence(store.client, "test", event)
-    assert len(evidence) == 21
-    assert {e.delivery_day for e in evidence} == {DAY}
+    assert len(evidence) == 21 + int(with_failure)
+    assert sum(e.delivery_day == DAY for e in evidence) == 21
+    if with_failure:
+        assert evidence[-1].zone == "SE4"
+        assert str(failures[0].attempt_id) in (evidence[-1].diagnostic or "")
 
 
 def test_overdue_cooldown_skips_completed_scopes() -> None:
@@ -178,7 +193,7 @@ def test_overdue_cooldown_skips_completed_scopes() -> None:
     store.put_object(Bucket="test", Key=key, Body=str(uuid4()).encode(), IfNoneMatch="*")
     with pytest.raises(scheduled_collection.CoverageOverdue) as error:
         scheduled_collection.overdue(store.client, "test", event, cooldown=uuid4())
-    gap = scheduled_collection.CoverageGap.model_validate_json(str(error.value))
+    gap, = scheduled_collection.CoverageReport.model_validate_json(str(error.value)).gaps
     assert gap.delivery_day == FIRST.date() and gap.zones == ("CORE",)
 
 
@@ -200,3 +215,19 @@ def test_oldest_gap_is_retried_until_it_leaves_the_picker(monkeypatch: pytest.Mo
     scheduled_collection.scheduled_collection(store.client, "test", tick("epex", FIRST + STEP), uuid4())
     expired = scheduled_collection.CoverageGap.model_validate_json(store.objects[old_prefix + "expired.json"])
     assert expired.delivery_day == oldest and expired.zones == ("SE4",)
+
+
+def test_interrupted_discovery_cannot_hide_behind_its_own_cooldown(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CollectorS3()
+    event = tick("epex", FIRST)
+    owner = uuid4()
+    monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response("epex_window.html", 429))
+    write = scheduled_collection.put_once
+    def interrupt(*args: object, **kwargs: object) -> None:
+        raise TimeoutError("discovery archive interrupted")
+    monkeypatch.setattr(scheduled_collection, "put_once", interrupt)
+    with pytest.raises(TimeoutError):
+        market_collection_handler._scheduled(store.client, "test", event, owner)
+    monkeypatch.setattr(scheduled_collection, "put_once", write)
+    with pytest.raises(RuntimeError, match="Unfinished archive write"):
+        market_collection_handler._scheduled(store.client, "test", event, owner)

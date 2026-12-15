@@ -12,7 +12,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from coppersushi.pipelines.market_data.data_sources.editions import read_edition
 from coppersushi.pipelines.market_data.data_sources.market_collection_handler import FAILURE_ATTEMPTS_PREFIX, PollRequest
 from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures
-from coppersushi.pipelines.market_data.data_sources.scheduled_collection import CoverageGap, CoverageOverdue
+from coppersushi.pipelines.market_data.data_sources.scheduled_collection import CoverageOverdue, CoverageReport
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, Publisher
 from coppersushi.pipelines.market_data.polling import MarketScope, ScheduledPoll, publisher_scopes
 from coppersushi.pipelines.market_day import MarketDay
@@ -112,16 +112,21 @@ def _failure_evidence(client: "S3Client", bucket: str, event: _FailureEvent) -> 
     else:
         days = (request.day(),)
         zones = request.scopes()
+    missing: tuple[MarketEvidence, ...] = ()
+    attempt_ids = _current_attempt_ids(payload)
     if isinstance(request, ScheduledPoll) and payload and payload.error_type == CoverageOverdue.__name__:
-        gaps = [CoverageGap.model_validate_json(line) for line in (payload.error_message or "").splitlines()]
+        report = CoverageReport.model_validate_json(payload.error_message or "")
+        gaps = report.gaps
         if not gaps or any(g.delivery_day not in days or not g.zones or not set(g.zones) <= set(zones) for g in gaps):
             raise ValueError("Invalid overdue scope in collector event")
-        return tuple(MarketEvidence(
+        missing = tuple(MarketEvidence(
             publisher=request.publisher, delivery_day=g.delivery_day, zone=zone, observed_at=record.timestamp,
             kind="failure", evidence_id=str(context.request_id),
             diagnostic=f"Coverage overdue: {g.reason}." + (f" Attempt {g.attempt}." if g.attempt else ""),
         ) for g in gaps for zone in g.zones)
-    attempt_ids = _current_attempt_ids(payload)
+        attempt_ids = report.failed_attempts
+        if not attempt_ids:
+            return missing
     if attempt_ids and isinstance(request, ScheduledPoll):
         days = request.possible_days()
     attempts, uncertainty = _archived_failures(client, bucket, record, attempt_ids, days, zones)
@@ -137,7 +142,8 @@ def _failure_evidence(client: "S3Client", bucket: str, event: _FailureEvent) -> 
             kind="failure", evidence_id=str(context.request_id),
             diagnostic=f"{condition} {uncertainty} Affected scopes are uncertain. Showing the full request scope.",
         ) for day in days for zone in zones)
-    return tuple(MarketEvidence(
+    failed = {(a.delivery_day, a.zone) for a in attempts}
+    return tuple(g for g in missing if (g.delivery_day, g.zone) not in failed) + tuple(MarketEvidence(
         publisher=attempt.publisher, delivery_day=attempt.delivery_day, zone=attempt.zone, observed_at=attempt.completed_at,
         kind="failure", evidence_id=str(context.request_id),
         diagnostic=f"{condition} Attempt {attempt.attempt_id}. {_failure_summary(attempt)}",

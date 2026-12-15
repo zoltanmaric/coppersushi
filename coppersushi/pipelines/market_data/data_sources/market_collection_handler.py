@@ -14,7 +14,7 @@ from coppersushi.pipelines.market_data.data_sources.responses import read_invoca
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, MarketZone, Publisher
 from coppersushi.pipelines.market_day import MarketDay
 from coppersushi.pipelines.market_data.polling import MarketScope, ScheduledPoll, publisher_scopes
-from coppersushi.pipelines.market_data.data_sources.scheduled_collection import overdue, scheduled_collection
+from coppersushi.pipelines.market_data.data_sources.scheduled_collection import overdue, poll_cooldowns, scheduled_collection
 from coppersushi.pipelines.market_data.data_sources.collect_market_editions import collect_day
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown
 
@@ -113,22 +113,24 @@ def _scheduled(client: "S3Client", bucket: str, tick: ScheduledPoll, invocation_
     try:
         result = scheduled_collection(client, bucket, tick, invocation_id)
     except PublisherCoolingDown as pause:
-        previous = read_invocation_failures(client, bucket, tick.possible_days(), invocation_id, pause.invocation_attempts)
+        expected = poll_cooldowns(client, bucket, tick, pause.invocation_attempts)
+        previous = read_invocation_failures(client, bucket, tick.possible_days(), invocation_id, expected)
+        overdue(client, bucket, tick, cooldown=pause.attempt, failures=tuple(a.attempt_id for a in previous))
         _raise_failures(client, bucket, previous)
-        overdue(client, bucket, tick, cooldown=pause.attempt)
         return {"publisher": tick.publisher, "status": "deferred", "retry_at": pause.until.isoformat(),
                 "attempt_id": str(pause.attempt)}
     if result.duplicate:
         return {"publisher": tick.publisher, "status": "duplicate"}
     failures = [a for a in result.attempts if a.outcome == "failed" and a.publisher_retry_at is None]
+    throttle = next((a.attempt_id for a in result.attempts if a.publisher_retry_at is not None), None)
+    if throttle or result.awaiting_window:
+        overdue(client, bucket, tick, cooldown=throttle, awaiting=result.awaiting_window,
+                failures=tuple(a.attempt_id for a in failures))
     if failures:
         ids = {a.attempt_id for a in failures}
         earlier = [a for a in read_invocation_failures(client, bucket, tick.possible_days(), invocation_id)
                    if a.attempt_id not in ids]
         _raise_failures(client, bucket, failures, earlier)
-    throttle = next((a.attempt_id for a in result.attempts if a.publisher_retry_at is not None), None)
-    if throttle or result.awaiting_window:
-        overdue(client, bucket, tick, cooldown=throttle, awaiting=result.awaiting_window)
     pending = result.awaiting_window or any(a.outcome != "validated" for a in result.attempts)
     return {"publisher": tick.publisher, "status": "pending" if pending else "complete",
             "attempt_ids": [str(a.attempt_id) for a in result.attempts]}

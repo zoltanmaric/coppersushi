@@ -33,12 +33,28 @@ class CoverageGap(BaseModel):
     attempt: UUID | None
 
 
+class CoverageReport(BaseModel):
+    """Both unpolled gaps and individual failures can occur in one scheduled pass."""
+
+    gaps: tuple[CoverageGap, ...]
+    failed_attempts: tuple[UUID, ...]
+
+
+def poll_cooldowns(client: "S3Client", bucket: str, tick: ScheduledPoll, attempts: tuple[UUID, ...]) -> tuple[UUID, ...]:
+    """Discovery stores HTML instead of a market response. Verify either archive before deferring."""
+    if tick.publisher != "epex" or not attempts:
+        return attempts
+    prefix = f"market-data/polls/epex/{tick.auction_day}/discovery/"
+    archived = _keys(client, bucket, prefix)
+    return tuple(attempt for attempt in attempts if f"{prefix}{attempt}.html" not in archived)
+
+
 def _prefix(tick: ScheduledPoll, day: date) -> str:
     return f"market-data/polls/{tick.publisher}/{tick.refresh(day).isoformat()}/{day}/"
 
 
 def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: UUID | None = None,
-            awaiting: bool = False) -> None:
+            awaiting: bool = False, failures: tuple[UUID, ...] = ()) -> None:
     """Signal only missing markets, even when no individual HTTP request was possible."""
     gaps = []
     for day in tick.days():
@@ -54,7 +70,7 @@ def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: U
             if zones:
                 gaps.append(CoverageGap(delivery_day=day, zones=zones, reason="publisher cooldown", attempt=cooldown))
     if gaps:
-        raise CoverageOverdue("\n".join(gap.model_dump_json() for gap in gaps))
+        raise CoverageOverdue(CoverageReport(gaps=tuple(gaps), failed_attempts=failures).model_dump_json())
 
 
 class PassResult(BaseModel):
@@ -90,7 +106,7 @@ def _window(client: "S3Client", bucket: str, tick: ScheduledPoll, clock: Callabl
     with response:
         status = int(response.status)
         save_retry_after(client, bucket, "epex", attempt, status=status,
-                         retry_after=response.headers.get("Retry-After"), observed_at=clock())
+                         retry_after=response.headers.get("Retry-After"), observed_at=clock(), invocation_id=invocation_id)
         body = response.read()
     key = f"{prefix}discovery/{attempt}.html"
     put_once(client, bucket, key, body, metadata={"status": str(status)})
