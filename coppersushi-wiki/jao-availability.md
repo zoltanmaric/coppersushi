@@ -1,5 +1,7 @@
 # JAO availability and response retention
 
+When only Polish alternative prices are missing, Critical Elements ⚡️ publishes the day with warnings. The [publication workflow](../coppersushi/infra/lambda/README.md#daily-publication) checks more often for 24 hours after it first detects the gap.
+
 ## Evidence
 
 On **2026-11-20** shortly after midnight CET, the Critical Elements default
