@@ -40,6 +40,8 @@ async function verify() {
       const tab = await context.newPage();
       const url = await main.getByRole("link", {name, exact: true}).evaluate(a => a.href);
       await tab.goto(url);
+      // Wait for the lazy viewer so reload cannot abort its first request.
+      await tab.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
       await tab.reload();
       await tab.locator(".pipeline-flowchart__nodes .pipeline-node").first().waitFor();
       assert.equal(await tab.title(), name + " pipeline · Forecast Observatory");
