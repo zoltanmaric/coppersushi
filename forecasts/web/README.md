@@ -19,7 +19,7 @@ Open the exported `index.html` in a browser. Keep it with the adjacent scripts, 
 
 The viewer shows individual delivery days, model and reference quantiles, full-period and monthly scores, and run provenance. **How it works** links to the executable Backtest graph, with sibling links for Training and Inference. Copy the whole export directory to read the graphs offline. The publisher uses the [named workflows](../WORKFLOWS.md) and Kedro-Viz’s named flowchart responses. Each graph describes the declared calculation for the recorded source. Exploratory records and revisions whose source cannot be verified show their reason on the graph page.
 
-The [Zaprega viewer](https://github.com/zoltanmaric/zaprega/tree/9f8edff725ee8ed6cd789b6e93df78ba265fdcef/packages/kedro-viz-embed) builds the React bundle, isolates browser history and handles graph visibility. The npm lock pins it independently of the agent harness. The Observatory supplies the graph, controls and revision links.
+The [Zaprega viewer](https://github.com/zoltanmaric/zaprega/tree/kedro-viz-embed-v0.1.0/packages/kedro-viz-embed) builds the React bundle, isolates browser history and handles graph visibility. The npm lock pins it independently of the agent harness. The Observatory supplies the graph, controls and revision links.
 
 **How it works** owns the forecast architecture. Edit its stages and explanations in [pipeline.json](pipeline.json). The [exporter](explain.py) verifies consumed artifact hashes and reconciles scores against predictions. When a linked wiki page changes, review the narrative and update [sources.json](sources.json). The forecast CI suite checks each recorded SHA-256 against the wiki file and its committed bytes using the export validator.
 
