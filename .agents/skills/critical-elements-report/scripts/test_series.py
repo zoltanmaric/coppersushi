@@ -1,0 +1,116 @@
+from datetime import UTC, datetime, timedelta
+import json
+import sys
+from urllib.error import URLError
+
+import pytest
+
+import evidence as ev
+import series
+
+
+def sample(day="2026-12-15", count=96):
+    zones = json.loads(ev.CONTRACT.read_text())["$defs"]["ZoneGeometry"]["properties"]["zone"]["enum"]
+    start = datetime.fromisoformat(day).replace(tzinfo=ev.MARKET_TZ).astimezone(UTC)
+    rows = []
+    for i in range(count):
+        clock = (start + timedelta(minutes=15*i)).astimezone(ev.MARKET_TZ)
+        rows.append(dict(index=i, label=clock.strftime("%a %d %b %Y · %H:%M %Z"),
+                         prices=[(z, 100.) for z in zones], notes=[], assets=[]))
+    return dict(day=day, generation="a", intervals=rows, reference="DE", shadow_price_leaderboard=[])
+
+
+def asset(key):
+    return dict(id=key, kind="line", name=key, shadow_price_eur_per_mwh=100.)
+
+
+@pytest.mark.parametrize("day,count", [("2026-03-29", 92), ("2026-10-25", 100)])
+def test_calendar(day, count):
+    data = sample(day, count)
+    assert series.summarize(data).count == count
+    data["intervals"].pop()
+    with pytest.raises(ValueError, match="calendar"):
+        series.summarize(data)
+
+
+def test_comparison():
+    data = sample("2026-12-14")
+    rows = data["intervals"]
+    for row, hu, pl in zip(rows[83:85], [471.86, 552.61], [633.49, 284.17]):
+        row["prices"] = list((dict(row["prices"]) | {"HU": hu, "PL": pl}).items())
+    a, b = map(asset, series.CIRCUITS)
+    for i, row in enumerate(rows):
+        row["assets"] = [a if i < 80 else b]
+    rows[2]["assets"] = [a, b]
+    report = series.summarize(data)
+    assert report.altheim_quarters == 96
+    assert report.handovers == [80]
+    assert report.reversals[0] == series.Movement(83, 84, ("HU", "PL"), [471.86, 633.49], [552.61, 284.17], 430.07)
+    assert report.prices["PL"].peak_index == 83
+    assert report.prices["HU"].low == 100
+    assert report.jumps[0].change == 533.49
+    later = series.summarize(data | {"day": "2026-12-16", "intervals": sample("2026-12-16")["intervals"]})
+    later.ranking = report.ranking
+    assert set(series.streaks([report, later]).values()) == {1}
+
+
+def test_repair_and_regression(tmp_path):
+    data = sample()
+    for row in data["intervals"][:24]:
+        row["notes"] = [ev.MISSING_CAP_NOTE]
+    data["intervals"][24]["assets"] = [asset("x"), asset("cap:PL") | {"direction": "import"}]
+    series.archive(tmp_path, data)
+    partial = series.summarize(data)
+    assert len(partial.pending) == 24
+    assert partial.ranking_scope == "physical only"
+    assert [a["id"] for a in partial.ranking] == ["x"]
+    assert ev.shadow_price_leaderboard(data["intervals"]) is None
+    series.archive(tmp_path, sample() | {"generation": "b"})
+    with pytest.raises(ValueError, match="retained"):
+        series.archive(tmp_path, data)
+    data["intervals"][0]["error"] = "reset at source"
+    with pytest.raises(ValueError, match="reset at source"):
+        series.archive(tmp_path, data)
+    folder = tmp_path / data["day"]
+    assert json.loads((folder / "current.json").read_text()) == {"generation": "b", "pending": []}
+    assert (folder / "a.json").exists()
+
+
+def test_post_edits(tmp_path):
+    source, target = tmp_path / "input", tmp_path / "posts"
+    row = dict(day="2026-12-12", kind="report", text="First", url="https://www.linkedin.com/feed/update/urn:li:activity:123/")
+    source.write_text(json.dumps([row]))
+    series.sync_posts(target, source)
+    source.write_text(json.dumps([row | {"text": "Updated", "url": row["url"]+"?tracking=x"}]))
+    series.sync_posts(target, source)
+    assert json.loads(target.read_text()) == {row["url"]: row | {"text": "Updated"}}
+    source.write_text(json.dumps([row | {"kind": "draft"}]))
+    with pytest.raises(ValueError):
+        series.sync_posts(target, source)
+
+
+def test_cli(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(series, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["series.py", "2026-12-16", "--since", "2026-12-15"])
+    monkeypatch.setattr(ev, "collect", lambda day, ref: sample(day))
+    series.main()
+    assert len(json.loads(capsys.readouterr().out)["daily"]) == 2
+
+
+def test_reset_retry(monkeypatch):
+    failures = iter([URLError(ConnectionResetError()), ConnectionResetError(), ValueError("bad")])
+    def fail(*args, **kwargs):
+        raise next(failures)
+    monkeypatch.setattr(ev, "urlopen", fail)
+    with pytest.raises(ValueError, match="bad"):
+        ev.fetch("/manifest")
+
+
+def test_comment_does_not_replace_post(tmp_path):
+    source, target = tmp_path / "input", tmp_path / "posts"
+    link = "https://www.linkedin.com/feed/update/urn:li:activity:123/"
+    post = dict(day="2026-12-12", kind="report", text="First", url=link)
+    comment = post | dict(kind="comment", text="Follow-up", url=link+"?commentUrn=urn:li:comment:(activity:123,456)")
+    source.write_text(json.dumps([post, comment]))
+    series.sync_posts(target, source)
+    assert len(json.loads(target.read_text())) == 2

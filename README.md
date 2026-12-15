@@ -75,6 +75,22 @@ flowchart TB
     click maps "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/frontend/README.md"
 ```
 
+### Critical Elements ⚡️ daily briefing
+
+```mermaid
+flowchart LR
+    posts["LinkedIn activity"] -->|Verified wording| archive[("Local archive")]
+    map["Published map"] -->|Delivery quarters| archive
+    archive -->|Posts and market history| editor["Reporting skill"]
+    editor --> draft["Draft in chat"]
+    draft -->|Selected map links| gif["Optional GIF"]
+    click editor "https://github.com/zoltanmaric/coppersushi/blob/main/.agents/skills/critical-elements-report/SKILL.md"
+```
+
+The [reporting skill](.agents/skills/critical-elements-report/SKILL.md) keeps
+`data/critical-elements-report/` local to the reporting checkout. Preserve that
+ignored directory when moving the daily task. No publication credentials are needed.
+
 ### Day-ahead forecast
 
 ```mermaid
