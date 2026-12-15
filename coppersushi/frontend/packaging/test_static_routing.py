@@ -87,3 +87,24 @@ def test_forecast_entry_redirects_for_relative_assets(preview: FlaskClient) -> N
     assert response.location == '/forecasts/'
     result = subprocess.check_output(['node', '-e', SOURCE + "\nconsole.log(JSON.stringify(handler({request:{uri:'/forecasts'}})));"], text=True)
     assert json.loads(result)['headers']['location']['value'] == '/forecasts/'
+
+
+def test_forecast_edition_sources(tmp_path: Path) -> None:
+    from unittest.mock import patch
+    from flask import Response
+
+    app = create_app(production_data=True)
+    client = app.test_client()
+    prefix = '/data/forecasts/editions/'
+    with patch('coppersushi.frontend.packaging.preview.production_file', return_value=Response('public')) as fetch:
+        for name in ['private.json', '2026-02-30.json', 'runs/2026-12-09.json']:
+            assert client.get(prefix + name).status_code == 404
+        fetch.assert_not_called()
+        for name in ['schedule.json', '2026-12-09.json']:
+            assert client.get(prefix + name).data == b'public'
+            fetch.assert_called_with('forecasts/editions/' + name)
+        app.config['FORECAST_EDITIONS_DIRECTORY'] = tmp_path
+        (tmp_path / 'schedule.json').write_text('local')
+        assert client.get(prefix + 'schedule.json').data == b'local'
+        assert client.get(prefix + '2026-12-09.json').status_code == 404
+        assert fetch.call_count == 2
