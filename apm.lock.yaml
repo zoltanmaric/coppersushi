@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 95e3bda6034c9bd27a79fe244492a899cc04b873
+  resolved_commit: 9063b184fc14b766b529221d73b2aa11894e0dc2
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -66,7 +66,7 @@ dependencies:
     .agents/skills/html-explainer/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/html-explainer/SKILL.md: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
     .agents/skills/kedro/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/kedro/SKILL.md: sha256:5cda46e0c9f69456629f08b19741ab9bc164b3a9725e8de20fe363636e18a941
+    .agents/skills/kedro/SKILL.md: sha256:13e261c1bbcb724b3fbef1887c44d33b0b8871b6023b99fa2094ceb7b4e6dca6
     .agents/skills/llm-wiki/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/llm-wiki/SKILL.md: sha256:7fa7ed8318e5f3f7134871fdcc8432c70bf55e73b804058f3cf1d94dce17d003
     .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -94,7 +94,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:b1579fa01c6ede6d37c4f643d46c1fd2da5dab48302f0be271e53e28591c9c64
+  content_hash: sha256:2aaa2e366be2def6038bdd154d16aa9342fe3fb18480535307eaabb1cdec0eb3
   package_targets:
   - claude
   - codex
@@ -243,7 +243,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:5cda46e0c9f69456629f08b19741ab9bc164b3a9725e8de20fe363636e18a941
+  content_hash: sha256:13e261c1bbcb724b3fbef1887c44d33b0b8871b6023b99fa2094ceb7b4e6dca6
 - kind: project-relative
   target: codex
   value: .agents/skills/llm-wiki

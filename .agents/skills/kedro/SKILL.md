@@ -17,6 +17,6 @@ For a product pipeline review, open the product’s graph for the revision under
 
 ## Verify public dataset previews
 
-When verifying dataset previews in Kedro-Viz, start a fresh Viz process for the release or run under review. Inspect the preview for every dataset shown on the collapsed public graph. Check what it contains, which release or run supplied it, and which numbers describe the displayed sample or the full dataset. Report empty or unavailable previews. Distinguish a dataset with zero records from a preview that failed to load.
+For a product graph, follow “Reproducible product previews” in the Kedro guide. Rebuild the versioned example from the branch and compare the rendered previews with the publication build for the same source. For a run inspector, start a fresh Viz process bound to the selected run. Inspect the preview for every dataset shown on the collapsed public graph. Trace the example or run through connected datasets. Check sample and full counts separately. Report empty or unavailable previews. Distinguish a dataset with zero records from a preview that failed to load.
 
 In Zaprega, see [why this rule exists](../../../apm_modules/zoltanmaric/zaprega/zaprega-wiki/sources/rule-provenance.md#kedro-viz-dataset-previews). In a consumer, the same entry is at `apm_modules/zoltanmaric/zaprega/zaprega-wiki/sources/rule-provenance.md#kedro-viz-dataset-previews` in the verified dependency.
