@@ -30,6 +30,15 @@ def test_discovery_uses_the_undated_page_and_berlin_calendar_dates() -> None:
     assert set(dates.zones) == set(get_args(EpexZone))
 
 
+def test_discovery_and_curve_post_use_the_successful_capture_user_agent() -> None:
+    for req in (discovery_request(), request("DE-LU", MarketDay.on(DAY))):
+        assert req.get_header("User-agent") == (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        )
+        assert not req.has_header("Cookie")
+
+
 def test_missing_zone_fails_discovery() -> None:
     with pytest.raises(ValueError, match="missing .*NO5"):
         parse_window((FIXTURES / "epex_missing_zone.html").read_bytes())
@@ -46,7 +55,6 @@ def test_post_has_matching_date_and_product_in_query_and_form() -> None:
     assert query["data_mode"] == ["aggregated"]
     assert isinstance(poll.data, bytes)
     assert parse_qs(poll.data.decode())["filters[delivery_date]"] == ["16 Dec. 2026"]
-    assert not poll.has_header("Cookie")
 
 
 @pytest.mark.parametrize(("fixture", "error", "reason"), [

@@ -24,7 +24,12 @@ from coppersushi.pipelines.market_day import MarketDay
 _URL = "https://www.epexspot.com/en/market-results"
 _FILTERS = {"auction": "MRC", "data_mode": "aggregated", "modality": "Auction",
             "product": "15", "sub_modality": "DayAhead"}
-_HEADERS = {"User-Agent": "CopperSushi/1.0"}
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    ),
+}
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
