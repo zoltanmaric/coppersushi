@@ -21,6 +21,12 @@ def publisher_scopes(publisher: Publisher) -> tuple[MarketScope, ...]:
     return get_args(EpexZone if publisher == "epex" else AuctionZone)
 
 
+def publication_deadline(publisher: Publisher, delivery: date) -> datetime:
+    """SMARD allows two hours after gate closure. Other feeds use the afternoon cutoff."""
+    cutoff = time(14) if publisher == "smard" else time(18, 30)
+    return datetime.combine(delivery - DAY, cutoff, tzinfo=BERLIN)
+
+
 class ScheduledPoll(BaseModel):
     """One shared collector tick. The local date comes from Scheduler, never the retry clock."""
 
@@ -59,5 +65,4 @@ class ScheduledPoll(BaseModel):
         return max(t for t in (start, *afternoon, *morning) if t <= self.local)
 
     def deadline(self, delivery: date) -> datetime:
-        """Use the end of the former afternoon polling window as the gap alert threshold."""
-        return datetime.combine(delivery - DAY, time(18, 30), tzinfo=BERLIN)
+        return publication_deadline(self.publisher, delivery)

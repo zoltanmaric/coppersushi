@@ -64,6 +64,8 @@ def test_point_write_interruption_keeps_price_audits_isolated() -> None:
     publish_edition(store.client, BUCKET, receipt, curves)
     points_key, = [key for key in store.objects if "/curve-points/" in key]
     store.objects[points_key] = b"corrupt"
+    edition_key, = [key for key in store.objects if "/editions/" in key]
+    store.objects[edition_key] = b"corrupt"
     assert read_editions(store.client, BUCKET, REQUEST.delivery_date, T + timedelta(minutes=1)) == []
     with pytest.raises(ValueError, match="Invalid curve points"):
         publish_edition(store.client, BUCKET, receipt, curves)

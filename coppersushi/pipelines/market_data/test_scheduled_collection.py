@@ -64,10 +64,10 @@ def test_discovery_rechecks_stale_window_and_pins_fresh_one(monkeypatch: pytest.
     monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response(next(pages)))
     # All but one market have already committed in this run.
     for day in tick("epex", FIRST).possible_days():
-        prefix = f"market-data/polls/epex/{tick('epex', FIRST).refresh(day).isoformat()}/"
+        prefix = scheduled_collection._prefix(tick("epex", FIRST), day)
         for zone in scheduled_collection.publisher_scopes("epex"):
             if (day, zone) != (DAY, "DE-LU"):
-                store.put_object(Bucket="test", Key=f"{prefix}{day}/{zone}", Body=str(uuid4()).encode(), IfNoneMatch="*")
+                store.put_object(Bucket="test", Key=prefix + zone, Body=str(uuid4()).encode(), IfNoneMatch="*")
     bodies = iter(["epex_empty.json", "epex_day.json"])
     monkeypatch.setattr(collect_market_editions, "urlopen", lambda *a, **k: response(next(bodies)))
     def run(at: datetime) -> scheduled_collection.PassResult:
@@ -87,6 +87,57 @@ def test_discovery_rechecks_stale_window_and_pins_fresh_one(monkeypatch: pytest.
     assert not run(FIRST + 3 * STEP).attempts
     assert len([k for k in store.objects if k.startswith("market-data/editions/")]) == 1
     assert len([k for k in store.objects if k.startswith("market-data/attempts/")]) == 2
+
+
+def test_overlapping_ticks_finish_the_same_edition(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CollectorS3()
+    first = tick("epex", FIRST)
+    monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response("epex_window.html"))
+    for day in first.days():
+        for zone in scheduled_collection.publisher_scopes("epex"):
+            if (day, zone) != (DAY, "DE-LU"):
+                store.put_object(Bucket="test", Key=scheduled_collection._prefix(first, day) + zone,
+                                 Body=str(uuid4()).encode(), IfNoneMatch="*")
+
+    def run(at: datetime) -> AttemptOutcome:
+        result = scheduled_collection.scheduled_collection(store.client, "test", tick("epex", at),
+                                                           uuid4(), clock=lambda: at)
+        attempt, = result.attempts
+        return attempt
+
+    def overlap(request: Request, timeout: int) -> addinfourl:
+        monkeypatch.setattr(collect_market_editions, "urlopen", lambda *a, **k: response("epex_day.json"))
+        assert run(FIRST + STEP).outcome == "validated"
+        return response("epex_day.json")
+
+    monkeypatch.setattr(collect_market_editions, "urlopen", overlap)
+    delayed = run(FIRST)
+    assert delayed.outcome == "validated"
+    prefix = scheduled_collection._prefix(first, DAY)
+    assert store.objects[prefix + "DE-LU"] == store.objects[prefix + "selected/DE-LU"]
+    assert store.objects[prefix + "DE-LU"] == str(delayed.selected_attempt_id).encode()
+    assert delayed.attempt_id != delayed.selected_attempt_id
+    assert len([k for k in store.objects if "/editions/" in k]) == 1
+    assert len([k for k in store.objects if "/attempts/" in k]) == 2
+
+
+def test_external_cooldown_mid_batch_cannot_report_complete(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CollectorS3()
+    event = tick("entsoe", FIRST)
+    pause = uuid4()
+
+    def collected(client: object, bucket: str, poll: Poll, *args: object, **kwargs: object) -> AttemptOutcome:
+        def blocked(*args: object) -> None:
+            raise PublisherCoolingDown(event.publisher, FIRST + STEP, pause)
+        monkeypatch.setattr(collect_market_editions, "check_ready", blocked)
+        return AttemptOutcome(**poll.model_dump(), outcome="validated", rows=96, completed_at=FIRST)
+
+    monkeypatch.setattr(collect_market_editions, "_collect", collected)
+    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
+        market_collection_handler._scheduled(store.client, "test", event, uuid4())
+    gap, = scheduled_collection.CoverageReport.model_validate_json(str(error.value)).gaps
+    assert gap.delivery_day == FIRST.date() and gap.attempt == pause
+    assert scheduled_collection._prefix(event, DAY) + "AT" in store.objects
 
 
 def test_discovery_cooldown_defers_the_whole_publisher(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,10 +237,39 @@ def test_overdue_discovery_retains_individual_failures(with_failure: bool, monke
         assert str(failures[0].attempt_id) in (evidence[-1].diagnostic or "")
 
 
+def test_smard_cooldown_reports_tomorrow_at_the_first_tick_after_1400() -> None:
+    store = CollectorS3()
+    before = tick("smard", FIRST + 4 * STEP)
+    after = tick("smard", FIRST + 5 * STEP)
+    key = scheduled_collection._prefix(before, FIRST.date()) + "DE-LU"
+    store.put_object(Bucket="test", Key=key, Body=str(uuid4()).encode(), IfNoneMatch="*")
+    pause = uuid4()
+    scheduled_collection.overdue(store.client, "test", before, cooldown=pause)
+    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
+        scheduled_collection.overdue(store.client, "test", after, cooldown=pause)
+    gap, = scheduled_collection.CoverageReport.model_validate_json(str(error.value)).gaps
+    assert (gap.delivery_day, gap.zones, gap.attempt) == (DAY, ("DE-LU",), pause)
+
+
+def test_blocked_revision_does_not_reopen_delivery_coverage() -> None:
+    store = CollectorS3()
+    earlier = tick("entsoe", FIRST.replace(hour=18, minute=10))
+    later = tick("entsoe", earlier.local + 2 * STEP)
+    prefix = scheduled_collection._prefix(earlier, DAY)
+    assert prefix != scheduled_collection._prefix(later, DAY)
+    for zone in scheduled_collection.publisher_scopes("entsoe"):
+        key = prefix + ("selected/" if zone == "AT" else "") + zone
+        store.put_object(Bucket="test", Key=key, Body=str(uuid4()).encode(), IfNoneMatch="*")
+    with pytest.raises(scheduled_collection.CoverageOverdue) as error:
+        scheduled_collection.overdue(store.client, "test", later, cooldown=uuid4())
+    gaps = scheduled_collection.CoverageReport.model_validate_json(str(error.value)).gaps
+    assert [gap.zones for gap in gaps if gap.delivery_day == DAY] == [("AT",)]
+
+
 def test_overdue_cooldown_skips_completed_scopes() -> None:
     store = CollectorS3()
     event = tick("jao", FIRST + timedelta(hours=6))
-    key = f"market-data/polls/jao/{event.refresh(DAY).isoformat()}/{DAY}/CORE"
+    key = scheduled_collection._prefix(event, DAY) + "CORE"
     store.put_object(Bucket="test", Key=key, Body=str(uuid4()).encode(), IfNoneMatch="*")
     with pytest.raises(scheduled_collection.CoverageOverdue) as error:
         scheduled_collection.overdue(store.client, "test", event, cooldown=uuid4())
@@ -203,9 +283,9 @@ def test_oldest_gap_is_retried_until_it_leaves_the_picker(monkeypatch: pytest.Mo
     monkeypatch.setattr(scheduled_collection, "urlopen", lambda *a, **k: response(next(pages)))
     event = tick("epex", FIRST)
     oldest = event.possible_days()[-1]
-    old_prefix = f"market-data/polls/epex/{event.refresh(oldest).isoformat()}/{oldest}/"
+    old_prefix = scheduled_collection._prefix(event, oldest)
     for day in event.possible_days():
-        prefix = f"market-data/polls/epex/{event.refresh(day).isoformat()}/{day}/"
+        prefix = scheduled_collection._prefix(event, day)
         for zone in scheduled_collection.publisher_scopes("epex"):
             if (day, zone) != (oldest, "SE4"):
                 store.put_object(Bucket="test", Key=prefix + zone, Body=str(uuid4()).encode(), IfNoneMatch="*")

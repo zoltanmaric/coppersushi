@@ -23,6 +23,7 @@ from coppersushi.pipelines.market_data.data_sources.editions import publish_edit
 from coppersushi.pipelines.market_data.data_sources.responses import read_response, save_failure, save_diagnostic, save_response
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
 from coppersushi.pipelines.market_data.epex_curves import CurveRequest, NoCurvesPublished, SilverCurves, decode_curves
+from coppersushi.pipelines.market_data.polling import publication_deadline
 from coppersushi.pipelines.market_data.response_models import (
     AttemptOutcome, FailedAttempt, MarketZone, Poll, Publisher, TransportFailure, publisher_dataset,
 )
@@ -74,7 +75,7 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
         except PublisherCoolingDown as pause:
             _LOG.info("poll_deferred publisher=%s zone=%s delivery_day=%s cooldown_attempt=%s retry_at=%s",
                       publisher, poll.zone, delivery_day, pause.attempt, pause.until)
-            if not outcomes:
+            if not outcomes or selection is not None:
                 raise
             break
         _LOG.info("poll_started %s", _scope(poll))
@@ -95,6 +96,8 @@ def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock:
         if checkpoint is not None:
             checkpoint(outcome)
         outcomes.append(outcome)
+        if outcome.publisher_retry_at is not None:
+            break
     return tuple(outcomes)
 
 
@@ -155,7 +158,7 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
             raise ValueError("HTTP response was truncated during transfer")
         if (poll.publisher == "smard" and status == HTTPStatus.NOT_FOUND and not body
                 and day.date.weekday() == 0):
-            deadline = smard_auction_prices.publication_deadline(day)
+            deadline = publication_deadline(poll.publisher, day.date)
             if received.astimezone(day.zone).date() == deadline.date() and received < deadline:
                 return AttemptOutcome(**scope, completed_at=received, outcome="pending", rows=0,
                                       diagnostic=f"HTTP 404: weekly file unavailable; due {deadline.isoformat()}")
@@ -181,14 +184,18 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
         selection_key = selection + poll.zone
     with _archive_write(poll, "publish_edition", secrets):
         try:
-            publish_edition(client, bucket, receipt, rows, selection_key=selection_key)
+            selected = publish_edition(client, bucket, receipt, rows, selection_key=selection_key)
         except (ValueError, InvalidOperation, SchemaError) as error:
             reason = _safe(str(error).encode(), secrets).decode(errors="replace")
             return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0,
                                   diagnostic=f"publish_edition: {reason}")
+        if selected != poll.attempt_id:
+            count = resume_edition(client, bucket, poll.model_copy(update={"attempt_id": selected}))
+            return AttemptOutcome(**scope, selected_attempt_id=selected, completed_at=clock(),
+                                  outcome="validated", rows=count)
     if isinstance(rows, dict):
         return AttemptOutcome(**scope, completed_at=clock(), outcome="validated", rows=rows["curve_points"].height)
-    overdue = poll.publisher == "smard" and received >= smard_auction_prices.publication_deadline(day)
+    overdue = poll.publisher == "smard" and received >= publication_deadline(poll.publisher, day.date)
     if overdue or (selection is not None and rows):
         missing = day.market_time_units().difference([row.interval for row in rows])
         if len(missing):
@@ -200,7 +207,7 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
                           rows=len(rows), diagnostic=None)
 
 
-def resume_edition(client: "S3Client", bucket: str, poll: Poll) -> None:
+def resume_edition(client: "S3Client", bucket: str, poll: Poll) -> int:
     """Finish an interrupted, already selected complete response without another poll."""
     saved = read_response(client, bucket, poll.attempt_id)
     receipt = saved.receipt
@@ -215,6 +222,7 @@ def resume_edition(client: "S3Client", bucket: str, poll: Poll) -> None:
         if {row.interval for row in rows} != set(day.market_time_units()):
             raise ValueError(f"Incomplete selected receipt for {_scope(poll)}")
     publish_edition(client, bucket, receipt, rows)
+    return rows["curve_points"].height if isinstance(rows, dict) else len(rows)
 
 
 def _save_failure(client: "S3Client", bucket: str, failure: FailedAttempt) -> AttemptOutcome:

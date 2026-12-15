@@ -6,10 +6,9 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 from uuid import UUID, uuid4
 
-from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
-from coppersushi.pipelines.data_sources.s3 import put_once
+from coppersushi.pipelines.data_sources.s3 import put_once, select_once
 from coppersushi.pipelines.market_data.data_sources.collect_market_editions import collect_polls, resume_edition
 from coppersushi.pipelines.market_data.data_sources.epex_auction_curves import EpexWindow, discovery_request, parse_window
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import check_ready, save_retry_after
@@ -49,8 +48,12 @@ def poll_cooldowns(client: "S3Client", bucket: str, tick: ScheduledPoll, attempt
     return tuple(attempt for attempt in attempts if f"{prefix}{attempt}.html" not in archived)
 
 
+def _delivery(tick: ScheduledPoll, day: date) -> str:
+    return f"market-data/polls/{tick.publisher}/deliveries/{day}/"
+
+
 def _prefix(tick: ScheduledPoll, day: date) -> str:
-    return f"market-data/polls/{tick.publisher}/{tick.refresh(day).isoformat()}/{day}/"
+    return _delivery(tick, day) + tick.refresh(day).isoformat() + "/"
 
 
 def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: UUID | None = None,
@@ -64,9 +67,11 @@ def overdue(client: "S3Client", bucket: str, tick: ScheduledPoll, *, cooldown: U
             gaps.append(CoverageGap(delivery_day=day, zones=publisher_scopes(tick.publisher),
                                     reason="window overdue", attempt=None))
         elif cooldown:
-            prefix = _prefix(tick, day)
-            complete = _keys(client, bucket, prefix)
-            zones = tuple(z for z in publisher_scopes(tick.publisher) if prefix + z not in complete)
+            # A correction check blocked by a cooldown does not erase prior coverage.
+            prefix = _delivery(tick, day)
+            completed = {key.rsplit("/", 1)[-1] for key in _keys(client, bucket, prefix)
+                         if key.removeprefix(prefix).count("/") == 1}
+            zones = tuple(z for z in publisher_scopes(tick.publisher) if z not in completed)
             if zones:
                 gaps.append(CoverageGap(delivery_day=day, zones=zones, reason="publisher cooldown", attempt=cooldown))
     if gaps:
@@ -134,15 +139,7 @@ def _claim(client: "S3Client", bucket: str, tick: ScheduledPoll, invocation_id: 
     """One Scheduler delivery owns a slot. Lambda retries retain their request ID."""
     minute = tick.scheduled_at.astimezone(UTC).replace(second=0, microsecond=0)
     key = f"market-data/polls/{tick.publisher}/slots/{minute.isoformat()}"
-    owner = str(invocation_id).encode()
-    try:
-        client.put_object(Bucket=bucket, Key=key, Body=owner, IfNoneMatch="*")
-    except ClientError as error:
-        if error.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
-            raise
-        with client.get_object(Bucket=bucket, Key=key)["Body"] as stream:
-            return stream.read() == owner
-    return True
+    return select_once(client, bucket, key, invocation_id) == invocation_id
 
 
 def scheduled_collection(client: "S3Client", bucket: str, tick: ScheduledPoll, invocation_id: UUID,
@@ -184,7 +181,7 @@ def scheduled_collection(client: "S3Client", bucket: str, tick: ScheduledPoll, i
 
         def checkpoint(outcome: AttemptOutcome) -> None:
             if outcome.outcome == "validated":
-                put_once(client, bucket, prefix + outcome.zone, str(outcome.attempt_id).encode())
+                put_once(client, bucket, prefix + outcome.zone, str(outcome.selected_attempt_id or outcome.attempt_id).encode())
 
         attempts = collect_polls(client, bucket, polls, clock, invocation_id,
                                  deadline=tick.deadline(day), selection=selection, checkpoint=checkpoint)

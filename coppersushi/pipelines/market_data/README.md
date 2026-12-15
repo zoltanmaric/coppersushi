@@ -8,39 +8,31 @@ Suppose a response arrives at 10:58 and its edition reaches S3 at 11:04. An 11:0
 
 ```mermaid
 flowchart TB
-    Publishers["Market publishers<br/>including EPEX SPOT"]
-    Scheduler["EventBridge Scheduler"] -->|Publisher and scheduled time| Runtime["Collector · AWS Lambda"]
-    Runtime -->|Read EPEX dates and zones| Publishers
-    Runtime -->|Pin window and checkpoint completed scopes| Archive
-    Archive -->|Window and completed scopes| Runtime
-    Runtime -->|Due delivery days and zones| Caller
-    Scheduler -->|Dropped invocations| Alarm["Delivery alarm · CloudWatch"]
-    Alarm -->|Delivery failure alarm| Alerts["Operator alerts · SNS"]
-    Runtime -->|Exhausted invocations| Route["EventBridge"]
-    Archive -->|Edition creation| Route
-    Route -->|Actionable failures and edition events| Incidents["Incident handler · Lambda"]
-    Archive -->|Archived diagnostics and validated editions| Incidents
-    Incidents -->|Incident state and pending email| State[("Incident table · DynamoDB")]
-    State -->|Pending email| Notify["Email sender · Lambda"]
-    Notify -->|Alarm and recovery| Alerts
-    Consumer["Price consumer"]
-    subgraph Market["Market data · Python library"]
-        Caller["Publisher collector"]
-        Writer["Archive writer"]
+    Scheduler["EventBridge Scheduler"] -->|Publisher and time| Runtime["Collector · Lambda"]
+    Scheduler -->|Dropped ticks| Alarm["CloudWatch alarm"]
+    Alarm --> Alerts["Operator alerts · SNS"]
+    Runtime -->|Discover EPEX window| Publishers["Market publishers"]
+    Runtime -->|Due markets| Caller
+    subgraph Market["Market data library"]
+        Caller["Publisher collector"] -->|Response| Writer["Archive writer"]
+        Reader["Edition reader"]
         Resolver["Price resolver"]
     end
-    Archive[("Private S3 archive")]
-    Archive -->|Capture and ordered vertices by revision| Curves["Curve analysis"]
-    Caller -->|Poll for delivery day| Publishers
-    Publishers -->|HTTP response| Caller
-    Caller -->|Publisher retry time| Archive
-    Archive -->|Invocation history and raw gateway responses| Runtime
-    Archive -->|Saved cooldown| Caller
-    Caller -->|Response bytes, parsed rows or failure details| Writer
-    Writer -->|Raw attempts, validated editions and diagnostics| Archive
-    Consumer -->|Delivery day, zones, cutoff and source policy| Resolver
-    Archive -->|Receipts, eligible editions and diagnostics| Resolver
-    Resolver -->|Quarter-hour prices and evidence, or failure reasons| Consumer
+    Caller <-->|Market requests| Publishers
+    Runtime <-->|Window and checkpoints| Archive[("Private S3 archive")]
+    Caller <-->|Cooldowns| Archive
+    Writer -->|Receipts, diagnostics and editions| Archive
+    Archive -->|Prices and spreads| Resolver
+    Resolver -->|Prices and evidence| Consumer["Price consumer"]
+    Runtime -->|Exhausted polls| Route["EventBridge"]
+    Archive -->|New editions| Route
+    Route -->|Failures and object keys| Incidents["Incident handler · Lambda"]
+    Archive -->|Diagnostics| Incidents
+    Archive -->|Receipts, editions and points| Reader
+    Reader -->|Verified edition| Incidents
+    Incidents -->|State and pending email| State[("Incident table · DynamoDB")]
+    State -->|Pending email| Notify["Email sender · Lambda"]
+    Notify -->|Alarm and recovery| Alerts
     click Incidents "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md#collector-incident-emails"
 ```
 
@@ -56,13 +48,14 @@ SMARD may return an empty HTTP 404 for Monday’s new weekly file on Sunday. Bef
 [collection pass](data_sources/scheduled_collection.py). A conditional S3 write under
 `market-data/polls/` identifies duplicate deliveries. Each completed zone and day
 gets a checkpoint for its [refresh period](polling.py). The writer pins a validated
-receipt before publishing the edition. If the checkpoint write is interrupted, the
-next attempt republishes from the same raw bytes. A retry skips completed scopes.
+receipt before publishing the edition. Overlapping passes and interrupted writes
+resume from that receipt. A retry skips completed scopes. A cooldown during a correction
+check reports only deliveries with no completed edition in any refresh period.
 Prices and spreads reopen for correction checks. EPEX reopens every auction day.
 An incomplete publication still missing at the first tick after 18:30 Berlin on
 the auction day becomes a failure. The collector keeps checking through the delivery
 day for prices and spreads and while the delivery date remains in the EPEX window
-for curves. SMARD retains its earlier deadline below.
+for curves. SMARD keeps its 14:00 deadline.
 
 For EPEX the collector archives the date picker response, checks all 21 supported
 zones and pins three consecutive dates only when the latest is tomorrow relative

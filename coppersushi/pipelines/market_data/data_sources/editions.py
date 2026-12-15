@@ -12,7 +12,7 @@ from pandera.typing.polars import DataFrame
 from pandera.errors import SchemaError
 from polars.exceptions import PolarsError
 
-from coppersushi.pipelines.data_sources.s3 import put_once
+from coppersushi.pipelines.data_sources.s3 import select_once
 from coppersushi.pipelines.market_data.data_sources.responses import read_attempt
 from coppersushi.pipelines.market_data.data_sources.parquet import SCHEMA_VERSION, EditionRows, decode_table, encode_table, validate_points
 from coppersushi.pipelines.market_data.edition_models import PriceRow, PublishedEdition, SpreadRow, object_visible_by
@@ -24,8 +24,8 @@ if TYPE_CHECKING:
 
 
 def publish_edition(client: "S3Client", bucket: str, receipt: ResponseReceipt,
-                    rows: Sequence[PriceRow | SpreadRow] | SilverCurves, *, selection_key: str | None = None) -> None:
-    """Make the receipt visible as an edition only once all its data is durable."""
+                    rows: Sequence[PriceRow | SpreadRow] | SilverCurves, *, selection_key: str | None = None) -> UUID:
+    """Publish after all data is durable, or return the competing receipt to resume."""
     key = _edition_key(receipt)
     if isinstance(rows, dict):
         capture = rows["curve_captures"]
@@ -45,7 +45,9 @@ def publish_edition(client: "S3Client", bucket: str, receipt: ResponseReceipt,
     if selection_key is not None:
         # Only a validated candidate can win. Retry the same receipt if the
         # edition PUT succeeds but the completion checkpoint never lands.
-        put_once(client, bucket, selection_key, str(receipt.attempt_id).encode())
+        selected = select_once(client, bucket, selection_key, receipt.attempt_id)
+        if selected != receipt.attempt_id:
+            return selected
     try:
         client.put_object(Bucket=bucket, Key=key, Body=data, Metadata=_metadata(receipt), IfNoneMatch="*")
     except ClientError as error:
@@ -58,6 +60,7 @@ def publish_edition(client: "S3Client", bucket: str, receipt: ResponseReceipt,
             matches = isinstance(saved_rows, list) and set(saved_rows) == set(rows)
         if saved_receipt != receipt or not matches:
             raise ValueError(f"Conflicting edition at {key}") from error
+    return receipt.attempt_id
 
 
 def read_editions(client: "S3Client", bucket: str, day: date,
@@ -72,17 +75,14 @@ def read_editions(client: "S3Client", bucket: str, day: date,
             key = item["Key"]
             if not key.endswith(".parquet") or object_visible_by(item["LastModified"]) > cutoff:
                 continue
-            raw_receipt = None
-            if publishers is not None:
-                attempt_id = UUID(key.rsplit("/", 1)[-1].removesuffix(".parquet"))
-                raw_receipt = read_attempt(client, bucket, attempt_id)
-                if raw_receipt.publisher not in publishers:
-                    continue
-            receipt, rows = _read_edition(client, bucket, key)
-            if raw_receipt is not None and receipt != raw_receipt:
-                raise ValueError(f"Edition differs from its raw receipt at {key}")
-            if isinstance(rows, pl.DataFrame):
+            attempt_id = UUID(key.rsplit("/", 1)[-1].removesuffix(".parquet"))
+            raw_receipt = read_attempt(client, bucket, attempt_id)
+            if raw_receipt.dataset == "day_ahead_auction_curves" or (
+                    publishers is not None and raw_receipt.publisher not in publishers):
                 continue
+            receipt, rows = _read_edition(client, bucket, key)
+            if receipt != raw_receipt or isinstance(rows, pl.DataFrame):
+                raise ValueError(f"Edition differs from its raw receipt at {key}")
             edition = PublishedEdition(receipt=receipt, key=key, published_at=item["LastModified"])
             if edition.available_at <= cutoff:
                 editions.append((edition, rows))
