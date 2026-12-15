@@ -2,8 +2,6 @@
 
 import argparse
 from contextlib import redirect_stdout
-from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlsplit
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from itertools import combinations, pairwise
@@ -13,6 +11,10 @@ import re
 from statistics import mean
 import sys
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING, TypedDict
+from urllib.parse import parse_qs, urlsplit
+
+from pydantic import TypeAdapter
 
 import evidence as ev
 
@@ -22,6 +24,23 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[4] / "data/critical-elements-report"
 CIRCUITS = {"11TD2L000000003L", "11TD2L000000004J"}
 DAY = timedelta(days=1)
+
+
+class Publication(TypedDict):
+    """Pointer to the latest usable generation and its pending quarter indices."""
+
+    generation: str
+    pending: list[int]
+
+
+SNAPSHOT = TypeAdapter(ev.DayEvidence)
+PUBLICATION = TypeAdapter(Publication)
+
+
+def publication(index: Path) -> Publication:
+    pointer = PUBLICATION.validate_json(index.read_bytes(), strict=True)
+    ev.require(pointer["generation"].isalnum(), f"{index} invalid generation")
+    return pointer
 
 
 def save(path: Path, value: object) -> None:
@@ -36,6 +55,7 @@ def save(path: Path, value: object) -> None:
 class Post:
     """Verified publication, keyed by its permanent LinkedIn link."""
 
+    identity: str
     day: date
     kind: str
     url: str
@@ -47,27 +67,37 @@ class Post:
         ev.require(isinstance(text, str) and bool(text.strip()), "empty post")
         parsed = urlsplit(url)
         link = parsed._replace(query="", fragment="").geturl().rstrip("/") + "/"
-        ev.require(bool(re.fullmatch(
-            r"https://www\.linkedin\.com/(feed/update/urn:li:activity:\d+|posts/[\w-]+)/", link
-        )), "expected a permanent post link")
+        match = re.fullmatch(
+            r"https://www\.linkedin\.com/(?:feed/update/urn:li:(activity|share|ugcPost):(\d+)"
+            r"|posts/[\w-]+-(activity|share|ugcPost)-(\d+)(?:-[\w-]+)?)/", link
+        )
+        if not match:
+            raise ValueError("expected a permanent post link with a publication ID")
+        entity = match[1] or match[3]
+        identifier = match[2] or match[4]
+        identity = f"https://www.linkedin.com/feed/update/urn:li:{entity}:{identifier}/"
         if kind == "comment":
             comment = parse_qs(parsed.query).get("commentUrn", [""])[0]
-            match = re.fullmatch(r"urn:li:comment:\(activity:\d+,(\d+)\)", comment)
+            match = re.fullmatch(r"urn:li:comment:\(activity:(\d+),\d+\)", comment)
             if not match:
                 raise ValueError("expected a direct comment link")
+            ev.require(entity != "activity" or match[1] == identifier, "comment belongs to another post")
+            identity = f"https://www.linkedin.com/feed/update/urn:li:activity:{match[1]}/?commentUrn={comment}"
             link += "?commentUrn=" + comment
-        return cls(date.fromisoformat(day), kind, link, text)
+        return cls(identity, date.fromisoformat(day), kind, link, text)
 
 
 def sync_posts(path: Path, source: Path) -> None:
     rows = json.loads(source.read_text())
     ev.require(isinstance(rows, list) and bool(rows), "expected a list of published posts")
-    posts = json.loads(path.read_text()) if path.exists() else {}
-    for row in rows:
+    existing = json.loads(path.read_text()) if path.exists() else {}
+    posts: dict[str, Post] = {}
+    for row in [*existing.values(), *rows]:
         post = Post.parse(**row)
-        ev.require(post.url not in posts or posts[post.url]["kind"] == post.kind, "publication kind conflict")
-        posts[post.url] = asdict(post) | {"day": post.day.isoformat()}
-    save(path, posts)
+        ev.require(post.identity not in posts or posts[post.identity].kind == post.kind, "publication kind conflict")
+        posts[post.identity] = post
+    save(path, {key: {"day": p.day.isoformat(), "kind": p.kind, "url": p.url, "text": p.text}
+                for key, p in posts.items()})
 
 
 def quarters(day: ev.DayEvidence) -> list[ev.IntervalEvidence]:
@@ -89,6 +119,12 @@ def quarters(day: ev.DayEvidence) -> list[ev.IntervalEvidence]:
         ev.require(set(prices) == zones and len(q["prices"]) == len(zones)
                    and all(map(ev.number, prices.values())), f"{q['label']} invalid prices")
         for asset in q["assets"]:
+            ev.require(isinstance(asset["id"], str) and bool(asset["id"]) and
+                       isinstance(asset["name"], str) and bool(asset["name"]), f"{q['label']} invalid asset")
+            if asset["id"] == "cap:PL":
+                ev.require(asset.get("direction") in ("import", "export"), f"{q['label']} invalid cap")
+            else:
+                ev.require("direction" not in asset, f"{q['label']} unexpected cap direction")
             shadow = asset["shadow_price_eur_per_mwh"]
             ev.require(ev.number(shadow) and shadow >= 0, f"{q['label']} invalid shadow price")
     return result
@@ -100,7 +136,7 @@ def archive(root: Path, day: ev.DayEvidence) -> None:
     pending = [q["index"] for q in rows if ev.MISSING_CAP_NOTE in q["notes"]]
     folder = root / day["day"]
     index = folder / "current.json"
-    previous = json.loads(index.read_text()) if index.exists() else None
+    previous = publication(index) if index.exists() else None
     if previous and not previous["pending"] and pending:
         raise ValueError(f"{day['generation']} incomplete at {pending}, retained complete snapshot")
     save(folder / (day["generation"] + ".json"), day)
@@ -231,30 +267,30 @@ def main() -> None:
     start = args.since or args.day
     ev.require(start <= args.day, "start is after delivery")
     dates = {start + DAY*i for i in range((args.day-start).days+1)}
-    for index in ROOT.glob("*/current.json"):
-        delivery = date.fromisoformat(index.parent.name)
-        if delivery < args.day and json.loads(index.read_text())["pending"]:
-            dates.add(delivery)
-    failed = set()
-    for delivery in sorted(dates):
-        print("Checking", delivery, file=sys.stderr)
+    history = {date.fromisoformat(p.parent.name) for p in ROOT.glob("????-??-??/current.json")}
+    days = []
+    failed = []
+    for delivery in sorted(dates | {d for d in history if d < args.day}):
+        index = ROOT / str(delivery) / "current.json"
         try:
-            archive(ROOT, ev.collect(delivery.isoformat(), "DE"))
+            pointer = None if delivery in dates else publication(index)
+            if pointer is None or pointer["pending"]:
+                print("Checking", delivery, file=sys.stderr)
+                snapshot = ev.collect(delivery.isoformat(), "DE")
+                archive(ROOT, snapshot)
+            else:
+                generation = pointer["generation"]
+                path = index.with_name(generation + ".json")
+                snapshot = SNAPSHOT.validate_json(path.read_bytes(), strict=True)
+                ev.require((snapshot["day"], snapshot["generation"]) == (str(delivery), generation),
+                           "archive identity mismatch")
+                quarters(snapshot)
+            days.append(snapshot)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(delivery, error, file=sys.stderr)
             if delivery == args.day:
                 sys.exit(1)
-            failed.add(delivery)
-    days = []
-    for index in sorted(ROOT.glob("*/current.json")):
-        delivery = date.fromisoformat(index.parent.name)
-        if delivery <= args.day and delivery not in failed:
-            generation = json.loads(index.read_text())["generation"]
-            ev.require(generation.isalnum(), "invalid archive generation")
-            snapshot = json.loads(index.with_name(generation + ".json").read_text())
-            ev.require((snapshot["day"], snapshot["generation"]) == (str(delivery), generation),
-                       f"{delivery} archive identity mismatch")
-            days.append(snapshot)
+            failed.append(delivery)
     with redirect_stdout(sys.stderr):
         from kedro.io import DataCatalog, MemoryDataset
         from kedro.runner import SequentialRunner

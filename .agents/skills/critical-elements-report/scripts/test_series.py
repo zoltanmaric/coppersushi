@@ -16,12 +16,12 @@ def sample(day="2026-12-15", count=96):
     for i in range(count):
         clock = (start + timedelta(minutes=15*i)).astimezone(ev.MARKET_TZ)
         rows.append(dict(index=i, label=clock.strftime("%a %d %b %Y · %H:%M %Z"),
-                         prices=[(z, 100.) for z in zones], notes=[], assets=[]))
+                         prices=[(z, 100.) for z in zones], notes=[], assets=[], url="map", adjacent_gaps=[]))
     return dict(day=day, generation="a", intervals=rows, reference="DE", shadow_price_leaderboard=[])
 
 
 def asset(key):
-    return dict(id=key, kind="line", name=key, shadow_price_eur_per_mwh=100.)
+    return dict(id=key, kind="line", name=key, url="map", contributions=[], shadow_price_eur_per_mwh=100.)
 
 
 @pytest.mark.parametrize("day,count", [("2026-03-29", 92), ("2026-10-25", 100)])
@@ -84,6 +84,17 @@ def test_post_edits(tmp_path):
     source.write_text(json.dumps([row | {"text": "Updated", "url": row["url"]+"?tracking=x"}]))
     series.sync_posts(target, source)
     assert json.loads(target.read_text()) == {row["url"]: row | {"text": "Updated"}}
+    edited = row | {"text": "Corrected", "url": "https://www.linkedin.com/posts/a-title-activity-123-Abcd/"}
+    source.write_text(json.dumps([edited]))
+    series.sync_posts(target, source)
+    assert json.loads(target.read_text()) == {row["url"]: edited}
+    source.write_text(json.dumps([row | {"kind": "forecast"}]))
+    with pytest.raises(ValueError, match="kind conflict"):
+        series.sync_posts(target, source)
+    assert json.loads(target.read_text()) == {row["url"]: edited}
+    source.write_text(json.dumps([row | {"url": "https://www.linkedin.com/posts/a-title/"}]))
+    with pytest.raises(ValueError, match="publication ID"):
+        series.sync_posts(target, source)
     source.write_text(json.dumps([row | {"kind": "draft"}]))
     with pytest.raises(ValueError):
         series.sync_posts(target, source)
@@ -114,3 +125,39 @@ def test_comment_does_not_replace_post(tmp_path):
     source.write_text(json.dumps([post, comment]))
     series.sync_posts(target, source)
     assert len(json.loads(target.read_text())) == 2
+
+def test_invalid_history_is_dated_and_excluded(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(series, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["series.py", "2026-12-16"])
+    monkeypatch.setattr(ev, "collect", lambda day, ref: sample(day))
+    data = sample()
+    series.archive(tmp_path, data)
+    data["intervals"][1]["assets"] = [asset("x") | {"id": []}]
+    (tmp_path / data["day"] / "a.json").write_text(json.dumps(data))
+    series.main()
+    captured = capsys.readouterr()
+    assert "2026-12-15" in captured.err and "assets" in captured.err
+    result = json.loads(captured.out)
+    assert result["failed_dates"] == ["2026-12-15"]
+    assert [r["day"] for r in result["daily"]] == ["2026-12-16"]
+
+def test_default_run_rechecks_pending_and_blocks_failed_target(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(series, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["series.py", "2026-12-16"])
+    older = sample()
+    older["intervals"][0]["notes"] = [ev.MISSING_CAP_NOTE]
+    series.archive(tmp_path, older)
+    monkeypatch.setattr(ev, "collect", lambda day, ref: sample(day) | {"generation": "b"})
+    series.main()
+    result = json.loads(capsys.readouterr().out)
+    assert [(r["day"], r["generation"], r["pending"]) for r in result["daily"]] == [
+        ("2026-12-15", "b", []), ("2026-12-16", "b", []),
+    ]
+    broken = sample("2026-12-16")
+    broken["intervals"][2]["error"] = "reset at source"
+    monkeypatch.setattr(ev, "collect", lambda day, ref: broken)
+    with pytest.raises(SystemExit, match="1"):
+        series.main()
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "2026-12-16" in captured.err and "00:30 CET reset at source" in captured.err
