@@ -13,6 +13,8 @@ configuration and credentials access live in `data_sources/`. A shared helper ne
 actual callers in multiple features. No request-serving application is required for
 published map data.
 
+Use [interval alignment](interval_alignment.py) to match observations to an ordered UTC delivery grid. [MarketDay](market_day.py) supplies the grid for a market day. The [Observatory series](forecast_series.py) carries forecast curves and observed prices for display.
+
 The [market data archive](market_data/README.md) stores publisher poll receipts and raw responses.
 
 Grid and Critical Elements share [JAO publications and constraint normalization](jao/).

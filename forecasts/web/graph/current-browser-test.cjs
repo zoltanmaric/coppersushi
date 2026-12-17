@@ -17,6 +17,7 @@ async function verifyHosted(browser, url, graph) {
     const payload = structuredClone(graph);
     payload.code_revision = revision;
     const backtest = payload.pipelines.backtest;
+    if (mode === "partial") delete payload.pipelines.prepare_observatory_edition;
     if (mode === "malformed") payload.pipelines.backtest = null;
     if (mode === "bad-tag") backtest.tags = [null];
     if (mode === "bad-child") backtest.modular_pipelines.__root__.children = [null];
@@ -27,7 +28,7 @@ async function verifyHosted(browser, url, graph) {
   await page.route("https://api.github.com/**", route => route.fulfill({
     body: main, headers: {"access-control-allow-origin": "*"},
   }));
-  const ready = page.locator("#current-pipeline:not(:disabled)");
+  const ready = page.locator("#pipeline-guide");
   const status = page.locator("#graph-status");
   const link = page.locator("#graph-revision");
   let navigation = 0;
@@ -41,6 +42,12 @@ async function verifyHosted(browser, url, graph) {
   }
   await load();
   assert((await link.getAttribute("href")).endsWith(revision));
+  mode = "partial";
+  await load();
+  assert.equal(await ready.locator('button[value="prepare_observatory_edition"]').count(), 0);
+  await ready.locator('button[value="score_issued_forecast"]').click();
+  assert.equal(await ready.locator('button[aria-pressed="true"]').innerText(), "score issued forecast");
+  mode = "published";
   main = "e".repeat(40);
   await load();
   await status.waitFor();
@@ -90,13 +97,13 @@ async function verify(url, hosted) {
       names = Object.keys(graph.pipelines);
       assert.equal(page.frames().length, 1);
       const documentRoot = await page.locator("html").elementHandle();
-      const selector = page.locator("#current-pipeline:not(:disabled)");
+      const selector = page.locator("#pipeline-guide");
       await selector.waitFor();
-      assert.deepEqual(await selector.locator("option").evaluateAll(options => options.map(o => o.value)), names);
+      assert.deepEqual(await selector.locator("button").evaluateAll(buttons => buttons.map(b => b.value).sort()), [...names].sort());
       assert.equal(await page.locator("#graph-revision").getAttribute("href"),
         "https://github.com/zoltanmaric/coppersushi/commit/" + revision);
       for (const name of [...names, names[0]]) {
-        await selector.selectOption(name);
+        await selector.locator(`button[value="${name}"]`).click();
         const operations = graph.pipelines[name].modular_pipelines.__root__.children
           .filter(node => ["task", "modularPipeline"].includes(node.type)).map(node => node.id);
         assert(operations.length, name);
@@ -108,7 +115,7 @@ async function verify(url, hosted) {
         assert.equal(await page.locator("#current-graph > .kui-theme--" + theme).count(), 1);
         assert(await documentRoot.evaluate(root => root.isConnected));
         assert.equal(page.url(), url);
-        assert.equal(await selector.inputValue(), name);
+        assert.equal(await selector.locator('button[aria-pressed="true"]').getAttribute("value"), name);
         assert.equal(await page.locator("#graph-status:visible").count(), 0);
       }
       await page.locator('[data-view="explore"]').click();

@@ -20,6 +20,7 @@ from coppersushi.pipelines.market_data.data_sources import (
 )
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown, check_ready, save_retry_after
 from coppersushi.pipelines.market_data.data_sources.editions import publish_edition
+from coppersushi.pipelines.market_data.data_sources.forecast_actuals import refresh_edition
 from coppersushi.pipelines.market_data.data_sources.responses import save_failure, save_diagnostic, save_response
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
 from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, FailedAttempt, Poll, Publisher, TransportFailure
@@ -74,6 +75,10 @@ def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_
                 save_diagnostic(client, bucket, outcome)
         else:
             _LOG.info("edition_published %s outcome=%s rows=%d", _scope(poll), outcome.outcome, outcome.rows)
+        if poll.publisher == "smard" and (outcome.rows or outcome.outcome == "empty"):
+            operation = "refresh_edition" if not outcome.diagnostic else f"refresh_edition after {outcome.diagnostic}"
+            with _archive_write(poll, operation):
+                refresh_edition(client, bucket, delivery_day)
         outcomes.append(outcome)
     return tuple(outcomes)
 

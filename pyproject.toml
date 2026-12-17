@@ -73,6 +73,7 @@ coppersushi = { path = ".", editable = true }
 
 [tool.pixi.feature.publisher.target.linux-64.pypi-dependencies]
 awslambdaric = "==3.1.1"
+kedro = "==1.8.0"
 
 [tool.pixi.environments]
 default = { features = ["build", "dev", "forecast"], solve-group = "default" }
