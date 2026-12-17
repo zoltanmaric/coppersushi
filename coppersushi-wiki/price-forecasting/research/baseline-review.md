@@ -14,6 +14,8 @@ The [PR #112 review](https://github.com/zoltanmaric/coppersushi/pull/112#pullreq
 
 These numbers are attributed to the reviewers, not independently recomputed during record migration. They motivate investigation but do not separate overfitting from changing conditions or establish a code defect. All inspected January–September results are development evidence.
 
+The [selected-system receipt](https://github.com/zoltanmaric/coppersushi/blob/4e11e2fcb2f08351cf30cb56727fc61dbd5bc8bb/forecasts/reports/evaluation.json) and [prices-only receipt](https://github.com/zoltanmaric/coppersushi/blob/b99bc7e6bb735b587f11b23cac17b5ebddb111f5/forecasts/reports/evaluation.json) share a snapshot and seasonal reference. The former selected demand for 23,520 quarters and weather for 2,684. Together these account for all 26,204 quarters. The 17 December 2026 check compared saved results without fitting again. These reports do not measure what customers received.
+
 ## Decision
 
 Preserve the accepted baseline. Investigate further through the [candidate index](index.md); no candidate is selected and no execution is authorized by this review. Keep model changes separate from calibration, retain failures, and use fresh uninspected dates for confirmation after choices are fixed.
