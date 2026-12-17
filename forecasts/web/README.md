@@ -19,7 +19,7 @@ Open the exported `index.html` in a browser. Keep it with the adjacent scripts, 
 
 The viewer shows individual delivery days, model and reference quantiles, full-period and monthly scores, and run provenance. **How it works** links to the executable Backtest graph, with sibling links for Training and Inference. Copy the whole export directory to read the graphs offline. The publisher uses the [named workflows](../WORKFLOWS.md) and Kedro-Viz’s named flowchart responses. Each graph describes the declared calculation for the recorded source. Exploratory records and revisions whose source cannot be verified show their reason on the graph page.
 
-The browser bundle includes Kedro-Viz’s styles and layout worker. The build excludes a Jest-only worker import and answers Viz 12.6’s optional deployment-timestamp lookup locally. Graph search, zoom and modular expansion work from disk.
+The [Zaprega viewer](https://github.com/zoltanmaric/zaprega/tree/kedro-viz-embed-v0.2.1/packages/kedro-viz-embed) builds the React bundle, isolates browser history and handles graph visibility. The npm lock pins it independently of the agent harness. Zaprega checks the named graphs and inherits the page color scheme. The Observatory supplies the registry, controls, revision links and fallback policy.
 
 **How it works** owns the forecast architecture. Edit its stages and explanations in [pipeline.json](pipeline.json). The [exporter](explain.py) verifies consumed artifact hashes and reconciles scores against predictions. When a linked wiki page changes, review the narrative and update [sources.json](sources.json). The forecast CI suite checks each recorded SHA-256 against the wiki file and its committed bytes using the export validator.
 
@@ -64,6 +64,18 @@ under `coppersushi/data/browser/site/forecasts/`. Repeat the command after edits
 Plain `pixi run --locked dev` serves the last staged release. Remove that local
 directory when you no longer need its releases.
 
+## Current pipeline graph
+
+How it works loads Kedro-Viz when the graph comes into view. Selecting a pipeline updates the same React component with its registry data. The [publication workflow](../../.github/workflows/forecast-graphs.yml) builds its graph on pushes to main. The viewer links the revision it displays and reports when it serves the bundled graph. Offline exports carry their saved run graph.
+
+```mermaid
+flowchart LR
+    main["GitHub Actions · main"] -->|Export current registry| branch[("forecast-observatory-graphs · GitHub")]
+    build["Observatory publisher"] -->|Viewer and bundled registry| origin[("Private S3")]
+    origin -->|Via CloudFront| browser["How it works"]
+    branch -->|Graph and revision| browser
+```
+
 ## Public Observatory
 
 The direct route is `/forecasts`. After building the graph viewer, publish from the
@@ -89,3 +101,13 @@ flowchart LR
     click publisher "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/publish.py"
     click edge "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/infra/lambda/README.md"
 ```
+
+To check the embedded React graph and registry fallback locally, start the
+[local Observatory](#local-observatory) and run:
+
+```sh
+node forecasts/web/graph/current-browser-test.cjs http://127.0.0.1:8050/forecasts/#trace --hosted
+```
+
+The test routes the production hostname to that local build and supplies successful,
+stale, unavailable and malformed GitHub responses.

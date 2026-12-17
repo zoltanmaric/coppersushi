@@ -2,15 +2,10 @@
   "name": "forecast-observatory-graph",
   "private": true,
   "scripts": {
-    "build": "esbuild viewer.jsx --external:./graph-worker.js --define:jest=undefined --inject:offline-fetch.js --bundle --minify --format=iife --define:process.env.NODE_ENV='\"production\"' --outfile=dist/viewer.js --legal-comments=linked && cp node_modules/@quantumblack/kedro-viz/LICENSE.md node_modules/@quantumblack/kedro-viz/COPYING.txt dist/"
-  },
-  "dependencies": {
-    "@quantumblack/kedro-viz": "12.6.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "build": "kedro-viz-embed dist"
   },
   "devDependencies": {
-    "esbuild": "0.25.12",
+    "@zoltanmaric/kedro-viz-embed": "https://github.com/zoltanmaric/zaprega/releases/download/kedro-viz-embed-v0.2.1/zoltanmaric-kedro-viz-embed-0.2.1.tgz",
     "playwright": "1.58.2"
   }
 }
