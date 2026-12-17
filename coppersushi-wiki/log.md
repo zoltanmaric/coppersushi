@@ -922,3 +922,7 @@ Recorded the [Observatory preview failure](rule-provenance.md) and linked browse
 ## [2026-12-15] design | Polish price delays
 
 [Partial publication](jao-availability.md) gets faster retries during the first day and hourly checks thereafter.
+
+## [2026-12-18] evidence | Polish cap backfill
+
+Separated [published days with position mismatches](country-import-export-caps.md#historical-position-mismatches) from [missing days](jao-availability.md#historical-gaps).
