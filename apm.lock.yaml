@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: d9f6f4be4ee852361098692cbaf02b64ff36fa33
+  resolved_commit: 40f7dd1e78d5ec991e0883d69a0e0cbbe6ce60a0
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -26,6 +26,7 @@ dependencies:
   - .agents/skills/llm-wiki
   - .agents/skills/llm-wiki/LICENSE
   - .agents/skills/llm-wiki/SKILL.md
+  - .agents/skills/llm-wiki/references/ingestion.md
   - .agents/skills/mermaid
   - .agents/skills/mermaid/LICENSE
   - .agents/skills/mermaid/SKILL.md
@@ -68,7 +69,8 @@ dependencies:
     .agents/skills/kedro/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/kedro/SKILL.md: sha256:811f7ab261ac6edfcb5a6d75362a31b331c4f336fd7b0780e02e4d3fcfb9b630
     .agents/skills/llm-wiki/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/llm-wiki/SKILL.md: sha256:7fa7ed8318e5f3f7134871fdcc8432c70bf55e73b804058f3cf1d94dce17d003
+    .agents/skills/llm-wiki/SKILL.md: sha256:6e579c76111ee547191991bfb9e37dd50ba64deb77ec3981823f267de3be9d6d
+    .agents/skills/llm-wiki/references/ingestion.md: sha256:cd6e3e18557b7242adf58a2d4fca3e8d19428112c192967402a790c3a2c549ef
     .agents/skills/mermaid/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/mermaid/SKILL.md: sha256:ea2cd15671405c0b0acf13fd8d16a16db774a40d41bd4a9280dbb9f49f208080
     .agents/skills/model-selection/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -94,7 +96,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:1f8233350315ff5c77d1251970a6899b76ee6e7227009a134335603c82d55c92
-  content_hash: sha256:8663ece8cf292dd5b2acf3d3a2d7076f2ad5393594daf222e6b31ed93c709e5e
+  content_hash: sha256:54fdec73d380741f99cd0c7a2b790f7981ed51a98aa82238dffd205136e18dfc
   package_targets:
   - claude
   - codex
@@ -270,7 +272,16 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:7fa7ed8318e5f3f7134871fdcc8432c70bf55e73b804058f3cf1d94dce17d003
+  content_hash: sha256:6e579c76111ee547191991bfb9e37dd50ba64deb77ec3981823f267de3be9d6d
+- kind: project-relative
+  target: codex
+  value: .agents/skills/llm-wiki/references/ingestion.md
+  runtime: null
+  scope: project
+  owners:
+  - zoltanmaric/zaprega
+  active_owner: zoltanmaric/zaprega
+  content_hash: sha256:cd6e3e18557b7242adf58a2d4fca3e8d19428112c192967402a790c3a2c549ef
 - kind: project-relative
   target: codex
   value: .agents/skills/mermaid
