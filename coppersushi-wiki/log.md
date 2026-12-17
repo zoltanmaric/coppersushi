@@ -922,3 +922,11 @@ Recorded the [Observatory preview failure](rule-provenance.md) and linked browse
 ## [2026-12-15] design | Polish price delays
 
 [Partial publication](jao-availability.md) gets faster retries during the first day and hourly checks thereafter.
+
+## [2026-12-15] ingest | EPEX curve availability
+
+[Day-ahead timing](flow-based-market-coupling.md#day-ahead-timeline-core-cet) distinguishes the reported auction update from observed curve availability by zone.
+
+## [2026-12-15] ingest | Earliest SDAC results
+
+The [day-ahead timeline](flow-based-market-coupling.md#day-ahead-timeline-core-cet) distinguishes the 12:55 lower bound for preliminary results from variable final confirmation.

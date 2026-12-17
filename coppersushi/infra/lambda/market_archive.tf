@@ -10,6 +10,12 @@ variable "market_collector_alert_topic_arn" {
   default     = null
 }
 
+variable "enable_epex_curves" {
+  description = "Enable EPEX after verifying the collector image, resource limits and incident route."
+  type        = bool
+  default     = false
+}
+
 variable "route_entsoe_failures" {
   description = "Switch ENTSO-E from direct SNS to the verified deadline-aware alert route."
   type        = bool
@@ -29,14 +35,12 @@ locals {
     { detail = { responsePayload = { errorType = [{ exists = false }, { "anything-but" = ["EntsoeReadTimeoutOnly", "PublisherReadTimeoutOnly"] }] } } }
   ]
   market_async_retries = 2
-  market_publishers    = var.market_collector_image_uri == null ? toset([]) : toset(["entsoe", "electricity_maps", "smard", "jao"])
-  market_windows = {
-    morning   = { cron = "cron(0,15,30,45 9-10 * * ? *)", offset = 0 }
-    afternoon = { cron = "cron(0,30 13-18 * * ? *)", offset = 1 }
-  }
-  market_schedules = { for pair in setproduct(local.market_publishers, keys(local.market_windows)) :
-    "${pair[0]}-${pair[1]}" => { publisher = pair[0], window = local.market_windows[pair[1]] }
-  }
+  market_publishers = var.market_collector_image_uri == null ? toset([]) : setunion(
+    toset(["entsoe", "electricity_maps", "smard", "jao"]), var.enable_epex_curves ? toset(["epex"]) : toset([])
+  )
+  # Align retries to the first possible SDAC result at 12:55 Berlin.
+  market_retry_minutes = 15
+  market_tick_minutes  = range(55 % local.market_retry_minutes, 60, local.market_retry_minutes)
 }
 
 resource "aws_cloudwatch_log_group" "market_archive" {
@@ -141,16 +145,16 @@ resource "aws_cloudwatch_metric_alarm" "market_schedule_dropped" {
 }
 
 resource "aws_scheduler_schedule" "market_archive" {
-  for_each                     = local.market_schedules
+  for_each                     = local.market_publishers
   name                         = "coppersushi-market-${each.key}"
   group_name                   = aws_scheduler_schedule_group.market_archive[0].name
-  schedule_expression          = each.value.window.cron
+  schedule_expression          = "cron(${join(",", local.market_tick_minutes)} * * * ? *)"
   schedule_expression_timezone = "Europe/Berlin"
   flexible_time_window { mode = "OFF" }
   target {
-    arn      = aws_lambda_function.market_archive[each.value.publisher].arn
+    arn      = aws_lambda_function.market_archive[each.key].arn
     role_arn = aws_iam_role.publication_schedule.arn
-    input    = "{\"publisher\":\"${each.value.publisher}\",\"scheduled_at\":\"<aws.scheduler.scheduled-time>\",\"day_offset\":${each.value.window.offset}}"
+    input    = "{\"publisher\":\"${each.key}\",\"scheduled_at\":\"<aws.scheduler.scheduled-time>\",\"scheduled_poll\":true}"
     retry_policy {
       maximum_event_age_in_seconds = 300
       maximum_retry_attempts       = 2
@@ -159,7 +163,7 @@ resource "aws_scheduler_schedule" "market_archive" {
   depends_on = [aws_iam_role_policy.market_schedule, aws_lambda_function_event_invoke_config.market_archive, aws_cloudwatch_metric_alarm.market_schedule_dropped]
 }
 
-# Both publishers share this bus. Keep the deployed name and accept the old
+# Filtered publishers share this bus. Keep the deployed name and accept the old
 # error type during image updates and retries of in-flight ENTSO-E events.
 resource "aws_cloudwatch_event_bus" "entsoe_failures" {
   count = var.market_collector_image_uri == null ? 0 : 1

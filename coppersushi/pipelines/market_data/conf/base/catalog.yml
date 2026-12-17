@@ -1,0 +1,56 @@
+_table: &table
+  type: forecasts.datasets.PriceTable
+  file_format: parquet
+  metadata:
+    kedro-viz:
+      preview_args:
+        nrows: 100
+
+bronze_receipts:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/bronze_receipts.parquet"
+complete_markets:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/complete_markets.parquet"
+curve_captures:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/curve_captures.parquet"
+curve_points:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/curve_points.parquet"
+validate_publisher_attempts.first_attempts:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/first_attempts.parquet"
+initial_points:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/initial_points.parquet"
+validate_publisher_attempts.initial_results:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/initial_results.parquet"
+prior_revisions:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/prior_revisions.parquet"
+requested_markets:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/requested_markets.parquet"
+validate_publisher_attempts.retry_attempts:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/retry_attempts.parquet"
+retry_points:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/retry_points.parquet"
+validate_publisher_attempts.retry_results:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/retry_results.parquet"
+unresolved_gaps:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/unresolved_gaps.parquet"
+publisher_products:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/publisher_products.parquet"
+publisher_feed:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/publisher_feed.parquet"
+market_editions:
+  <<: *table
+  filepath: "${runtime_params:output, ../../../data/epex/replay}/market_editions.parquet"

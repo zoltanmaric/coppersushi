@@ -41,3 +41,8 @@ coppersushi/networks/candidates/
 /infra/
 
 /git-hooks/
+
+coppersushi/pipelines/market_data/.viz
+coppersushi/pipelines/market_data/logs
+coppersushi/pipelines/market_data/conf/local
+coppersushi/pipelines/market_data/fixtures

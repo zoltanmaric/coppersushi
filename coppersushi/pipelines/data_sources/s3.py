@@ -1,5 +1,6 @@
 """Immutable writes shared by pipeline storage adapters."""
 from typing import TYPE_CHECKING, TypedDict
+from uuid import UUID
 
 from botocore.exceptions import ClientError
 
@@ -17,6 +18,18 @@ def write_condition(etag: str | None) -> ConditionalWrite:
     if etag is None:
         return {"IfNoneMatch": "*"}
     return {"IfMatch": etag}
+
+
+def select_once(client: "S3Client", bucket: str, key: str, candidate: UUID) -> UUID:
+    """Return the first ID stored at this key, including after a concurrent write."""
+    try:
+        client.put_object(Bucket=bucket, Key=key, Body=str(candidate).encode(), IfNoneMatch="*")
+    except ClientError as error:
+        if error.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
+            raise
+        with client.get_object(Bucket=bucket, Key=key)["Body"] as stream:
+            return UUID(stream.read().decode())
+    return candidate
 
 
 def put_once(client: "S3Client", bucket: str, key: str, body: bytes, *, metadata: dict[str, str] | None = None) -> None:

@@ -31,6 +31,10 @@ run "hourly_alarm_contract" {
     interval_minutes = 60
   }
   assert {
+    condition     = contains(jsondecode(aws_sns_topic_policy.alerts.policy).Statement[0].Condition.ArnLike["aws:SourceArn"], "arn:aws:cloudwatch:${var.region}:123456789012:alarm:coppersushi-market-epex-destination-failed")
+    error_message = "The monitoring topic must accept the EPEX delivery alarm."
+  }
+  assert {
     condition = alltrue([for alarm in aws_cloudwatch_metric_alarm.check :
       alarm.period == 3600 && alarm.evaluation_periods == 2 && alarm.datapoints_to_alarm == 2 &&
       alarm.statistic == "Maximum" && alarm.treat_missing_data == "ignore" &&
