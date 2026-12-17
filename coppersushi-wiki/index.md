@@ -32,7 +32,7 @@
 
 ## Price forecasting
 
-- [Forecasting system design](forecasting-system-design.md) — How to define a forecast contract and follow one weather edition from receipt to use. Applies the same reasoning to prices, generation and demand.
+- [Forecasting system design](forecasting-system-design.md) — Separate the 11:00 input cutoff from 11:15 delivery and follow one weather edition from receipt to use. Applies the same reasoning to prices, generation and demand.
 - [Price forecast product](price-forecasting.md) — Connects the scientific contracts to the forecast viewer, pipeline diagram and daily editions. Explains how to identify a model and inspect the price features behind a prediction.
 - [Germany–Luxembourg (DE–LU) forecast contract](price-forecasting/germany-luxembourg.md) — Defines five CatBoost [price quantiles](price-forecasting/evaluation.md#quantiles) per quarter-hour, the 11:00 Berlin input cutoff and the 11:15 delivery deadline. Sets out what evidence would justify [continuing daily operation](price-forecasting/germany-luxembourg.md#continuation).
 - [Price, weather and demand sources](price-forecasting/data-sources.md) — Identifies source fields, twelve weather locations and diagnostic records. The [availability audit](price-forecasting/data-sources.md#availability) distinguishes verified publication times from assumptions needed for historical replay.
@@ -40,8 +40,20 @@
 - [Storage and execution](price-forecasting/forecast-infrastructure.md) — [Edition replay](price-forecasting/forecast-infrastructure.md#edition-replay) distinguishes supplier timestamps from S3 bucket events that confirm when raw and validated writes finished. Collector receipt and downstream use need separate evidence. Covers frozen snapshots for local research and [cloud fitting and daily issuance](price-forecasting/forecast-infrastructure.md#cloud-execution).
 - [Evaluation and baseline result](price-forecasting/evaluation.md) — Defines the seasonal reference, monthly replay and [weighted interval score](price-forecasting/evaluation.md#wis). The [price-history model](price-forecasting/evaluation.md#result) improved median accuracy but missed too many outcomes to displace the reference.
 - [Operational forecasting](price-forecasting/operational-forecasting.md) — How price revisions, weather arrival and delivery delays affect an issue. Covers ensemble calibration, release comparisons, pipeline triggers and retries when publication fails.
-- [Energy-Arena benchmarks](price-forecasting/energy-arena-benchmarks.md) — Compares 11:00 and noon scores and coverage on matching quarters. Eiser changes inputs after 11:00. Short or undocumented histories limit full-period comparisons.
+- [Energy-Arena benchmarks](price-forecasting/energy-arena-benchmarks.md) — Compares 11:00 and noon scores and coverage on matching quarters. The timestamp join excludes a trailing observation. Short or undocumented histories limit full-period comparisons.
 - [Forecast research index](price-forecasting/research/index.md) — Find frozen experiments, the invalid autumn replay, retrospective reviews and six unselected proposals. Compare Kpler feature ideas with Electricity Maps methods, GridCast releases and battery benchmarks.
+
+## Forecast-evidence
+
+- [Energy-Arena scoring](literature/energy-arena-faq.md) — Identify the submission eligible at each cutoff, how imputation changes the comparison and why the chart prices can differ from official scoring.
+- [Eiser participant pipeline](literature/eiser-operational-pipeline.md) — Follow a missing weather run through retries, previous-day and previous-week prices. Check when a fallback supplies only a point.
+- [Kpler short-term methodology](literature/kpler-short-term-power-forecasts.md) — Separate daily training from morning revisions and find when per-record publication timestamps begin. Check which edition a reported improvement concerns.
+- [Kpler September API additions](literature/kpler-power-api-additions.md) — Choose between a single historical instant and a recurring time of day. Distinguish outage vintages from availability model versions.
+- [Kpler November release](literature/kpler-november-power-update.md) — Compare day-ahead revisions, intraday auctions and continuous indices. Find the third-party load history boundary and seasonal update times.
+- [WeatherBench-X latency](literature/weatherbench-x-forecast-latency.md) — Why does a customer three hours from midnight need a forecast with a twelve-hour lead under a six-hour delay?
+- [GenCast regional wind power](literature/gencast-probabilistic-weather-forecasting.md) — Follow one weather trajectory across wind farms. See what the idealized power reference omits and why regional dependence matters.
+- [ECMWF AIFS Single v2](literature/ecmwf-aifs-single-v2.md) — Which scorecard measures the whole upgrade? Check what the common initialization controls and which comparison remains unavailable.
+- [MetDesk and NVIDIA Earth-2](literature/nvidia-metdesk-earth-2.md) — Identify where the operational clock starts and how the two-minute hardware benchmark differs from delivery to a trader.
 
 ## Market rules and source documents
 
