@@ -101,6 +101,15 @@ Reproduce the first two through `https://publicationtool.jao.eu/core/api/data/{e
 
 **Clock-change gap.** For delivery 2026-10-25, both the app and the probe use `FromUtc=2026-10-24T22:00:00.000Z` and `ToUtc=2026-10-25T23:00:00.000Z`: 25 hours, or 100 quarter-hours. `DA_PL_AC` returns 96 rows, omitting the hour starting `2026-10-25T00:00:00Z` (02:00 CEST, the first local 02:00). A query for that hour alone also returns no rows; Core `netPos` returns all 100 quarters including that hour. This is an observed gap in the Polish API response, not a 24-hour request bug. Its upstream cause and any displacement of the remaining values remain unverified; no official explanation was found. Nonempty does not establish complete or correctly aligned data.
 
+### Historical position mismatches
+
+Checked 17–18 December 2026 using the [public feeds](#public-data) in two-day windows from local midnight. The [adapter](../coppersushi/pipelines/cnec/attribution.py) orders each hour’s four Polish rows by ID and requires the resulting quarter-hour position to agree with Core within 0.051 MW.
+
+- **6–31 May 2026.** Both feeds returned 2,496 rows. No quarter passed the position check. At [07:00 CEST on 6 May](https://coppersushi.121gigawatts.org/cnec/2026-05-06?interval=28), [Core](https://publicationtool.jao.eu/core/api/data/netPos?FromUtc=2026-05-05T22:00:00.000Z&ToUtc=2026-05-06T22:00:00.000Z&Take=100000) reports 2,605.4 MW and [Cross-CCR](https://publicationtool.jao.eu/crossCCR/api/data/DA_PL_AC?FromUtc=2026-05-05T22:00:00.000Z&ToUtc=2026-05-06T22:00:00.000Z&Take=100000) reports 2,104.1 MW. Published intervals show 305 cap warnings across 20 dates (6–9, 12, 16–26 and 28–31 May). A strictly slack limit needs no alternative price.
+- **25 October 2026.** Repeating the [clock-change query](#publication-coverage) gave 96 alternative rows against 100 Core quarters. Only 13 quarters passed the position check. The published day had 28 cap warnings.
+
+These checks establish a mismatch under the current alignment rule. They do not establish which feed or interpretation explains it.
+
 ### Poland-validation
 
 **Use `P_PL − PL_ALT` as Poland's signed cap contribution in €/MWh.** An audit on 2026-10-09 supports this across 576 quarter-hours, using cached Electricity Maps prices and physical-constraint/PTDF tables, plus public JAO cap, net-position, alternative-price and alpha feeds:
