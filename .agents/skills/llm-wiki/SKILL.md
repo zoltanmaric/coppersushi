@@ -1,6 +1,6 @@
 ---
 name: llm-wiki
-description: Handles wiki questions, source ingestion, revisits and maintenance. Recalls project knowledge and automatically records durable findings and settled decisions during ordinary work.
+description: Handles wiki questions, source ingestion, revisits, reviews and maintenance. Recalls project knowledge and automatically records durable findings and settled decisions during ordinary work.
 ---
 
 # LLM wiki
@@ -66,7 +66,7 @@ Verify claims against the original sources when the answer depends on their accu
 
 ## Record
 
-Only when asked to ingest a source or revisit an ingestion, follow
+Only when asked to ingest a source, revisit it or review an ingestion, follow
 [the ingestion guide](references/ingestion.md) alongside the rules below.
 
 Choose an owner for each finding. A finding that applies to another project
