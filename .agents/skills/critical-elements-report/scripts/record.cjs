@@ -13,6 +13,8 @@ for (const url of episodes) {
     url.pathname !== episodes[0].pathname ||
     !/^\d+$/.test(url.searchParams.get("interval") ?? "") ||
     !url.searchParams.get("constraint") ||
+    (url.searchParams.get("constraint") === "cap:PL" &&
+      url.searchParams.get("reference") !== "PL") ||
     !url.searchParams.get("reference")
   )
     throw Error("Expected selected map links for one delivery day: " + url);
@@ -65,20 +67,13 @@ const dir = fs.mkdtempSync(
     };
     await p.addInitScript(installCursor);
     await p.evaluate(installCursor);
-    const client = await p.context().newCDPSession(p);
-    let frames = [];
-    client.on("Page.screencastFrame", (f) => {
-      let file = dir + "/" + frames.length + ".png";
-      fs.writeFileSync(file, Buffer.from(f.data, "base64"));
-      frames.push([file, f.metadata.timestamp]);
-      client
-        .send("Page.screencastFrameAck", { sessionId: f.sessionId })
-        .catch(() => {});
-    });
-    await client.send("Page.startScreencast", {
-      format: "png",
-      everyNthFrame: 1,
-    });
+    const args = [];
+    async function shot(delay) {
+      const file = path.join(dir, args.length + ".png");
+      await p.screenshot({ path: file });
+      args.push("-delay", String(delay), file);
+    }
+    await shot(20);
     let last = [510, 500];
     const click = async (x, y) => {
       for (let k = 1; k <= 12; k++) {
@@ -86,25 +81,55 @@ const dir = fs.mkdtempSync(
           last[0] + ((x - last[0]) * k) / 12,
           last[1] + ((y - last[1]) * k) / 12,
         );
-        await p.waitForTimeout(42);
+        if (k === 6) await shot(14);
       }
       last = [x, y];
       await p.mouse.down();
       await p.waitForTimeout(130);
       await p.mouse.up();
+      await p.waitForTimeout(350);
+      await shot(19);
     };
+    async function clearHover() {
+      last = [900, 590];
+      await p.mouse.move(...last, { steps: 8 });
+      await p.waitForFunction(
+        () => !document.querySelector(".hoverlayer")?.textContent.trim(),
+        null,
+        { timeout: 3000 },
+      );
+    }
     for (const episode of episodes) {
       const n = Number(episode.searchParams.get("interval")),
         id = episode.searchParams.get("constraint"),
         ref = episode.searchParams.get("reference");
       if (Number(await p.getByRole("slider").inputValue()) !== n) {
+        await clearHover();
         const bar = p.getByRole("slider");
-        const r = await bar.boundingBox();
-        await click(
-          r.x +
-            8 +
-            ((r.width - 16) * n) / Number(await bar.getAttribute("max")),
-          r.y + r.height / 2,
+        const step = n - Number(await bar.inputValue());
+        if (Math.abs(step) === 1) {
+          await bar.focus();
+          await p.keyboard.press(step > 0 ? "ArrowRight" : "ArrowLeft");
+        } else {
+          const r = await bar.boundingBox();
+          await click(
+            r.x +
+              8 +
+              ((r.width - 16) * n) / Number(await bar.getAttribute("max")),
+            r.y + r.height / 2,
+          );
+          await bar.focus();
+          const correction = n - Number(await bar.inputValue());
+          if (Math.abs(correction) === 1)
+            await p.keyboard.press(correction > 0 ? "ArrowRight" : "ArrowLeft");
+        }
+        await bar.blur();
+        await p.waitForTimeout(600);
+        await p.waitForFunction(
+          (n) =>
+            document.querySelector('input[type="range"]').value === String(n),
+          n,
+          { timeout: 3000 },
         );
         if ((await bar.inputValue()) !== String(n))
           throw Error("wrong slider " + (await bar.inputValue()));
@@ -133,13 +158,14 @@ const dir = fs.mkdtempSync(
           );
         let hits = t.customdata
           .map((d, i) => (String(d[0]).split(",").includes(id) ? i : -1))
-          .filter((i) => i >= 0);
+          .filter((i) => i >= 0 && t.lon[i] != null && t.lat[i] != null);
         let i = hits[Math.floor(hits.length / 2)];
         const pt = m.project([t.lon[i], t.lat[i]]),
           r = m.getCanvas().getBoundingClientRect();
         return [r.x + pt.x, r.y + pt.y];
       }, id);
-      await click(...pos);
+      if (new URL(p.url()).searchParams.get("constraint") !== id)
+        await click(...pos);
       try {
         await p.waitForURL((u) => u.searchParams.get("constraint") === id, {
           timeout: 1500,
@@ -152,7 +178,7 @@ const dir = fs.mkdtempSync(
         await p.goto(exact.href);
         await p.waitForLoadState("networkidle");
       }
-      console.log("constraint clicked", id);
+      console.log("constraint selected", id);
       await p.waitForTimeout(800);
       const point = await p.evaluate((ref) => {
         const m =
@@ -165,11 +191,12 @@ const dir = fs.mkdtempSync(
           r = m.getCanvasContainer().getBoundingClientRect();
         return [r.x + q.x, r.y + q.y - 5];
       }, ref);
-      await click(...point);
+      if (new URL(p.url()).searchParams.get("reference") !== ref)
+        await click(...point);
       await p.waitForURL((u) => u.searchParams.get("reference") === ref, {
         timeout: 4000,
       });
-      console.log("label clicked", ref);
+      console.log("reference selected", ref);
       await p.waitForURL(
         (u) =>
           Number(u.searchParams.get("interval")) === n &&
@@ -179,12 +206,14 @@ const dir = fs.mkdtempSync(
       );
       console.log(n, p.url());
       await p.waitForTimeout(850);
+      await clearHover();
+      await p.waitForTimeout(350);
+      await shot(130);
       for (let k = 1; k <= 15; k++) {
         await p.mouse.move(
           last[0] + ((pos[0] - last[0]) * k) / 15,
           last[1] + ((pos[1] - last[1]) * k) / 15,
         );
-        await p.waitForTimeout(45);
       }
       last = pos;
       await p.waitForTimeout(600);
@@ -192,36 +221,35 @@ const dir = fs.mkdtempSync(
         const plot = document.querySelector(".js-plotly-plot");
         const visible = plot.querySelector(".hoverlayer")?.textContent.trim();
         if (!visible) return false;
-        return plot._hoverdata?.some((point) => {
-          const ids = String(point.customdata ?? "").split(",");
-          return ids.includes(constraint);
-        }) ?? false;
+        return (
+          plot._hoverdata?.some((point) => {
+            const ids = String(point.customdata ?? "").split(",");
+            return ids.includes(constraint);
+          }) ?? false
+        );
       }, id);
       if (!tooltipMatches)
         throw Error("Tooltip does not identify " + id + " at " + p.url());
-      await p.waitForTimeout(3200);
-    }
-    await client.send("Page.stopScreencast");
-    await client.detach();
-    // Keep at most five frames per second. Assign idle time to the displayed frame.
-    const timeline = new Map();
-    for (const [file, timestamp] of frames) {
-      const tick = Math.round((timestamp - frames[0][1]) * 5);
-      timeline.set(tick, file);
-    }
-    const selected = [...timeline];
-    const args = [];
-    for (const [index, [tick, file]] of selected.entries()) {
-      const next = selected[index + 1];
-      const centiseconds = next ? (next[0] - tick) * 20 : 250;
-      args.push("-delay", String(centiseconds), file);
+      console.log(await p.locator(".hoverlayer").textContent());
+      await shot(160);
     }
     const staged = path.join(dir, "report.gif");
-    execFileSync("magick", [...args, "+dither", "-colors", "256", "-layers", "Optimize", "-loop", "0", staged]);
+    execFileSync("magick", [
+      ...args,
+      "+dither",
+      "-colors",
+      "256",
+      "-layers",
+      "Optimize",
+      "-loop",
+      "0",
+      staged,
+    ]);
     fs.linkSync(staged, gif);
   } finally {
     await b.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    if (fs.existsSync(gif)) fs.rmSync(dir, { recursive: true, force: true });
+    else console.log(dir);
   }
 })().catch((e) => {
   console.error(e);

@@ -1,0 +1,14 @@
+main { max-width: 930px; padding-bottom: 4rem; }
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 1rem; }
+.flow div, .result, figure { background: var(--soft); border: 1px solid var(--line); padding: 1rem; border-radius: 12px; margin: 0; }
+strong, figcaption { display: block; color: var(--accent); margin-bottom: .4rem; }
+.join, .result { text-align: center; }
+.join { color: var(--teal); margin: 1rem 0; }
+figure { margin: 1rem 0; }
+label { display: grid; grid-template-columns: 5rem 1fr 3rem; align-items: center; gap: .75rem; }
+meter { width: 100%; height: 1.4rem; }
+meter::-webkit-meter-optimum-value { background: var(--teal); }
+details { margin-top: 1.4rem; }
+summary { color: var(--accent); cursor: pointer; font-weight: bold; }
+code { overflow-wrap: anywhere; }
+@media (max-width: 600px) { main { padding-inline: 1rem; } h1 { font-size: 2.4rem; } }
