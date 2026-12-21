@@ -19,7 +19,16 @@ COPY --from=publisher-source /opt/webapp/.pixi/envs/publisher /opt/webapp/.pixi/
 COPY coppersushi/__init__.py coppersushi/__init__.py
 COPY coppersushi/pipelines coppersushi/pipelines
 ENV PATH="/opt/webapp/.pixi/envs/publisher/bin:${PATH}"
-RUN python -c "from coppersushi.pipelines.market_data.data_sources.market_collection_handler import handler; from coppersushi.pipelines.market_data.data_sources.market_incident_handler import notify" && touch /tmp/collector-import-verified
+# Verify imports inside the slim image. CI depends on this marker to build the check.
+RUN <<'SH'
+set -eu
+python - <<'PYTHON'
+from coppersushi.pipelines.market_data.data_sources.market_collection_handler import handler
+from coppersushi.pipelines.market_data.data_sources.market_incident_handler import notify
+from coppersushi.pipelines.market_data.data_sources.observatory import create_pipeline
+PYTHON
+touch /tmp/collector-import-verified
+SH
 ENTRYPOINT ["/opt/webapp/.pixi/envs/publisher/bin/python", "-m", "awslambdaric"]
 CMD ["coppersushi.pipelines.market_data.data_sources.market_collection_handler.handler"]
 USER 1000

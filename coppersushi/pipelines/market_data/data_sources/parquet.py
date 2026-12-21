@@ -28,10 +28,7 @@ def encode_table(receipt: ResponseReceipt, rows: Sequence[PriceRow | SpreadRow])
 
 def decode_table(data: bytes) -> tuple[ResponseReceipt, list[PriceRow | SpreadRow]]:
     """Recover an edition using the same schema and market rules enforced at write time."""
-    metadata = pl.read_parquet_metadata(data)
-    if any(metadata.get(key) != expected for key, expected in _EDITION_METADATA.items()) or "receipt" not in metadata:
-        raise ValueError("Incorrect Parquet edition metadata")
-    receipt = ResponseReceipt.model_validate_json(metadata["receipt"])
+    receipt = decode_receipt(data)
     model = _table_model(receipt)
     frame = pl.read_parquet(data)
     model.validate(frame)
@@ -39,6 +36,14 @@ def decode_table(data: bytes) -> tuple[ResponseReceipt, list[PriceRow | SpreadRo
     rows = [row_type.model_validate(row) for row in frame.iter_rows(named=True)]
     _validate_rows(receipt, rows)
     return receipt, rows
+
+
+def decode_receipt(data: bytes) -> ResponseReceipt:
+    """Identify the publisher from the committed Parquet edition metadata."""
+    metadata = pl.read_parquet_metadata(data)
+    if any(metadata.get(key) != expected for key, expected in _EDITION_METADATA.items()) or "receipt" not in metadata:
+        raise ValueError("Incorrect Parquet edition metadata")
+    return ResponseReceipt.model_validate_json(metadata["receipt"])
 
 
 def _validate_rows(receipt: ResponseReceipt, rows: Sequence[PriceRow | SpreadRow]) -> None:

@@ -85,7 +85,7 @@ class EvaluationTests(unittest.TestCase):
         graphs = register_pipelines()
         self.assertEqual(set(graphs), {
             "__default__", "backtest", "backtest_from_sources", "training", "inference",
-            "evaluate_model_versions", "inspect_delivery_interval", "score_issued_forecast",
+            "evaluate_model_versions", "inspect_delivery_interval", "score_issued_forecast", "prepare_observatory_edition",
         })
         self.assertIs(graphs[PipelineName.DEFAULT], graphs[PipelineName.BACKTEST])
 
