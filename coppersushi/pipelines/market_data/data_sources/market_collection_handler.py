@@ -11,8 +11,10 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, m
 
 from coppersushi.pipelines.market_data.data_sources.entsoe_auction_prices import is_gateway_connect_timeout
 from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures, read_response, record_timeout_only_execution
-from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, Publisher
+from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, MarketZone, Publisher
 from coppersushi.pipelines.market_day import MarketDay
+from coppersushi.pipelines.market_data.polling import MarketScope, ScheduledPoll, publisher_scopes
+from coppersushi.pipelines.market_data.data_sources.scheduled_collection import overdue, poll_cooldowns, scheduled_collection
 from coppersushi.pipelines.market_data.data_sources.collect_market_editions import collect_day
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown
 
@@ -38,7 +40,7 @@ class PollRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     publisher: Publisher
-    zones: tuple[AuctionZone, ...] | None = None
+    zones: tuple[MarketZone, ...] | None = None
     delivery_day: date | None = None
     scheduled_at: AwareDatetime | None = None
     day_offset: Literal[0, 1] | None = None
@@ -50,6 +52,8 @@ class PollRequest(BaseModel):
                 raise ValueError("Requested zone list must be nonempty and unique")
             if self.publisher == "smard" and self.zones != ("DE-LU",):
                 raise ValueError("SMARD only supplies DE-LU")
+            if self.publisher != "jao" and not set(self.zones) <= set(publisher_scopes(self.publisher)):
+                raise ValueError(f"Unknown zone for {self.publisher}")
         if self.delivery_day is None:
             if self.scheduled_at is None or self.day_offset is None:
                 raise ValueError("Scheduled collection needs a timestamp and delivery-day offset")
@@ -57,11 +61,13 @@ class PollRequest(BaseModel):
             raise ValueError("Choose a fixed delivery day or a scheduled poll")
         return self
 
-    def auction_zones(self) -> tuple[AuctionZone, ...]:
+    def auction_zones(self) -> tuple[MarketZone, ...]:
         """Resolve the default bidding zones for price polls."""
-        return self.zones or (("DE-LU",) if self.publisher == "smard" else get_args(AuctionZone))
+        if self.publisher == "jao":
+            return get_args(AuctionZone)
+        return self.zones or tuple(zone for zone in publisher_scopes(self.publisher) if zone != "CORE")
 
-    def scopes(self) -> tuple[AuctionZone | Literal["CORE"], ...]:
+    def scopes(self) -> tuple[MarketScope, ...]:
         """Resolve the affected archive scopes a collector can write."""
         return ("CORE",) if self.publisher == "jao" else self.auction_zones()
 
@@ -79,13 +85,14 @@ class _Invocation(Protocol):
 
 def handler(event: dict, context: _Invocation) -> dict:
     """Store every zone attempt before surfacing publisher failures to Lambda."""
-    request = PollRequest.model_validate(event)
-    day = request.day()
+    request = TypeAdapter(ScheduledPoll | PollRequest).validate_python(event)
     client = boto3.client("s3")
     bucket = os.environ["COPPERSUSHI_CACHE_BUCKET"]
     invocation_id = UUID(context.aws_request_id)
     try:
-        return _poll(client, bucket, request, day, request.auction_zones(), invocation_id)
+        if isinstance(request, ScheduledPoll):
+            return _scheduled(client, bucket, request, invocation_id)
+        return _poll(client, bucket, request, request.day(), request.auction_zones(), invocation_id)
     except PublisherReadTimeoutOnly as error:
         # A previous execution may have died before it could archive its cause.
         # Suppression requires positive evidence for the entire retry budget.
@@ -102,8 +109,37 @@ def handler(event: dict, context: _Invocation) -> dict:
         raise
 
 
+def _scheduled(client: "S3Client", bucket: str, tick: ScheduledPoll, invocation_id: UUID) -> dict:
+    try:
+        result = scheduled_collection(client, bucket, tick, invocation_id)
+    except PublisherCoolingDown as pause:
+        expected = poll_cooldowns(client, bucket, tick, pause.invocation_attempts)
+        previous = read_invocation_failures(client, bucket, tick.possible_days(), invocation_id, expected)
+        overdue(client, bucket, tick, cooldown=pause.attempt, failures=tuple(a.attempt_id for a in previous))
+        _raise_failures(client, bucket, previous)
+        return {"publisher": tick.publisher, "status": "deferred", "retry_at": pause.until.isoformat(),
+                "attempt_id": str(pause.attempt)}
+    if result.duplicate:
+        return {"publisher": tick.publisher, "status": "duplicate"}
+    failures = [a for a in result.attempts if a.outcome == "failed" and a.publisher_retry_at is None]
+    throttle = next((a.attempt_id for a in result.attempts if a.publisher_retry_at is not None), None)
+    if throttle or result.awaiting_window:
+        overdue(client, bucket, tick, cooldown=throttle, awaiting=result.awaiting_window,
+                failures=tuple(a.attempt_id for a in failures))
+    if failures:
+        ids = {a.attempt_id for a in failures}
+        earlier = [a for a in read_invocation_failures(client, bucket, tick.possible_days(), invocation_id)
+                   if a.attempt_id not in ids]
+        _raise_failures(client, bucket, failures, earlier)
+    pending = result.awaiting_window or any(a.outcome != "validated" for a in result.attempts)
+    return {"publisher": tick.publisher, "status": "pending" if pending else "complete",
+            "attempt_ids": [str(a.attempt_id) for a in result.attempts],
+            "edition_attempt_ids": [str(a.selected_attempt_id or a.attempt_id) for a in result.attempts
+                                    if a.outcome == "validated"]}
+
+
 def _poll(client: "S3Client", bucket: str, request: PollRequest, day: date,
-          zones: tuple[AuctionZone, ...], invocation_id: UUID) -> dict:
+          zones: tuple[MarketZone, ...], invocation_id: UUID) -> dict:
     try:
         attempts = collect_day(client, bucket, request.publisher, day, zones=zones, invocation_id=invocation_id)
     except PublisherCoolingDown as active:

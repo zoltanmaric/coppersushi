@@ -16,13 +16,17 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pandera.errors import SchemaError
 
 from coppersushi.pipelines.market_data.data_sources import (
-    electricity_maps_auction_prices, entsoe_auction_prices, jao_border_spreads, smard_auction_prices,
+    electricity_maps_auction_prices, entsoe_auction_prices, epex_auction_curves, jao_border_spreads, smard_auction_prices,
 )
 from coppersushi.pipelines.market_data.data_sources.publisher_cooldown import PublisherCoolingDown, check_ready, save_retry_after
 from coppersushi.pipelines.market_data.data_sources.editions import publish_edition
-from coppersushi.pipelines.market_data.data_sources.responses import save_failure, save_diagnostic, save_response
+from coppersushi.pipelines.market_data.data_sources.responses import read_response, save_failure, save_diagnostic, save_response
 from coppersushi.pipelines.market_data.edition_models import PriceRow, SpreadRow
-from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, FailedAttempt, Poll, Publisher, TransportFailure
+from coppersushi.pipelines.market_data.epex_curves import CurveRequest, NoCurvesPublished, SilverCurves, decode_curves
+from coppersushi.pipelines.market_data.polling import publication_deadline
+from coppersushi.pipelines.market_data.response_models import (
+    AttemptOutcome, FailedAttempt, MarketZone, Poll, Publisher, TransportFailure, publisher_dataset,
+)
 from coppersushi.pipelines.market_day import MarketDay
 
 if TYPE_CHECKING:
@@ -32,6 +36,7 @@ _LOG = logging.getLogger(__name__)
 _LOG.setLevel(logging.INFO)
 
 _REQUEST = {
+    "epex": epex_auction_curves.request,
     "entsoe": entsoe_auction_prices.request, "electricity_maps": electricity_maps_auction_prices.request,
     "smard": smard_auction_prices.request, "jao": jao_border_spreads.request,
 }
@@ -44,7 +49,7 @@ _HEADERS = ("Content-Type", "Date", "ETag", "Last-Modified", "Retry-After", "X-R
 
 
 def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_day: date, *,
-                invocation_id: UUID | None = None, zones: Sequence[AuctionZone] = ("DE-LU",),
+                invocation_id: UUID | None = None, zones: Sequence[MarketZone] = ("DE-LU",),
                 clock: Callable[[], datetime] = lambda: datetime.now(tz=UTC)) -> tuple[AttemptOutcome, ...]:
     """Poll each requested scope once and report its outcome."""
     if not zones or len(zones) != len(set(zones)):
@@ -52,20 +57,35 @@ def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_
     scopes: Sequence[str] = ("CORE",) if publisher == "jao" else zones
     polls = [Poll.model_validate({
         "attempt_id": uuid4(), "publisher": publisher, "zone": zone, "delivery_day": delivery_day,
-        "dataset": "day_ahead_border_spreads" if publisher == "jao" else "day_ahead_auction_prices",
+        "dataset": publisher_dataset(publisher),
     }) for zone in scopes]
+    return collect_polls(client, bucket, polls, clock, invocation_id)
+
+
+def collect_polls(client: "S3Client", bucket: str, polls: Sequence[Poll], clock: Callable[[], datetime],
+                  invocation_id: UUID | None, *, deadline: datetime | None = None,
+                  selection: str | None = None, covered: frozenset[str] = frozenset(),
+                  checkpoint: Callable[[AttemptOutcome], None] | None = None) -> tuple[AttemptOutcome, ...]:
+    """Persist each result before moving to the next scope, even on a partial pass."""
     outcomes: list[AttemptOutcome] = []
     for poll in polls:
+        publisher, delivery_day = poll.publisher, poll.delivery_day
         try:
             check_ready(client, bucket, publisher, clock(), invocation_id)
         except PublisherCoolingDown as pause:
             _LOG.info("poll_deferred publisher=%s zone=%s delivery_day=%s cooldown_attempt=%s retry_at=%s",
                       publisher, poll.zone, delivery_day, pause.attempt, pause.until)
-            if not outcomes:
+            if not outcomes or selection is not None:
                 raise
             break
         _LOG.info("poll_started %s", _scope(poll))
-        outcome = _collect(client, bucket, poll, clock, invocation_id)
+        correction = poll.zone in covered
+        outcome = _collect(client, bucket, poll, clock, invocation_id, selection=selection, correction=correction)
+        if deadline is not None and outcome.outcome in ("empty", "pending"):
+            outcome = outcome.model_copy(update={
+                "outcome": "failed" if not correction and clock() >= deadline else "pending",
+                "diagnostic": outcome.diagnostic or "Publisher returned no observations",
+            })
         if outcome.outcome in ("failed", "pending"):
             outcome = outcome.model_copy(update={"invocation_id": invocation_id})
             level = logging.ERROR if outcome.outcome == "failed" else logging.INFO
@@ -73,13 +93,18 @@ def collect_day(client: "S3Client", bucket: str, publisher: Publisher, delivery_
             with _archive_write(poll, "save_diagnostic"):
                 save_diagnostic(client, bucket, outcome)
         else:
-            _LOG.info("edition_published %s outcome=%s rows=%d", _scope(poll), outcome.outcome, outcome.rows)
+            _LOG.info("edition_published %s edition_attempt_id=%s outcome=%s rows=%d", _scope(poll),
+                      outcome.selected_attempt_id or outcome.attempt_id, outcome.outcome, outcome.rows)
+        if checkpoint is not None:
+            checkpoint(outcome)
         outcomes.append(outcome)
+        if outcome.publisher_retry_at is not None:
+            break
     return tuple(outcomes)
 
 
 def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], datetime],
-             invocation_id: UUID | None) -> AttemptOutcome:
+             invocation_id: UUID | None, *, selection: str | None = None, correction: bool = False) -> AttemptOutcome:
     day = MarketDay.on(poll.delivery_day)
     scope = poll.model_dump()
     secrets: list[bytes] = []
@@ -108,7 +133,7 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
             for key in _HEADERS if key in response.headers
         }
         with _archive_write(poll, "save_cooldown", secrets):
-            retry_at = save_retry_after(client, bucket, poll, status=status, retry_after=headers.get("Retry-After"),
+            retry_at = save_retry_after(client, bucket, poll.publisher, poll.attempt_id, status=status, retry_after=headers.get("Retry-After"),
                                         observed_at=clock(), invocation_id=invocation_id)
         partial = False
         try:
@@ -135,36 +160,71 @@ def _collect(client: "S3Client", bucket: str, poll: Poll, clock: Callable[[], da
             raise ValueError("HTTP response was truncated during transfer")
         if (poll.publisher == "smard" and status == HTTPStatus.NOT_FOUND and not body
                 and day.date.weekday() == 0):
-            deadline = smard_auction_prices.publication_deadline(day)
+            deadline = publication_deadline(poll.publisher, day.date)
             if received.astimezone(day.zone).date() == deadline.date() and received < deadline:
                 return AttemptOutcome(**scope, completed_at=received, outcome="pending", rows=0,
                                       diagnostic=f"HTTP 404: weekly file unavailable; due {deadline.isoformat()}")
+        rows: Sequence[PriceRow | SpreadRow] | SilverCurves
         if status == HTTPStatus.NOT_FOUND and poll.publisher == "electricity_maps" and b"No data for zone" in body:
-            rows: Sequence[PriceRow | SpreadRow] = []
+            rows = []
         elif status == HTTPStatus.BAD_REQUEST and poll.publisher == "entsoe" and entsoe_auction_prices.no_matching_data(body):
             rows = []
         elif status < 200 or status >= 300:
             return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0, publisher_retry_at=retry_at,
                                   diagnostic=f"HTTP {status}: {body[:512].decode(errors='replace')}")
+        elif poll.publisher == "epex":
+            rows = decode_curves(body, CurveRequest.model_validate({"delivery_date": day.date, "zone": poll.zone}))
         else:
             rows = _PARSE[poll.publisher](body, poll.zone, day)
+    except NoCurvesPublished as error:
+        return AttemptOutcome(**scope, completed_at=received, outcome="pending", rows=0, diagnostic=str(error))
     except (ValueError, InvalidOperation, ParseError, SchemaError) as error:
         return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0, diagnostic="parse_response: " + _safe(str(error).encode(), secrets).decode(errors="replace"))
+    selection_key = None
+    if selection is not None and (isinstance(rows, dict) or
+                                  {row.interval for row in rows} == set(day.market_time_units())):
+        selection_key = selection + poll.zone
     with _archive_write(poll, "publish_edition", secrets):
         try:
-            publish_edition(client, bucket, receipt, rows)
+            selected = publish_edition(client, bucket, receipt, rows, selection_key=selection_key)
         except (ValueError, InvalidOperation, SchemaError) as error:
             reason = _safe(str(error).encode(), secrets).decode(errors="replace")
             return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=0,
                                   diagnostic=f"publish_edition: {reason}")
-    if poll.publisher == "smard" and received >= smard_auction_prices.publication_deadline(day):
+        if selected != poll.attempt_id:
+            count = resume_edition(client, bucket, poll.model_copy(update={"attempt_id": selected}))
+            return AttemptOutcome(**scope, selected_attempt_id=selected, completed_at=clock(),
+                                  outcome="validated", rows=count)
+    if isinstance(rows, dict):
+        return AttemptOutcome(**scope, completed_at=clock(), outcome="validated", rows=rows["curve_points"].height)
+    overdue = not correction and poll.publisher == "smard" and received >= publication_deadline(poll.publisher, day.date)
+    if overdue or (selection is not None and rows):
         missing = day.market_time_units().difference([row.interval for row in rows])
         if len(missing):
-            return AttemptOutcome(**scope, completed_at=clock(), outcome="failed", rows=len(rows),
-                                  diagnostic=f"SMARD prices overdue: missing {len(missing)} intervals "
+            reason = "SMARD prices overdue" if overdue else "Incomplete edition"
+            return AttemptOutcome(**scope, completed_at=clock(), outcome="failed" if overdue else "pending", rows=len(rows),
+                                  diagnostic=f"{reason}: missing {len(missing)} intervals "
                                              f"starting {missing[0].isoformat()}")
     return AttemptOutcome(**scope, completed_at=clock(), outcome="validated" if rows else "empty",
                           rows=len(rows), diagnostic=None)
+
+
+def resume_edition(client: "S3Client", bucket: str, poll: Poll) -> int:
+    """Finish an interrupted, already selected complete response without another poll."""
+    saved = read_response(client, bucket, poll.attempt_id)
+    receipt = saved.receipt
+    if (receipt.publisher, receipt.delivery_day, receipt.zone) != (poll.publisher, poll.delivery_day, poll.zone):
+        raise ValueError(f"Incorrect selected receipt for {_scope(poll)}")
+    rows: Sequence[PriceRow | SpreadRow] | SilverCurves
+    day = MarketDay.on(poll.delivery_day)
+    if poll.publisher == "epex":
+        rows = decode_curves(saved.body, CurveRequest.model_validate({"delivery_date": day.date, "zone": poll.zone}))
+    else:
+        rows = _PARSE[poll.publisher](saved.body, poll.zone, day)
+        if {row.interval for row in rows} != set(day.market_time_units()):
+            raise ValueError(f"Incomplete selected receipt for {_scope(poll)}")
+    publish_edition(client, bucket, receipt, rows)
+    return rows["curve_points"].height if isinstance(rows, dict) else len(rows)
 
 
 def _save_failure(client: "S3Client", bucket: str, failure: FailedAttempt) -> AttemptOutcome:

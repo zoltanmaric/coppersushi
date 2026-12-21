@@ -19,7 +19,11 @@ COPY --from=publisher-source /opt/webapp/.pixi/envs/publisher /opt/webapp/.pixi/
 COPY coppersushi/__init__.py coppersushi/__init__.py
 COPY coppersushi/pipelines coppersushi/pipelines
 ENV PATH="/opt/webapp/.pixi/envs/publisher/bin:${PATH}"
-RUN python -c "from coppersushi.pipelines.market_data.data_sources.market_collection_handler import handler; from coppersushi.pipelines.market_data.data_sources.market_incident_handler import notify" && touch /tmp/collector-import-verified
+RUN python -c "import sys; \
+    from coppersushi.pipelines.market_data.data_sources.market_collection_handler import handler; \
+    from coppersushi.pipelines.market_data.data_sources.market_incident_handler import notify; \
+    from coppersushi.pipelines.market_data.data_sources.epex_auction_curves import parse_window; \
+    assert not {'kedro','kedro_viz','forecasts'} & sys.modules.keys()" && touch /tmp/collector-import-verified
 ENTRYPOINT ["/opt/webapp/.pixi/envs/publisher/bin/python", "-m", "awslambdaric"]
 CMD ["coppersushi.pipelines.market_data.data_sources.market_collection_handler.handler"]
 USER 1000

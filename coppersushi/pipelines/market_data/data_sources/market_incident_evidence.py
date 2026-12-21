@@ -12,14 +12,16 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from coppersushi.pipelines.market_data.data_sources.editions import read_edition
 from coppersushi.pipelines.market_data.data_sources.market_collection_handler import FAILURE_ATTEMPTS_PREFIX, PollRequest
 from coppersushi.pipelines.market_data.data_sources.responses import read_invocation_failures
-from coppersushi.pipelines.market_data.response_models import AttemptOutcome, AuctionZone, Publisher
+from coppersushi.pipelines.market_data.data_sources.scheduled_collection import CoverageOverdue, CoverageReport
+from coppersushi.pipelines.market_data.response_models import AttemptOutcome, Publisher
+from coppersushi.pipelines.market_data.polling import MarketScope, ScheduledPoll, publisher_scopes
 from coppersushi.pipelines.market_day import MarketDay
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 _LOG = logging.getLogger(__name__)
-MarketScope = AuctionZone | Literal["CORE"]
+
 
 
 class MarketEvidence(BaseModel):
@@ -54,7 +56,7 @@ class _ResponsePayload(_BoundaryModel):
 class _InvocationRecord(_BoundaryModel):
     timestamp: AwareDatetime
     context: _RequestContext = Field(alias="requestContext")
-    request: PollRequest = Field(alias="requestPayload")
+    request: ScheduledPoll | PollRequest = Field(alias="requestPayload")
     payload: _ResponsePayload | None = Field(default=None, alias="responsePayload")
 
 
@@ -104,10 +106,30 @@ def _failure_evidence(client: "S3Client", bucket: str, event: _FailureEvent) -> 
                        for arn in event.resources)):
         raise ValueError("Collector function does not match the Lambda destination event")
 
-    day = request.day()
-    zones = request.scopes()
+    if isinstance(request, ScheduledPoll):
+        days = request.days()
+        zones = publisher_scopes(request.publisher)
+    else:
+        days = (request.day(),)
+        zones = request.scopes()
+    missing: tuple[MarketEvidence, ...] = ()
     attempt_ids = _current_attempt_ids(payload)
-    attempts, uncertainty = _archived_failures(client, bucket, record, attempt_ids, day, zones)
+    if isinstance(request, ScheduledPoll) and payload and payload.error_type == CoverageOverdue.__name__:
+        report = CoverageReport.model_validate_json(payload.error_message or "")
+        gaps = report.gaps
+        if not gaps or any(g.delivery_day not in days or not g.zones or not set(g.zones) <= set(zones) for g in gaps):
+            raise ValueError("Invalid overdue scope in collector event")
+        missing = tuple(MarketEvidence(
+            publisher=request.publisher, delivery_day=g.delivery_day, zone=zone, observed_at=record.timestamp,
+            kind="failure", evidence_id=str(context.request_id),
+            diagnostic=f"Coverage overdue: {g.reason}." + (f" Attempt {g.attempt}." if g.attempt else ""),
+        ) for g in gaps for zone in g.zones)
+        attempt_ids = report.failed_attempts
+        if not attempt_ids:
+            return missing
+    if attempt_ids and isinstance(request, ScheduledPoll):
+        days = request.possible_days()
+    attempts, uncertainty = _archived_failures(client, bucket, record, attempt_ids, days, zones)
     condition = {
         "RetriesExhausted": "Lambda retry budget exhausted.",
         "EventAgeExceeded": "Lambda event expired.",
@@ -119,9 +141,10 @@ def _failure_evidence(client: "S3Client", bucket: str, event: _FailureEvent) -> 
             publisher=request.publisher, delivery_day=day, zone=zone, observed_at=record.timestamp,
             kind="failure", evidence_id=str(context.request_id),
             diagnostic=f"{condition} {uncertainty} Affected scopes are uncertain. Showing the full request scope.",
-        ) for zone in zones)
-    return tuple(MarketEvidence(
-        publisher=attempt.publisher, delivery_day=day, zone=attempt.zone, observed_at=attempt.completed_at,
+        ) for day in days for zone in zones)
+    failed = {(a.delivery_day, a.zone) for a in attempts}
+    return tuple(g for g in missing if (g.delivery_day, g.zone) not in failed) + tuple(MarketEvidence(
+        publisher=attempt.publisher, delivery_day=attempt.delivery_day, zone=attempt.zone, observed_at=attempt.completed_at,
         kind="failure", evidence_id=str(context.request_id),
         diagnostic=f"{condition} Attempt {attempt.attempt_id}. {_failure_summary(attempt)}",
     ) for attempt in attempts)
@@ -141,12 +164,12 @@ def _current_attempt_ids(payload: _ResponsePayload | None) -> tuple[UUID, ...]:
 
 
 def _archived_failures(client: "S3Client", bucket: str, record: _InvocationRecord, ids: tuple[UUID, ...],
-                       day: date, zones: tuple[MarketScope, ...]) -> tuple[list[AttemptOutcome], str | None]:
+                       days: tuple[date, ...], zones: tuple[MarketScope, ...]) -> tuple[list[AttemptOutcome], str | None]:
     if not ids:
         return [], "Lambda did not identify specific failed attempts."
     invocation_id = record.context.request_id
     try:
-        failures = read_invocation_failures(client, bucket, day, invocation_id)
+        failures = read_invocation_failures(client, bucket, days, invocation_id)
     except (BotoCoreError, ClientError, OSError, HTTPException, ValueError) as error:
         _LOG.warning("Could not read archived failures for invocation %s (%s)", invocation_id, type(error).__name__)
         return [], "The archive could not verify the failed attempts."
@@ -157,7 +180,7 @@ def _archived_failures(client: "S3Client", bucket: str, record: _InvocationRecor
         return [], "The archived attempt details did not match the failed invocation."
     # During a cooldown, the final error can identify multiple earlier failures
     # for the same zone. Emit only its latest archived failure.
-    latest = {failure.zone: failure for failure in matched}
+    latest = {(failure.delivery_day, failure.zone): failure for failure in matched}
     return list(latest.values()), None
 
 
@@ -169,6 +192,10 @@ def _failure_summary(attempt: AttemptOutcome) -> str:
         return f"The publisher returned HTTP {status[1]}."
     if missing := re.match(r"SMARD prices overdue: missing (\d{1,3}) intervals ", diagnostic):
         return f"SMARD missed its publication deadline with {missing[1]} delivery intervals missing."
+    if diagnostic == "No aggregated curves published":
+        return "EPEX returned no aggregated curves."
+    if diagnostic.startswith("Incomplete edition:") or diagnostic == "Publisher returned no observations":
+        return "The publisher missed the delivery coverage deadline."
     if diagnostic.startswith("parse_response:"):
         return "The publisher response failed validation."
     if diagnostic.startswith("publish_edition:"):
@@ -185,7 +212,9 @@ def _edition_evidence(client: "S3Client", bucket: str, detail: _ObjectCreated) -
     expected = set(MarketDay.on(receipt.delivery_day).market_time_units())
     # The JAO edition's union of spread intervals proves dataset availability.
     # Consumers still verify the borders and anchors needed for their own prices.
-    if {row.interval for row in rows} != expected:
+    intervals = (set(rows["curve_points"]["interval"].unique().to_list()) if isinstance(rows, dict)
+                 else {row.interval for row in rows})
+    if intervals != expected:
         return ()
     # S3 timestamps are rounded to the second. Use the start of that second (or
     # the exact receipt time if later) so an older edition cannot falsely recover

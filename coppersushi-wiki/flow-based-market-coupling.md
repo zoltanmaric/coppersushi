@@ -154,6 +154,8 @@ Flow-based coupling started in Central Western Europe in 2015. It covers the **C
 | D-1 ≈ 13:00 | Prices per zone and shadow prices per element come out |
 | D-1 15:00 | Intraday trading for tomorrow opens |
 
+On a normal day, [SDAC preliminary results](literature/sdac-fallback-manual.md) can first appear at 12:55. Final confirmation normally follows around 13:05. The [EPEX feed specification](literature/epex-spot-sftp-server-file-specifications.md) gives no website deadline for aggregated curves. In the 15 December 2026 replay, the website reported updates between 13:23 and 13:27 CET on the auction days for delivery on 14–16 December. At 13:42 CET on 15 December, nine zones still returned prices without curves for 16 December. Check both curve sides for each interval before marking a zone complete.
+
 ## The difference in five lines
 
 - **What is limited**: NTC limits a border. Flow-based limits grid elements.
