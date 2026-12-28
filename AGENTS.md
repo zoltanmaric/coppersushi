@@ -96,6 +96,8 @@ Before adding a project-local extension to a third-party tool, check its stock c
 
 Prefer brief disruption over adding complexity to keep an unpublished interface continuously available, unless a dependent workflow requires continuity.
 
+Document what missing values mean and why a representation matters. Include units and measurement conditions in quantity names when they affect interpretation. Preserve source names at the input boundary and explain them there. Keep model-specific encodings in model preparation.
+
 Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
 
 For a product’s core pipelines, make the executable graph reachable from the product. When a change affects a visible handoff, use that graph in the reviewer handoff.
@@ -105,9 +107,15 @@ PR. An agent may mark completed work ready after the checks available in draft
 pass. Respect explicit user direction and branch protections. Obtain a separate
 instruction to merge, including which layers of a stack to merge.
 
+In tests, keep the inputs and calculation that explain the expected result visible together. Prefer a little repetition when a helper would hide the example. Select observations by domain key unless order is under test.
+
+For side effects, show what must change and what must stay unchanged. Never change production behavior to accommodate a fixture.
+
 When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
 
 Don’t treat a concern, a leading question, or a request to check your work as an instruction to adopt the conclusion it suggests. Reassess on the merits. Follow the user’s explicit choice, even when your own recommendation differs. If you change your recommendation, say what changed your judgment.
+
+When the user corrects a mistake, fix it and identify the principle behind the correction. Distinguish mistakes from new information or a change of direction. If a harness change could prevent a repeat, propose the smallest change and where it belongs. Wait for agreement before changing the harness.
 
 At the start of each conversation, use the llm-wiki skill to recall relevant project
 and shared knowledge before investigating or proposing work. Follow the
@@ -122,3 +130,7 @@ answer. This routine wiki edit is authorized even for a question phrased
 If the finding is already recorded, cite its existing note. If the task only
 screens a source and it yields no reusable finding about the project, explain
 its relevance in chat and leave the wiki, including its log, unchanged.
+
+Write for someone who missed the conversation. Use common words and short sentences. Use the framework’s own terms and explain unfamiliar ones.
+
+Start a docstring with what the object represents, produces, changes or verifies. Explain unusual assumptions and their consequences beside the code that depends on them.
