@@ -1,4 +1,6 @@
-"""Discounted weekly quota policy with observed future workload scenarios and a repeating tail."""
+"""Discounted weekly quota policy with observed future workload scenarios
+and a repeating tail.
+"""
 
 from __future__ import annotations
 
@@ -87,9 +89,18 @@ class Action(NamedTuple):
     relative_seconds: float
 
 
-def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
-                 expiries: tuple[int, ...], *, short_window_eligible_now: bool = False) -> list[Action]:
-    """Rank feasible current actions. Future actions can adapt when the next workload is revealed."""
+def best_actions(
+    forecast: Forecast,
+    now: int,
+    balance: int,
+    refresh: int,
+    expiries: tuple[int, ...],
+    *,
+    short_window_eligible_now: bool = False,
+) -> list[Action]:
+    """Rank feasible current actions.
+    Future actions can adapt when the next workload is revealed.
+    """
     step, gamma, tail = forecast.step, forecast.discount, forecast.tail
     if refresh <= now:
         raise ValueError("weekly refresh has passed; obtain a new reading")
@@ -100,13 +111,16 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
     per_week = WEEK // step
 
     def tail_cycle(points: int, count: int) -> float:
-        # Fund every Standard block first. Identical Fast upgrades earn most at the start.
+        # Fund every Standard block first.
+        # Identical Fast upgrades earn most at the start.
         spare = points - count * tail.standard
         if spare < 0:
             return -math.inf
         extra = tail.fast - tail.standard
         fast_count = min(count, spare // extra) if extra else count
-        return tail.saved_seconds * -math.expm1(fast_count * math.log(gamma)) / (1 - gamma)
+        return (
+            tail.saved_seconds * -math.expm1(fast_count * math.log(gamma)) / (1 - gamma)
+        )
 
     full_week = tail_cycle(FULL, per_week)
     if full_week == -math.inf:
@@ -127,13 +141,22 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
         at = now + index * step
         for redeem in (False, True):
             eligible = points < 8000 or (index == 0 and short_window_eligible_now)
-            if redeem and (not forecast.blocks[index].can_redeem or not eligible or credit == len(credits)):
+            if redeem and (
+                not forecast.blocks[index].can_redeem
+                or not eligible
+                or credit == len(credits)
+            ):
                 continue
             available = FULL if redeem else points
             next_due = at + WEEK if redeem and points < FULL else due
-            for speed, cost, gain in (("Standard", job.standard, 0), ("Fast", job.fast, job.saved_seconds)):
+            for speed, cost, gain in (
+                ("Standard", job.standard, 0),
+                ("Fast", job.fast, job.saved_seconds),
+            ):
                 if available >= cost:
-                    after = advance(at + step, available - cost, next_due, credit + int(redeem))
+                    after = advance(
+                        at + step, available - cost, next_due, credit + int(redeem)
+                    )
                     yield speed, redeem, gain, after
 
     initial = advance(now, balance, refresh, 0)
@@ -145,7 +168,10 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
             for _, job in block.outcomes:
                 following.update(after for *_, after in transitions(i, state, job))
             if state_count + len(following) > 250_000:
-                raise ValueError("forecast exceeds 250000 decision states; combine adjacent work blocks")
+                raise ValueError(
+                    "forecast exceeds 250000 decision states; "
+                    "combine adjacent work blocks"
+                )
         layers.append(following)
         state_count += len(following)
 
@@ -155,7 +181,9 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
         count = (due - horizon + step - 1) // step
         # Subtract the same full-week continuation at the forecast boundary.
         # Near gamma=1 its absolute value can dwarf even whole seconds saved today.
-        values[state] = tail_cycle(points, count) + math.expm1(count * math.log(gamma)) * perpetuity
+        values[state] = (
+            tail_cycle(points, count) + math.expm1(count * math.log(gamma)) * perpetuity
+        )
 
     for i in reversed(range(len(forecast.blocks))):
         previous = {}
@@ -173,7 +201,11 @@ def best_actions(forecast: Forecast, now: int, balance: int, refresh: int,
                     ranked = []
                     while actions:
                         best = max(action.relative_seconds for action in actions)
-                        chosen = next(action for action in actions if best - action.relative_seconds <= 1e-6)
+                        chosen = next(
+                            action
+                            for action in actions
+                            if best - action.relative_seconds <= 1e-6
+                        )
                         ranked.append(chosen)
                         actions.remove(chosen)
                     return ranked

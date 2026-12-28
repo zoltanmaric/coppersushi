@@ -8,7 +8,11 @@ def pdf_highlight_url(url: str, page: int, passage: str) -> str:
     """Link to a contiguous passage on a one-based PDF page."""
     base = urldefrag(url).url
     parts = urlsplit(base)
-    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username is not None:
+    if (
+        parts.scheme not in {"http", "https"}
+        or not parts.hostname
+        or parts.username is not None
+    ):
         raise ValueError("Use a direct HTTP(S) PDF URL without credentials")
     if page < 1:
         raise ValueError("Page numbers start at 1")

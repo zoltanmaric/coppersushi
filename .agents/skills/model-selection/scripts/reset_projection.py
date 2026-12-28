@@ -20,7 +20,9 @@ class ResetPlan(TypedDict):
     reserveCreditExpiresAt: int | None
 
 
-def depletion_time(now: float, remaining: float, points_per_hour: float | None) -> float | None:
+def depletion_time(
+    now: float, remaining: float, points_per_hour: float | None
+) -> float | None:
     """An empty balance is depleted even when no burn rate can be measured."""
     if remaining == 0:
         return now
@@ -30,10 +32,17 @@ def depletion_time(now: float, remaining: float, points_per_hour: float | None) 
 
 
 def plan_weekly_resets(
-    *, now: float, remaining: float, refresh_at: int, points_per_hour: float | None,
-    expiries: Sequence[int], short_window_eligible_until: int | None = None,
+    *,
+    now: float,
+    remaining: float,
+    refresh_at: int,
+    points_per_hour: float | None,
+    expiries: Sequence[int],
+    short_window_eligible_until: int | None = None,
 ) -> ResetPlan:
-    """Spend earliest-expiring credits within the active weekly window. Times are Unix seconds."""
+    """Spend earliest-expiring credits within the active weekly window.
+    Times are Unix seconds.
+    """
     balance_at = now
     refresh = float(refresh_at)
     suggestions: list[ResetSuggestion] = []
@@ -50,7 +59,11 @@ def plan_weekly_resets(
         else:
             check = float(expiry)
             reason = "beforeExpiry"
-        suggestion = ResetSuggestion(expiresAt=expiry, depletesAt=int(check) if reason == "depletion" else None, reason=reason)
+        suggestion = ResetSuggestion(
+            expiresAt=expiry,
+            depletesAt=int(check) if reason == "depletion" else None,
+            reason=reason,
+        )
         suggestions.append(suggestion)
 
         if points_per_hour is None and remaining > 0:
@@ -64,7 +77,8 @@ def plan_weekly_resets(
         if remaining - spent >= 80 and not short_window_qualifies:
             suggestion["reason"] = "checkEligibility"
             continue
-        # A full weekly allowance keeps its existing refresh even when the short window resets.
+        # A full weekly allowance keeps its existing refresh
+        # even when the short window resets.
         if remaining - spent < 100:
             refresh = check + 7 * 86400
         short_window_eligible_until = None

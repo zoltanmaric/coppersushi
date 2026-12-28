@@ -47,10 +47,19 @@ class QuotaTest(unittest.TestCase):
             writer = csv.writer(stream)
             writer.writerow(header)
             for at, quota in observations:
-                writer.writerow([
-                    at.isoformat(timespec="microseconds"), "test-account", "codex",
-                    quota["windowDurationMins"], quota["usedPercent"], quota["resetsAt"], "", "", "",
-                ])
+                writer.writerow(
+                    [
+                        at.isoformat(timespec="microseconds"),
+                        "test-account",
+                        "codex",
+                        quota["windowDurationMins"],
+                        quota["usedPercent"],
+                        quota["resetsAt"],
+                        "",
+                        "",
+                        "",
+                    ]
+                )
 
     def read_log(self):
         with self.log.open(encoding="utf-8", newline="") as stream:
@@ -73,7 +82,9 @@ class QuotaTest(unittest.TestCase):
         self.assertEqual(primary["observedCount"], 2)
         self.assertEqual(secondary["remainingPercent"], 70)
         self.assertEqual(secondary["observedCount"], 1)
-        self.assertEqual(summaries["other-bucket"], {"primary": None, "secondary": None})
+        self.assertEqual(
+            summaries["other-bucket"], {"primary": None, "secondary": None}
+        )
         self.assertEqual(primary["observedLastAt"], secondary["observedLastAt"])
         observed = datetime.fromisoformat(primary["observedLastAt"])
         self.assertEqual(observed.utcoffset(), timedelta(0))
@@ -96,7 +107,10 @@ class QuotaTest(unittest.TestCase):
         self.assertEqual(self.record(payload)["legacy"]["primary"]["observedCount"], 2)
 
     def test_incomplete_windows_leave_available_sibling(self):
-        for incomplete in ({"usedPercent": 12, "resetsAt": RESET}, window(12) | {"resetsAt": None}):
+        for incomplete in (
+            {"usedPercent": 12, "resetsAt": RESET},
+            window(12) | {"resetsAt": None},
+        ):
             with self.subTest(incomplete=incomplete):
                 payload = response(primary=incomplete)
                 payload["rateLimitsByLimitId"]["codex"]["secondary"] = window(30)
@@ -115,7 +129,9 @@ class QuotaTest(unittest.TestCase):
         ):
             with self.subTest(field=field, invalid=invalid):
                 payload = response(primary=window(7))
-                payload["rateLimitsByLimitId"]["invalid"] = {"primary": window(10) | {field: invalid}}
+                payload["rateLimitsByLimitId"]["invalid"] = {
+                    "primary": window(10) | {field: invalid}
+                }
                 result = self.run_cli(payload)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(field, result.stderr)
@@ -126,16 +142,27 @@ class QuotaTest(unittest.TestCase):
         now = datetime.now(timezone.utc)
         refresh = int(now.timestamp()) + 6 * 86400
         current = window(10, duration=10080, reset=refresh)
-        for minutes, starting_usage, expect_warning in [(65, 2, True), (5, 2, False), (65, 8, False)]:
+        for minutes, starting_usage, expect_warning in [
+            (65, 2, True),
+            (5, 2, False),
+            (65, 8, False),
+        ]:
             with self.subTest(minutes=minutes, starting_usage=starting_usage):
-                self.seed_primary([
-                    (now - timedelta(minutes=minutes), current | {"usedPercent": starting_usage})
-                ])
+                self.seed_primary(
+                    [
+                        (
+                            now - timedelta(minutes=minutes),
+                            current | {"usedPercent": starting_usage},
+                        )
+                    ]
+                )
                 summary = self.record(response(primary=current))["codex"]["primary"]
                 if expect_warning:
                     warning = summary["weeklyPaceWarning"]
                     self.assertEqual(warning["observedSpendPoints"], 8)
-                    self.assertAlmostEqual(warning["budgetedSpendPoints"], 0.73, delta=0.02)
+                    self.assertAlmostEqual(
+                        warning["budgetedSpendPoints"], 0.73, delta=0.02
+                    )
                 else:
                     self.assertNotIn("weeklyPaceWarning", summary)
 
@@ -147,17 +174,21 @@ class QuotaTest(unittest.TestCase):
         payload = response(primary=week)
         expiries = [epoch + 11 * 3600, epoch + 29 * 3600]
         credit = {"status": "available", "resetType": "codexRateLimits"}
-        payload["rateLimitResetCredits"] = {"credits": [
-            credit | {"expiresAt": expiry} for expiry in reversed(expiries)
-        ]}
+        payload["rateLimitResetCredits"] = {
+            "credits": [credit | {"expiresAt": expiry} for expiry in reversed(expiries)]
+        }
         projection = self.record(payload)["codex"]["primary"]["weeklyProjection"]
         self.assertAlmostEqual(projection["pointsPerHour"], 5, delta=0.01)
         first, second = projection["suggestions"]
         for suggestion, hours, expiry in zip((first, second), (2.8, 22.8), expiries):
             self.assertEqual(suggestion["reason"], "depletion")
             self.assertEqual(suggestion["expiresAt"], expiry)
-            self.assertAlmostEqual(suggestion["depletesAt"], epoch + hours * 3600, delta=15)
-        self.assertAlmostEqual(projection["depletionWithoutFurtherResetAt"], epoch + 42.8 * 3600, delta=20)
+            self.assertAlmostEqual(
+                suggestion["depletesAt"], epoch + hours * 3600, delta=15
+            )
+        self.assertAlmostEqual(
+            projection["depletionWithoutFurtherResetAt"], epoch + 42.8 * 3600, delta=20
+        )
 
     def test_ineligible_expiry_cannot_fund_later_usage(self):
         now = datetime.now(timezone.utc)
@@ -165,12 +196,20 @@ class QuotaTest(unittest.TestCase):
         week = window(10, duration=10080, reset=epoch + 2 * 86400)
         self.seed_primary([(now - timedelta(hours=1), week | {"usedPercent": 5})])
         payload = response(primary=week)
-        payload["rateLimitResetCredits"] = {"credits": [
-            {"status": "available", "resetType": "codexRateLimits", "expiresAt": epoch + 3600}
-        ]}
+        payload["rateLimitResetCredits"] = {
+            "credits": [
+                {
+                    "status": "available",
+                    "resetType": "codexRateLimits",
+                    "expiresAt": epoch + 3600,
+                }
+            ]
+        }
         projection = self.record(payload)["codex"]["primary"]["weeklyProjection"]
         self.assertEqual(projection["suggestions"][0]["reason"], "checkEligibility")
-        self.assertAlmostEqual(projection["depletionWithoutFurtherResetAt"], epoch + 18 * 3600, delta=20)
+        self.assertAlmostEqual(
+            projection["depletionWithoutFurtherResetAt"], epoch + 18 * 3600, delta=20
+        )
 
         # Either covered allowance can qualify. Ignore an older short-window
         # reading once it would have refreshed before the credit expires.
@@ -179,11 +218,17 @@ class QuotaTest(unittest.TestCase):
             (epoch + 3600, "beforeExpiry"),
             (epoch + 60, "checkEligibility"),
         ]:
-            payload["rateLimitsByLimitId"]["codex"]["secondary"] = window(90, reset=short_refresh)
+            payload["rateLimitsByLimitId"]["codex"]["secondary"] = window(
+                90, reset=short_refresh
+            )
             plan = self.record(payload)["codex"]["primary"]["weeklyProjection"]
             self.assertEqual(plan["suggestions"][0]["reason"], expected)
             expected_hours = 21 if expected == "beforeExpiry" else 18
-            self.assertAlmostEqual(plan["depletionWithoutFurtherResetAt"], epoch + expected_hours * 3600, delta=20)
+            self.assertAlmostEqual(
+                plan["depletionWithoutFurtherResetAt"],
+                epoch + expected_hours * 3600,
+                delta=20,
+            )
 
     def test_expiry_without_measured_rate_is_a_deadline(self):
         epoch = int(datetime.now(timezone.utc).timestamp())
@@ -191,23 +236,37 @@ class QuotaTest(unittest.TestCase):
         payload = response(primary=week)
         credit = {"status": "available", "resetType": "codexRateLimits"}
         expiry = epoch + 3600
-        payload["rateLimitResetCredits"] = {"credits": [
-            credit | {"expiresAt": epoch - 1}, credit | {"expiresAt": expiry},
-            credit | {"expiresAt": epoch + 300, "status": "used"},
-        ]}
+        payload["rateLimitResetCredits"] = {
+            "credits": [
+                credit | {"expiresAt": epoch - 1},
+                credit | {"expiresAt": expiry},
+                credit | {"expiresAt": epoch + 300, "status": "used"},
+            ]
+        }
         projection = self.record(payload)["codex"]["primary"]["weeklyProjection"]
         self.assertIsNone(projection["pointsPerHour"])
         self.assertIsNone(projection["depletionWithoutFurtherResetAt"])
-        self.assertEqual(projection["suggestions"], [
-            {"depletesAt": None, "expiresAt": expiry, "reason": "beforeExpiry"},
-        ])
+        self.assertEqual(
+            projection["suggestions"],
+            [
+                {"depletesAt": None, "expiresAt": expiry, "reason": "beforeExpiry"},
+            ],
+        )
 
     def test_concurrent_writes_persist(self):
         with ThreadPoolExecutor(max_workers=8) as executor:
-            list(executor.map(lambda percent: self.record(response(primary=window(percent))), range(8)))
+            list(
+                executor.map(
+                    lambda percent: self.record(response(primary=window(percent))),
+                    range(8),
+                )
+            )
         header, *rows = self.read_log()
         self.assertEqual(len(rows), 8)
-        self.assertEqual(sorted(int(row[header.index("primaryUsedPercent")]) for row in rows), list(range(8)))
+        self.assertEqual(
+            sorted(int(row[header.index("primaryUsedPercent")]) for row in rows),
+            list(range(8)),
+        )
 
     def test_append_after_missing_final_newline(self):
         self.record(response(primary=window(7)))
@@ -222,40 +281,62 @@ class QuotaTest(unittest.TestCase):
         first = now - timedelta(hours=3)
         midpoint = now - timedelta(minutes=90)
         burst = now - timedelta(minutes=15)
-        self.seed_primary([
-            (first, window(10)),
-            (midpoint, window(40)),
-            *((burst + timedelta(seconds=i), window(50 + i / 10)) for i in range(105)),
-        ])
+        self.seed_primary(
+            [
+                (first, window(10)),
+                (midpoint, window(40)),
+                *(
+                    (burst + timedelta(seconds=i), window(50 + i / 10))
+                    for i in range(105)
+                ),
+            ]
+        )
         primary = self.record(response(primary=window(80)))["codex"]["primary"]
         self.assertEqual(primary["observedCount"], 108)
         self.assertEqual(datetime.fromisoformat(primary["observedFirstAt"]), first)
         last = datetime.fromisoformat(primary["observedLastAt"])
         observed_seconds = (last - first).total_seconds()
-        seconds_until_reset = (datetime.fromtimestamp(RESET, timezone.utc) - last).total_seconds()
+        seconds_until_reset = (
+            datetime.fromtimestamp(RESET, timezone.utc) - last
+        ).total_seconds()
         self.assertEqual(primary["observedDurationSeconds"], observed_seconds)
-        self.assertAlmostEqual(primary["burnRatePercentagePointsPerHour"], 70 * 3600 / observed_seconds)
-        self.assertAlmostEqual(primary["secondsUntilReset"], seconds_until_reset, places=6)
-        self.assertAlmostEqual(primary["sustainableRatePercentagePointsPerHour"], 20 * 3600 / seconds_until_reset)
+        self.assertAlmostEqual(
+            primary["burnRatePercentagePointsPerHour"], 70 * 3600 / observed_seconds
+        )
+        self.assertAlmostEqual(
+            primary["secondsUntilReset"], seconds_until_reset, places=6
+        )
+        self.assertAlmostEqual(
+            primary["sustainableRatePercentagePointsPerHour"],
+            20 * 3600 / seconds_until_reset,
+        )
         self.assertEqual(primary["remainingPercent"], 20)
         self.assertEqual(primary["resetsAt"], RESET)
-        self.assertAlmostEqual(primary["windowElapsedPercent"], 100 * (1 - seconds_until_reset / 18000), places=2)
+        self.assertAlmostEqual(
+            primary["windowElapsedPercent"],
+            100 * (1 - seconds_until_reset / 18000),
+            places=2,
+        )
         shape = primary["shape"]
         self.assertEqual(datetime.fromisoformat(shape["splitAt"]), midpoint)
         self.assertEqual(shape["earlierRatePercentagePointsPerHour"], 20)
         later_seconds = (last - midpoint).total_seconds()
-        self.assertAlmostEqual(shape["laterRatePercentagePointsPerHour"], 40 * 3600 / later_seconds)
+        self.assertAlmostEqual(
+            shape["laterRatePercentagePointsPerHour"], 40 * 3600 / later_seconds
+        )
 
     def test_only_matching_current_windows_contribute_and_reset_times_can_jitter(self):
         start = datetime.fromtimestamp(RESET - 300 * 60, timezone.utc)
-        self.seed_primary([
-            (start - timedelta(seconds=1), window(1)),
-            (start, window(7, reset=RESET - 2)),
-            (start + timedelta(minutes=1), window(45, reset=RESET - 3)),
-            (start + timedelta(minutes=2), window(50, duration=60)),
-            (start + timedelta(minutes=3), window(11, reset=RESET + 1)),
-            (datetime.fromtimestamp(RESET, timezone.utc), window(17)),
-        ])
+        self.seed_primary(
+            [
+                (start - timedelta(seconds=1), window(1)),
+                (start, window(7, reset=RESET - 2)),
+                (start + timedelta(minutes=1), window(45, reset=RESET - 3)),
+                (start + timedelta(minutes=2), window(50, duration=60)),
+                (start + timedelta(minutes=3), window(11, reset=RESET + 1)),
+                (datetime.fromtimestamp(RESET, timezone.utc), window(17)),
+            ]
+        )
         primary = self.record(response(primary=window(15)))["codex"]["primary"]
         self.assertEqual(primary["observedCount"], 3)
         self.assertEqual(datetime.fromisoformat(primary["observedFirstAt"]), start)
@@ -263,14 +344,18 @@ class QuotaTest(unittest.TestCase):
     def test_usage_decrease_starts_a_new_observed_run(self):
         now = datetime.now(timezone.utc)
         after_decrease = now - timedelta(hours=2)
-        self.seed_primary([
-            (now - timedelta(hours=3), window(80)),
-            (after_decrease, window(4)),
-            (now - timedelta(hours=1), window(7)),
-        ])
+        self.seed_primary(
+            [
+                (now - timedelta(hours=3), window(80)),
+                (after_decrease, window(4)),
+                (now - timedelta(hours=1), window(7)),
+            ]
+        )
         primary = self.record(response(primary=window(10)))["codex"]["primary"]
         self.assertEqual(primary["observedCount"], 3)
-        self.assertEqual(datetime.fromisoformat(primary["observedFirstAt"]), after_decrease)
+        self.assertEqual(
+            datetime.fromisoformat(primary["observedFirstAt"]), after_decrease
+        )
         self.assertAlmostEqual(primary["burnRatePercentagePointsPerHour"], 3, places=2)
         primary = self.record(response(primary=window(2)))["codex"]["primary"]
         self.assertEqual(primary["observedCount"], 1)
@@ -292,7 +377,9 @@ class QuotaTest(unittest.TestCase):
         self.assertIsNone(primary["shape"])
 
     def test_expired_reading_has_no_sustainable_rate(self):
-        primary = self.record(response(primary=window(10, reset=RESET - 7200)))["codex"]["primary"]
+        primary = self.record(response(primary=window(10, reset=RESET - 7200)))[
+            "codex"
+        ]["primary"]
         self.assertEqual(primary["remainingPercent"], 90)
         self.assertEqual(primary["secondsUntilReset"], 0)
         self.assertEqual(primary["observedCount"], 0)
@@ -300,7 +387,9 @@ class QuotaTest(unittest.TestCase):
         self.assertIsNone(primary["observedLastAt"])
         self.assertIsNone(primary["sustainableRatePercentagePointsPerHour"])
 
-    def test_small_increases_stay_live_and_accumulate_against_the_last_saved_reading(self):
+    def test_small_increases_stay_live_and_accumulate_against_the_last_saved_reading(
+        self,
+    ):
         first = self.record(response(primary=window(0.4)))["codex"]["primary"]
         saved = self.log.read_bytes()
         for percent in (0.4, 0.5, 0.9):
@@ -334,9 +423,14 @@ class QuotaTest(unittest.TestCase):
         self.record(response(primary=window(7, reset=RESET + 3)))
         self.record(response(primary=window(6.75, reset=RESET + 3)))
         self.record(response(primary=window(7, reset=RESET + 3)))
-        self.assertEqual([(row[4], int(row[5])) for row in self.read_log()[1:]], [
-            ("7", RESET), ("7", RESET + 3), ("6.75", RESET + 3),
-        ])
+        self.assertEqual(
+            [(row[4], int(row[5])) for row in self.read_log()[1:]],
+            [
+                ("7", RESET),
+                ("7", RESET + 3),
+                ("6.75", RESET + 3),
+            ],
+        )
 
     def test_secondary_usage_and_availability_changes_are_saved(self):
         payload = response(primary=window(7))
