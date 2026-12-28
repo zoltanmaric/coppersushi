@@ -25,7 +25,9 @@ def block(job, available=False):
 
 
 def solve(blocks, balance=10000, due=WEEK, credits=(), tail=IDLE, gamma=0.9):
-    return best_actions(Forecast(DAY, gamma, tuple(blocks), tail), 0, balance, due, credits)
+    return best_actions(
+        Forecast(DAY, gamma, tuple(blocks), tail), 0, balance, due, credits
+    )
 
 
 class SpeedTests(unittest.TestCase):
@@ -38,32 +40,52 @@ class SpeedTests(unittest.TestCase):
         self.assertEqual(at_refill[0][:2], ("Fast", True))
 
     def test_stop_fast_to_fund_unattended_work_before_tomorrows_credit(self):
-        blocks = [block(Work(1000, 5000, 60), True), block(Work(3000, 3000, 0)),
-                  block(Work(8000, 10000, 300), True)]
+        blocks = [
+            block(Work(1000, 5000, 60), True),
+            block(Work(3000, 3000, 0)),
+            block(Work(8000, 10000, 300), True),
+        ]
         result = solve(blocks, 6000, credits=(2 * DAY + 1,))
         self.assertEqual([a[:2] for a in result], [("Standard", False)])
 
     def test_keep_automatic_refresh_and_credit_for_next_window(self):
-        blocks = [block(Work(1000, 2000, 20), True), block(Work(10000, 10000, 0)),
-                  block(Work(10000, 10000, 0), True)]
-        self.assertEqual(solve(blocks, 3000, DAY, (2 * DAY + 1,))[0][:2], ("Fast", False))
+        blocks = [
+            block(Work(1000, 2000, 20), True),
+            block(Work(10000, 10000, 0)),
+            block(Work(10000, 10000, 0), True),
+        ]
+        self.assertEqual(
+            solve(blocks, 3000, DAY, (2 * DAY + 1,))[0][:2], ("Fast", False)
+        )
 
     def test_uniform_tail_prices_future_work(self):
         tail = Work(1000, 3000, 120)
         result = solve([block(Work(1000, 3000, 5))], 9000, 7 * DAY, tail=tail)
         self.assertEqual(result[0][:2], ("Standard", False))
-        self.assertAlmostEqual(result[0].relative_seconds - result[1].relative_seconds, 0.9 * 120 - 5)
+        self.assertAlmostEqual(
+            result[0].relative_seconds - result[1].relative_seconds, 0.9 * 120 - 5
+        )
         self.assertFalse(solve([block(IDLE)], tail=Work(1500, 1500, 0)))
 
     def test_expiring_credit_is_kept_when_fast_fits_forever_either_way(self):
-        actions = solve([block(Work(100, 200, 10), True)], 5000, 5 * DAY,
-                        (1,), Work(100, 200, 120), gamma=0.99)
+        actions = solve(
+            [block(Work(100, 200, 10), True)],
+            5000,
+            5 * DAY,
+            (1,),
+            Work(100, 200, 120),
+            gamma=0.99,
+        )
         self.assertEqual(actions[0][:2], ("Fast", False))
 
     def test_near_undiscounted_tail_keeps_one_second_upgrade_visible(self):
-        actions = solve([block(Work(0, 0, 1))], tail=Work(0, 0, 100), gamma=math.nextafter(1., 0.))
+        actions = solve(
+            [block(Work(0, 0, 1))], tail=Work(0, 0, 100), gamma=math.nextafter(1.0, 0.0)
+        )
         self.assertEqual(actions[0][:2], ("Fast", False))
-        self.assertAlmostEqual(actions[0].relative_seconds - actions[1].relative_seconds, 1)
+        self.assertAlmostEqual(
+            actions[0].relative_seconds - actions[1].relative_seconds, 1
+        )
 
     def test_expected_future_value_and_hard_feasibility_in_every_outcome(self):
         now = block(Work(0, 6000, 45))
@@ -75,9 +97,13 @@ class SpeedTests(unittest.TestCase):
         self.assertEqual(len(solve([now, required])), 1)
 
     def test_ties_expiry_eligibility_and_no_midblock_refill(self):
-        self.assertEqual(solve([block(IDLE, True)], 5000, credits=(1,))[0][:2], ("Standard", False))
+        self.assertEqual(
+            solve([block(IDLE, True)], 5000, credits=(1,))[0][:2], ("Standard", False)
+        )
         for balance, expiry in [(8000, 1), (7999, 0)]:
-            self.assertFalse(solve([block(Work(10000, 10000, 0), True)], balance, credits=(expiry,)))
+            self.assertFalse(
+                solve([block(Work(10000, 10000, 0), True)], balance, credits=(expiry,))
+            )
         self.assertFalse(solve([block(Work(10000, 10000, 0))], 1, due=1))
 
     def test_oracle_enumerates_action_sequences(self):
@@ -87,7 +113,9 @@ class SpeedTests(unittest.TestCase):
             jobs = []
             for _ in range(n):
                 base = rng.choice([0, 1000, 4000])
-                jobs.append(Work(base, base + rng.choice([0, 2000, 5000]), rng.randrange(100)))
+                jobs.append(
+                    Work(base, base + rng.choice([0, 2000, 5000]), rng.randrange(100))
+                )
             available = [rng.choice([True, False]) for _ in jobs]
             initial = rng.randrange(11) * 1000
             expiry_days = sorted(rng.randint(0, n) for _ in range(rng.randrange(3)))
@@ -110,28 +138,62 @@ class SpeedTests(unittest.TestCase):
                     if choice % 2:
                         score += 0.9**day * job.saved_seconds
                 else:
-                    first = ("Fast" if sequence[0] % 2 else "Standard", sequence[0] >= 2)
+                    first = (
+                        "Fast" if sequence[0] % 2 else "Standard",
+                        sequence[0] >= 2,
+                    )
                     expected[first] = max(score, expected.get(first, 0))
-            actual = solve([block(j, a) for j, a in zip(jobs, available)], initial,
-                           natural * DAY, tuple(d * DAY for d in expiry_days))
+            actual = solve(
+                [block(j, a) for j, a in zip(jobs, available)],
+                initial,
+                natural * DAY,
+                tuple(d * DAY for d in expiry_days),
+            )
             self.assertEqual(set(expected), {a[:2] for a in actual})
             for a in actual:
                 self.assertAlmostEqual(expected[a[:2]], a.relative_seconds)
 
     def test_cli_and_invalid_forecast(self):
         work = dict(standardBps=100, fastBps=200, savedSeconds=60)
-        forecast = dict(blockSeconds=DAY, discountPerBlock=0.95, tail=work,
-                        blocks=[dict(canRedeem=False, outcomes=[dict(probability=1, **work)])])
-        reading = dict(accountId="example", ordinaryUsageAllowed=True, rateLimitResetCredits={"credits": []},
-                       rateLimits={"limitId": "codex", "primary": dict(usedPercent=10,
-                                   windowDurationMins=10080, resetsAt=int(time.time()) + DAY)})
+        forecast = dict(
+            blockSeconds=DAY,
+            discountPerBlock=0.95,
+            tail=work,
+            blocks=[dict(canRedeem=False, outcomes=[dict(probability=1, **work)])],
+        )
+        reading = dict(
+            accountId="example",
+            ordinaryUsageAllowed=True,
+            rateLimitResetCredits={"credits": []},
+            rateLimits={
+                "limitId": "codex",
+                "primary": dict(
+                    usedPercent=10,
+                    windowDurationMins=10080,
+                    resetsAt=int(time.time()) + DAY,
+                ),
+            },
+        )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "forecast.json"
             path.write_text(json.dumps(forecast))
-            result = subprocess.run([sys.executable, str(SCRIPTS / "quota.py"), "speed", "--forecast", str(path)],
-                                    input=json.dumps(reading), text=True, capture_output=True, check=True)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "quota.py"),
+                    "speed",
+                    "--forecast",
+                    str(path),
+                ],
+                input=json.dumps(reading),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
             self.assertEqual(json.loads(result.stdout)["speed"], "Fast")
-        short = dict(windowDurationMins=300, usedPercent=100, resetsAt=int(time.time()) + 600)
+        short = dict(
+            windowDurationMins=300, usedPercent=100, resetsAt=int(time.time()) + 600
+        )
         reading["rateLimits"]["secondary"] = short
         conditional = speed_decision(reading, forecast, int(time.time()))
         self.assertEqual(conditional["status"], "conditionalOnOtherWindows")
@@ -140,7 +202,12 @@ class SpeedTests(unittest.TestCase):
         # eligibility is unknown and must remain conditional in either direction.
         now = int(time.time())
         reading["rateLimitResetCredits"]["credits"] = [
-            {"status": "available", "resetType": "codexRateLimits", "expiresAt": now + 60}]
+            {
+                "status": "available",
+                "resetType": "codexRateLimits",
+                "expiresAt": now + 60,
+            }
+        ]
         large = dict(standardBps=9500, fastBps=9800, savedSeconds=60, probability=1)
         forecast["blocks"] = [dict(canRedeem=True, outcomes=[large])]
         forecast["tail"] = dict(standardBps=0, fastBps=0, savedSeconds=0)
@@ -154,7 +221,11 @@ class SpeedTests(unittest.TestCase):
         short["resetsAt"] = None
         with self.assertRaisesRegex(ValueError, "incomplete Codex secondary"):
             speed_decision(reading, forecast, int(time.time()))
-        for field, invalid in [("blockSeconds", 11), ("discountPerBlock", 1), ("blocks", []),
-                               ("tail", dict(standardBps=True, fastBps=10, savedSeconds=0))]:
+        for field, invalid in [
+            ("blockSeconds", 11),
+            ("discountPerBlock", 1),
+            ("blocks", []),
+            ("tail", dict(standardBps=True, fastBps=10, savedSeconds=0)),
+        ]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 parse_forecast(forecast | {field: invalid})

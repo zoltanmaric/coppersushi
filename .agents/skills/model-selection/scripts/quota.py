@@ -1,4 +1,5 @@
-"""Record a quota tool response with `python .agents/skills/model-selection/scripts/quota.py record` on JSON stdin.
+"""Record a quota tool response with
+`python .agents/skills/model-selection/scripts/quota.py record` on JSON stdin.
 
 The default log is ~/.local/state/agent-quota/usage.csv. Save changes in window or
 availability, decreases from the saved value, increases of at least one percentage
@@ -41,7 +42,9 @@ MAX_SAVE_GAP = timedelta(hours=1)
 
 
 class BurnShape(TypedDict):
-    """Earlier/later observed rates, split near mid-coverage; not predicted acceleration."""
+    """Earlier/later observed rates, split near mid-coverage;
+    not predicted acceleration.
+    """
 
     splitAt: str
     earlierRatePercentagePointsPerHour: float
@@ -112,16 +115,24 @@ def parse_window(value: object, name: str) -> UsageWindow | None:
     resets_at = value.get("resetsAt")
     if duration is not None and (type(duration) is not int or duration <= 0):
         raise ValueError(f"{name}.windowDurationMins must be a positive integer")
-    if percent is not None and (type(percent) not in (int, float) or not 0 <= percent <= 100):
+    if percent is not None and (
+        type(percent) not in (int, float) or not 0 <= percent <= 100
+    ):
         raise ValueError(f"{name}.usedPercent must be a number from 0 to 100")
-    if resets_at is not None and (type(resets_at) is not int or not 0 < resets_at <= 253402300799):
+    if resets_at is not None and (
+        type(resets_at) is not int or not 0 < resets_at <= 253402300799
+    ):
         raise ValueError(f"{name}.resetsAt must be a Unix timestamp in seconds")
     if duration is None or percent is None or resets_at is None:
         return None
-    return UsageWindow(windowDurationMins=duration, usedPercent=percent, resetsAt=resets_at)
+    return UsageWindow(
+        windowDurationMins=duration, usedPercent=percent, resetsAt=resets_at
+    )
 
 
-def parse_reading(value: object, *, require_complete_codex: bool = False) -> tuple[str, dict[str, QuotaWindows]]:
+def parse_reading(
+    value: object, *, require_complete_codex: bool = False
+) -> tuple[str, dict[str, QuotaWindows]]:
     if not isinstance(value, dict):
         raise ValueError("Quota response must be an object")
     account = value.get("accountId")
@@ -155,21 +166,34 @@ def parse_reading(value: object, *, require_complete_codex: bool = False) -> tup
         if require_complete_codex and bucket == "codex":
             for name, window in zip(("primary", "secondary"), windows[bucket]):
                 if limits.get(name) is not None and window is None:
-                    raise ValueError(f"incomplete Codex {name} window; retrieve a complete reading before deciding speed")
+                    raise ValueError(
+                        f"incomplete Codex {name} window; retrieve a complete "
+                        "reading before deciding speed"
+                    )
     return account, windows
 
 
 HEADER = (
-    "observedAt", "accountId", "limitId",
-    "primaryWindowDurationMins", "primaryUsedPercent", "primaryResetsAt",
-    "secondaryWindowDurationMins", "secondaryUsedPercent", "secondaryResetsAt",
+    "observedAt",
+    "accountId",
+    "limitId",
+    "primaryWindowDurationMins",
+    "primaryUsedPercent",
+    "primaryResetsAt",
+    "secondaryWindowDurationMins",
+    "secondaryUsedPercent",
+    "secondaryResetsAt",
 )
 
 
 def window_cells(window: UsageWindow | None) -> tuple[str, str, str]:
     if window is None:
         return "", "", ""
-    return str(window["windowDurationMins"]), str(window["usedPercent"]), str(window["resetsAt"])
+    return (
+        str(window["windowDurationMins"]),
+        str(window["usedPercent"]),
+        str(window["resetsAt"]),
+    )
 
 
 def window_from_cells(cells: list[str]) -> UsageWindow | None:
@@ -177,7 +201,11 @@ def window_from_cells(cells: list[str]) -> UsageWindow | None:
     if not any(cells):
         return None
     return parse_window(
-        {"windowDurationMins": int(duration), "usedPercent": json.loads(percent), "resetsAt": int(resets_at)},
+        {
+            "windowDurationMins": int(duration),
+            "usedPercent": json.loads(percent),
+            "resetsAt": int(resets_at),
+        },
         "Stored quota window",
     )
 
@@ -193,8 +221,12 @@ def same_window(first: UsageWindow, second: UsageWindow) -> bool:
     )
 
 
-def should_save(at: datetime, windows: QuotaWindows, previous: SavedBucket | None) -> bool:
-    """Keep discontinuities, accumulated usage increases and hourly observations when polled."""
+def should_save(
+    at: datetime, windows: QuotaWindows, previous: SavedBucket | None
+) -> bool:
+    """Keep discontinuities, accumulated usage increases and hourly
+    observations when polled.
+    """
 
     if previous is None or at - previous.at >= MAX_SAVE_GAP:
         return True
@@ -206,7 +238,8 @@ def should_save(at: datetime, windows: QuotaWindows, previous: SavedBucket | Non
             if (
                 not same_window(current, saved)
                 or current["usedPercent"] < saved["usedPercent"]
-                or Decimal(str(current["usedPercent"])) - Decimal(str(saved["usedPercent"]))
+                or Decimal(str(current["usedPercent"]))
+                - Decimal(str(saved["usedPercent"]))
                 >= MIN_SAVE_CHANGE_PERCENTAGE_POINTS
             ):
                 return True
@@ -214,7 +247,10 @@ def should_save(at: datetime, windows: QuotaWindows, previous: SavedBucket | Non
 
 
 def collect_observation(
-    observations: list[TimedUsage], at: datetime, reading: UsageWindow | None, current: UsageWindow,
+    observations: list[TimedUsage],
+    at: datetime,
+    reading: UsageWindow | None,
+    current: UsageWindow,
 ) -> None:
     if (
         reading is not None
@@ -229,23 +265,32 @@ def credit_expiries(value: object) -> list[int]:
     if not isinstance(value, dict) or value.get("rateLimitResetCredits") is None:
         return []
     inventory = value["rateLimitResetCredits"]
-    if not isinstance(inventory, dict) or not isinstance(inventory.get("credits"), list):
+    if not isinstance(inventory, dict) or not isinstance(
+        inventory.get("credits"), list
+    ):
         raise ValueError("rateLimitResetCredits.credits must be a list")
     expiries = []
     for credit in inventory["credits"]:
         if not isinstance(credit, dict):
             raise ValueError("Reset credit must be an object")
-        if credit.get("status") != "available" or credit.get("resetType") != "codexRateLimits":
+        if (
+            credit.get("status") != "available"
+            or credit.get("resetType") != "codexRateLimits"
+        ):
             continue
         expiry = credit.get("expiresAt")
         if type(expiry) is not int or not 0 < expiry <= 253402300799:
-            raise ValueError("Reset credit expiresAt must be a Unix timestamp in seconds")
+            raise ValueError(
+                "Reset credit expiresAt must be a Unix timestamp in seconds"
+            )
         expiries.append(expiry)
     return expiries
 
 
 def recent_pace(run: list[TimedUsage]) -> tuple[datetime | None, float | None]:
-    """Estimate pace from the interval closest to one hour in a chronological usage run."""
+    """Estimate pace from the interval closest to one hour
+    in a chronological usage run.
+    """
     if len(run) < 2:
         return None, None
     last = run[-1]
@@ -254,8 +299,12 @@ def recent_pace(run: list[TimedUsage]) -> tuple[datetime | None, float | None]:
     return start.at, start.rate_to(last)
 
 
-def weekly_pace_warning(first: TimedUsage, last: TimedUsage, refresh_at: int) -> PaceWarning | None:
-    """Compare cumulative spend with the budget implied by the first recorded balance."""
+def weekly_pace_warning(
+    first: TimedUsage, last: TimedUsage, refresh_at: int
+) -> PaceWarning | None:
+    """Compare cumulative spend with the budget implied
+    by the first recorded balance.
+    """
     elapsed = (last.at - first.at).total_seconds()
     if elapsed < 3600 or last.at.timestamp() >= refresh_at:
         return None
@@ -269,7 +318,10 @@ def weekly_pace_warning(first: TimedUsage, last: TimedUsage, refresh_at: int) ->
 
 
 def summarize_window(
-    current: UsageWindow, observed_at: datetime, observations: list[TimedUsage], expiries: list[int] | None = None,
+    current: UsageWindow,
+    observed_at: datetime,
+    observations: list[TimedUsage],
+    expiries: list[int] | None = None,
     sibling: UsageWindow | None = None,
 ) -> WindowSummary:
     observations = observations.copy()
@@ -307,7 +359,9 @@ def summarize_window(
     duration_seconds = current["windowDurationMins"] * 60
     elapsed_seconds = min(duration_seconds, max(0, observed_epoch - starts_at))
     seconds_until_reset = max(0.0, round(current["resetsAt"] - observed_epoch, 6))
-    sustainable_rate = remaining * 3600 / seconds_until_reset if seconds_until_reset else None
+    sustainable_rate = (
+        remaining * 3600 / seconds_until_reset if seconds_until_reset else None
+    )
     summary = WindowSummary(
         remainingPercent=remaining,
         resetsAt=current["resetsAt"],
@@ -328,15 +382,23 @@ def summarize_window(
                 summary["weeklyPaceWarning"] = warning
         since, pace = recent_pace(run)
         plan = plan_weekly_resets(
-            now=observed_epoch, remaining=remaining, refresh_at=current["resetsAt"],
-            points_per_hour=pace, expiries=expiries,
+            now=observed_epoch,
+            remaining=remaining,
+            refresh_at=current["resetsAt"],
+            points_per_hour=pace,
+            expiries=expiries,
             short_window_eligible_until=(
-                sibling["resetsAt"] if sibling and sibling["windowDurationMins"] == 300
-                and sibling["usedPercent"] > 20 else None
+                sibling["resetsAt"]
+                if sibling
+                and sibling["windowDurationMins"] == 300
+                and sibling["usedPercent"] > 20
+                else None
             ),
         )
         summary["weeklyProjection"] = WeeklyProjection(
-            **plan, paceSince=since.isoformat() if since else None, pointsPerHour=pace,
+            **plan,
+            paceSince=since.isoformat() if since else None,
+            pointsPerHour=pace,
         )
     return summary
 
@@ -374,13 +436,21 @@ def record(value: object, log_path: Path) -> dict[str, dict[str, WindowSummary |
                 continue
             prior_windows = window_from_cells(row[3:6]), window_from_cells(row[6:9])
             saved[bucket] = SavedBucket(at, prior_windows)
-            for prior, current, samples in zip(prior_windows, windows[bucket], observations[bucket]):
+            for prior, current, samples in zip(
+                prior_windows, windows[bucket], observations[bucket]
+            ):
                 if current is not None:
                     collect_observation(samples, at, prior, current)
 
         observed_iso = observed_at.isoformat(timespec="microseconds")
         new_rows = [
-            [observed_iso, account, bucket, *window_cells(pair[0]), *window_cells(pair[1])]
+            [
+                observed_iso,
+                account,
+                bucket,
+                *window_cells(pair[0]),
+                *window_cells(pair[1]),
+            ]
             for bucket, pair in windows.items()
             if should_save(observed_at, pair, saved.get(bucket))
         ]
@@ -397,22 +467,34 @@ def record(value: object, log_path: Path) -> dict[str, dict[str, WindowSummary |
     return {
         bucket: {
             name: summarize_window(
-                current, observed_at, samples,
-                expiries if bucket == "codex" and current["windowDurationMins"] == 7 * 24 * 60 else None,
+                current,
+                observed_at,
+                samples,
+                expiries
+                if bucket == "codex" and current["windowDurationMins"] == 7 * 24 * 60
+                else None,
                 sibling,
-            ) if current is not None else None
-            for name, current, sibling, samples in zip(("primary", "secondary"), pair, reversed(pair), observations[bucket])
+            )
+            if current is not None
+            else None
+            for name, current, sibling, samples in zip(
+                ("primary", "secondary"), pair, reversed(pair), observations[bucket]
+            )
         }
         for bucket, pair in windows.items()
     }
 
 
 def speed_decision(reading: object, forecast_data: object, now: int) -> dict:
-    """Compare weekly actions and surface any other window that could change the choice."""
+    """Compare weekly actions and surface any other window
+    that could change the choice.
+    """
     forecast = parse_forecast(forecast_data)
     _, buckets = parse_reading(reading, require_complete_codex=True)
     if not isinstance(reading, dict) or reading.get("ordinaryUsageAllowed") is not True:
-        raise ValueError("ordinary usage must be confirmed available before choosing a speed")
+        raise ValueError(
+            "ordinary usage must be confirmed available before choosing a speed"
+        )
     windows = [window for window in buckets.get("codex", ()) if window is not None]
     weekly = [window for window in windows if window["windowDurationMins"] == 10080]
     if len(weekly) != 1:
@@ -423,25 +505,43 @@ def speed_decision(reading: object, forecast_data: object, now: int) -> dict:
     balance = int((100 - Decimal(str(window["usedPercent"]))) * 100)
     expiries = tuple(credit_expiries(reading))
     other = [w for w in windows if w is not window]
-    short_eligible = any(w["windowDurationMins"] == 300 and w["usedPercent"] > 20
-                         and w["resetsAt"] > now for w in other)
-    choices = best_actions(forecast, now, balance, window["resetsAt"], expiries,
-                           short_window_eligible_now=short_eligible)
+    short_eligible = any(
+        w["windowDurationMins"] == 300 and w["usedPercent"] > 20 and w["resetsAt"] > now
+        for w in other
+    )
+    choices = best_actions(
+        forecast,
+        now,
+        balance,
+        window["resetsAt"],
+        expiries,
+        short_window_eligible_now=short_eligible,
+    )
     if not choices:
         return {
             "status": "weeklyInfeasibleUnderAssumptions" if other else "infeasible",
             "otherWindows": other,
-            "reason": "No weekly plan funds this forecast under the modeled redemption opportunities.",
+            "reason": (
+                "No weekly plan funds this forecast under the modeled redemption "
+                "opportunities."
+            ),
         }
     best = choices[0]
     return {
         "status": "recommended" if len(windows) == 1 else "conditionalOnOtherWindows",
         "otherWindows": other,
         "speed": best.speed,
-        "redeemCreditExpiringAt": min(e for e in expiries if e > now) if best.redeem else None,
+        "redeemCreditExpiringAt": min(e for e in expiries if e > now)
+        if best.redeem
+        else None,
         "alternatives": [
-            {"speed": choice.speed, "redeem": choice.redeem,
-             "opportunityCostSeconds": max(0.0, best.relative_seconds - choice.relative_seconds)}
+            {
+                "speed": choice.speed,
+                "redeem": choice.redeem,
+                "opportunityCostSeconds": max(
+                    0.0, best.relative_seconds - choice.relative_seconds
+                ),
+            }
             for choice in choices
         ],
     }
@@ -450,10 +550,13 @@ def speed_decision(reading: object, forecast_data: object, now: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Read a get_usage_limits JSON response from stdin. Store material quota updates "
-            "and print usage and observed trends for each reported current window."
+            "Read a get_usage_limits JSON response from stdin. Store material quota "
+            "updates and print usage and observed trends for each reported current "
+            "window."
         ),
-        epilog="Invalid input or a log error exits with status 1 and a message on stderr.",
+        epilog=(
+            "Invalid input or a log error exits with status 1 and a message on stderr."
+        ),
     )
     parser.add_argument("command", choices=("record", "speed"))
     parser.add_argument(
@@ -462,7 +565,9 @@ def main() -> None:
         default=Path("~/.local/state/agent-quota/usage.csv"),
         help="CSV log path (default: %(default)s)",
     )
-    parser.add_argument("--forecast", type=Path, help="workload forecast JSON for the speed command")
+    parser.add_argument(
+        "--forecast", type=Path, help="workload forecast JSON for the speed command"
+    )
     args = parser.parse_args()
     if (args.command == "speed") != (args.forecast is not None):
         parser.error("use --forecast with the speed command")
@@ -470,7 +575,9 @@ def main() -> None:
         reading = json.load(sys.stdin)
         if args.command == "speed":
             forecast = json.loads(args.forecast.read_text())
-            summaries = speed_decision(reading, forecast, int(datetime.now(timezone.utc).timestamp()))
+            summaries = speed_decision(
+                reading, forecast, int(datetime.now(timezone.utc).timestamp())
+            )
         else:
             summaries = record(reading, args.log.expanduser())
     except (ValueError, OSError, RuntimeError, csv.Error) as error:

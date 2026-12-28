@@ -98,9 +98,13 @@ Prefer brief disruption over adding complexity to keep an unpublished interface 
 
 Document what missing values mean and why a representation matters. Include units and measurement conditions in quantity names when they affect interpretation. Preserve source names at the input boundary and explain them there. Keep model-specific encodings in model preparation.
 
+In Python, prefer explicit keyword arguments wherever supported. Use keyword-only parameters for our functions and dataclasses.
+
 Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
 
 For a product’s core pipelines, make the executable graph reachable from the product. When a change affects a visible handoff, use that graph in the reviewer handoff.
+
+Write Kedro nodes and configuration vertically, with trailing commas. Keep simple expressions compact.
 
 Use the pull-request skill when preparing, reviewing, publishing, or restacking a
 PR. An agent may mark completed work ready after the checks available in draft
@@ -134,3 +138,5 @@ its relevance in chat and leave the wiki, including its log, unchanged.
 Write for someone who missed the conversation. Use common words and short sentences. Use the framework’s own terms and explain unfamiliar ones.
 
 Start a docstring with what the object represents, produces, changes or verifies. Explain unusual assumptions and their consequences beside the code that depends on them.
+
+Use 88 characters per line for Python unless the project specifies another limit. A function signature can stay on one line if it fits. If the signature wraps, put each parameter on its own line.
