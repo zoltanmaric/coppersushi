@@ -115,6 +115,9 @@ In tests, keep the inputs and calculation that explain the expected result visib
 
 For side effects, show what must change and what must stay unchanged. Never change production behavior to accommodate a fixture.
 
+Keep local Python checks focused on the change. Leave full scans to CI unless
+you need one to investigate a failure or verify a change to the checks.
+
 When the user asks a question, answer it. If answering requires checking something, check it. Wait for an instruction before carrying out the action under discussion.
 
 Don’t treat a concern, a leading question, or a request to check your work as an instruction to adopt the conclusion it suggests. Reassess on the merits. Follow the user’s explicit choice, even when your own recommendation differs. If you change your recommendation, say what changed your judgment.
