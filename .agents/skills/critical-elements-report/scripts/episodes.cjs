@@ -35,4 +35,28 @@ function plan(links) {
   });
 }
 
-module.exports = { plan };
+// The map can keep the previous quarter visible while the next one loads.
+async function waitForMap(page, interval, timeout = 15000) {
+  try {
+    await page.waitForFunction(
+      (requested) => {
+        const state = document.querySelector(".map-frame")?.dataset.loadState;
+        if (state === "error") throw Error("map failed");
+        return (
+          state === "ready" &&
+          new URL(location.href).searchParams.get("interval") ===
+            String(requested)
+        );
+      },
+      interval,
+      { timeout },
+    );
+  } catch (cause) {
+    const alerts = await page.getByRole("alert").allTextContents();
+    throw Error(`Interval ${interval}: ${alerts.join(" ") || cause.message}`, {
+      cause,
+    });
+  }
+}
+
+module.exports = { plan, waitForMap };

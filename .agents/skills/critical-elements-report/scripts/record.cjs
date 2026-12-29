@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const [output, ...links] = process.argv.slice(2);
-const { plan } = require("./episodes.cjs");
+const { plan, waitForMap } = require("./episodes.cjs");
 const episodes = plan(links);
 const gif = output + ".gif";
 if (fs.existsSync(gif)) throw Error("Output already exists: " + gif);
@@ -22,8 +22,7 @@ const dir = fs.mkdtempSync(
       deviceScaleFactor: 1.75,
     });
     await p.goto(episodes[0].overview.href);
-    await p.waitForLoadState("networkidle");
-    await p.waitForTimeout(1200);
+    await waitForMap(p, episodes[0].n);
     const installCursor = () => {
       let c = document.createElement("div");
       c.style =
@@ -56,6 +55,7 @@ const dir = fs.mkdtempSync(
     const args = [];
     async function shot(delay) {
       const file = path.join(dir, args.length + ".png");
+      await waitForMap(p, new URL(p.url()).searchParams.get("interval"));
       await p.screenshot({ path: file });
       args.push("-delay", String(delay), file);
     }
@@ -128,7 +128,7 @@ const dir = fs.mkdtempSync(
         const exact = new URL(p.url());
         exact.searchParams.set("constraint", id);
         await p.goto(exact.href);
-        await p.waitForLoadState("networkidle");
+        await waitForMap(p, new URL(p.url()).searchParams.get("interval"));
       }
       console.log("constraint selected", id);
       await p.waitForTimeout(800);
@@ -142,7 +142,7 @@ const dir = fs.mkdtempSync(
           new URL(p.url()).searchParams.get("reference") || ref,
         );
         await p.goto(overview.href);
-        await p.waitForLoadState("networkidle");
+        await waitForMap(p, new URL(p.url()).searchParams.get("interval"));
       }
       if (Number(await p.getByRole("slider").inputValue()) !== n) {
         await clearHover();
@@ -175,6 +175,7 @@ const dir = fs.mkdtempSync(
         if ((await bar.inputValue()) !== String(n))
           throw Error("wrong slider " + (await bar.inputValue()));
       }
+      await waitForMap(p, n);
       const pos = id ? await selectConstraint(id) : null;
       await p.waitForFunction(
         (ref) => {
