@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: ddfef7592788af0ecf0b8a1fa98c681f5b5f5cbf
+  resolved_commit: 6ad9d5e8acf0cf66f9099a65283242c42775973b
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -63,7 +63,7 @@ dependencies:
     .agents/skills/gh/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/gh/SKILL.md: sha256:fcc7c9be396497691b6d489f8a7f4a06a580995399d9bfd3c88d15a3c1a58293
     .agents/skills/goldfish/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/goldfish/SKILL.md: sha256:2309c7ec745c491b91b30ec5a805e3c4810c5bcc5888aa5424739ca2e71f7e71
+    .agents/skills/goldfish/SKILL.md: sha256:9b433eacc8d8f9275edce6497a1998ed9def18537cbfb5a2ee577ee37fd5d661
     .agents/skills/html-explainer/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/html-explainer/SKILL.md: sha256:9cd3c9611d23d29ec68e2312be75ac209eaa45453a92a8f658fd3c7d60383882
     .agents/skills/kedro/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -86,7 +86,7 @@ dependencies:
     .agents/skills/pdf-highlight/SKILL.md: sha256:d3b152a1b9d9dd8a7ce5bdc7aa4fa0aaf6823b4c5821311812eb938b67bd92bc
     .agents/skills/pdf-highlight/scripts/pdf_highlight.py: sha256:beff047aa589b6d6fcca44d9d287830153aeca2ae1b22ae598b96f864d6f7442
     .agents/skills/pull-request/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
-    .agents/skills/pull-request/SKILL.md: sha256:6d4b61ffcc05bf34e8d5017ddf9b2bd5e676f3b0fda228447a581fb67b854f76
+    .agents/skills/pull-request/SKILL.md: sha256:6964d021784215ff10c522860081aac94835cdb0f81a6b1a7eb378fbfc40f7aa
     .agents/skills/pull-request/references/pull_request_template.md: sha256:57b3206af21bc1926f0b84e10d8e661f2878dee2bc9535c72cd368902261e803
     .agents/skills/pull-request/scripts/coverage.py: sha256:d45579befea5b7fbffb6032f4ea77438d9e3e042cd02a48f5e077b85ba7cf42c
     .agents/skills/reaper/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
@@ -96,7 +96,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:f5661e2f6535007c055f3caca8e3370c7dd578fa13e4bf0b3e24a74d9883d68d
-  content_hash: sha256:56cdcc2adc86ec3564042861be37840b7f6635965114c666898572b15ed1c11f
+  content_hash: sha256:970addee5ed5b9e75f041e9e1b3064405488a24817f75c84e5ea9dba7a0a5898
   package_targets:
   - claude
   - codex
@@ -191,7 +191,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:2309c7ec745c491b91b30ec5a805e3c4810c5bcc5888aa5424739ca2e71f7e71
+  content_hash: sha256:9b433eacc8d8f9275edce6497a1998ed9def18537cbfb5a2ee577ee37fd5d661
 - kind: project-relative
   target: codex
   value: .agents/skills/html-explainer
@@ -461,7 +461,7 @@ deployments:
   owners:
   - zoltanmaric/zaprega
   active_owner: zoltanmaric/zaprega
-  content_hash: sha256:6d4b61ffcc05bf34e8d5017ddf9b2bd5e676f3b0fda228447a581fb67b854f76
+  content_hash: sha256:6964d021784215ff10c522860081aac94835cdb0f81a6b1a7eb378fbfc40f7aa
 - kind: project-relative
   target: codex
   value: .agents/skills/pull-request/references/pull_request_template.md
