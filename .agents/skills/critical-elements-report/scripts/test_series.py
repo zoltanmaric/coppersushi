@@ -1,9 +1,13 @@
 from datetime import UTC, datetime, timedelta
+import gzip
+from http.client import IncompleteRead
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
 from typing import Never
 from urllib.error import URLError
+from urllib.request import Request
 
 import pytest
 
@@ -174,3 +178,46 @@ def test_default_run_rechecks_pending_and_blocks_failed_target(
     captured = capsys.readouterr()
     assert not captured.out
     assert "2026-12-16" in captured.err and "00:30 CET reset at source" in captured.err
+
+
+def test_truncated_quarter_respects_delivery_date(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(series, "ROOT", tmp_path)
+    day = "2026-12-15"
+    old = sample(day)
+    rows = series.quarters(old)
+    rows[0]["notes"] = [ev.MISSING_CAP_NOTE]
+    series.archive(tmp_path, old)
+    zones = dict(rows[0]["prices"])
+
+    def respond(request: Request, timeout: int) -> BytesIO:
+        name = request.full_url.rsplit("/", 1)[1]
+        if name == "manifest.json":
+            return BytesIO(json.dumps({"day": day, "generation": "b"}).encode())
+        if name == "metadata.json":
+            return BytesIO(json.dumps({"day": day, "labels": [r["label"] for r in rows],
+                "zones": [{"zone": z} for z in zones], "elements": {}}).encode())
+        if name == "2.json":
+            return BytesIO(gzip.compress(b"{}")[:-4])
+        if name == "3.json":
+            raise IncompleteRead(b"", 5)
+        i = int(name.removesuffix(".json"))
+        return BytesIO(json.dumps({"index": i, "label": rows[i]["label"], "prices": zones,
+            "alpha": 1.0, "constraints": [], "caps": [], "notes": []}).encode())
+
+    collect = ev.collect
+    monkeypatch.setattr(ev, "urlopen", respond)
+    monkeypatch.setattr(ev, "collect", lambda d, ref: collect(d, ref) if d == day else sample(d))
+    monkeypatch.setattr(sys, "argv", ["series.py", "2026-12-16"])
+    series.main()
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["failed_dates"] == [day]
+    assert "00:30 CET" in captured.err and "2.json" in captured.err
+    assert "00:45 CET" in captured.err and "IncompleteRead" in captured.err
+    monkeypatch.setattr(sys, "argv", ["series.py", day])
+    with pytest.raises(SystemExit, match="1"):
+        series.main()
+    captured = capsys.readouterr()
+    assert not captured.out and "00:30 CET" in captured.err and "2.json" in captured.err
+    assert series.publication(tmp_path / day / "current.json")["generation"] == "a"

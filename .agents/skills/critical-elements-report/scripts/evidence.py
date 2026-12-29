@@ -5,6 +5,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 import gzip
+from http.client import IncompleteRead
 import json
 import math
 from pathlib import Path
@@ -14,6 +15,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+import zlib
 
 SITE = "https://coppersushi.121gigawatts.org"
 MISSING_CAP_NOTE = "Poland cap attribution unavailable for this interval."
@@ -128,11 +130,15 @@ def fetch(path: str) -> object:
         try:
             with urlopen(request, timeout=10) as response:
                 body = response.read()
+            if body.startswith(b"\x1f\x8b"):
+                body = gzip.decompress(body)
             break
+        except (IncompleteRead, EOFError, zlib.error, gzip.BadGzipFile) as exc:
+            raise OSError(f"{path}: {exc}") from exc
         except (ConnectionResetError, URLError) as exc:
             if attempt == 2 or not isinstance(getattr(exc, "reason", exc), ConnectionResetError):
                 raise
-    return json.loads(gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body)
+    return json.loads(body)
 
 
 def require(condition: bool, reason: str) -> None:
