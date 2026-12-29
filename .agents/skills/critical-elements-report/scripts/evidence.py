@@ -5,14 +5,17 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 import gzip
+from http.client import IncompleteRead
 import json
 import math
 from pathlib import Path
 import sys
 from typing import NotRequired, TypeGuard, TypedDict, TypeVar, cast
+from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+import zlib
 
 SITE = "https://coppersushi.121gigawatts.org"
 MISSING_CAP_NOTE = "Poland cap attribution unavailable for this interval."
@@ -123,9 +126,19 @@ Price = TypeVar("Price", float, float | None)
 
 def fetch(path: str) -> object:
     request = Request(f"{SITE}{path}", headers={"Accept-Encoding": "gzip"})
-    with urlopen(request, timeout=10) as response:
-        body = response.read()
-    return json.loads(gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body)
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=10) as response:
+                body = response.read()
+            if body.startswith(b"\x1f\x8b"):
+                body = gzip.decompress(body)
+            break
+        except (IncompleteRead, EOFError, zlib.error, gzip.BadGzipFile) as exc:
+            raise OSError(f"{path}: {exc}") from exc
+        except (ConnectionResetError, URLError) as exc:
+            if attempt == 2 or not isinstance(getattr(exc, "reason", exc), ConnectionResetError):
+                raise
+    return json.loads(body)
 
 
 def require(condition: bool, reason: str) -> None:
@@ -251,17 +264,17 @@ def validate_metadata(metadata: Metadata, day: str, expected_zones: set[str]) ->
 
 
 def shadow_price_leaderboard(
-    intervals: list[IntervalEvidence | IntervalFailure],
+    intervals: list[IntervalEvidence | IntervalFailure], *, physical_only: bool = False,
 ) -> list[RankedConstraint] | None:
     totals: dict[tuple[str, str | None], RankedConstraint] = {}
     for interval in intervals:
         if "error" in interval:
             return None
-        if MISSING_CAP_NOTE in interval["notes"]:
+        if MISSING_CAP_NOTE in interval["notes"] and not physical_only:
             return None
         for asset in interval["assets"]:
             shadow_price = asset["shadow_price_eur_per_mwh"]
-            if shadow_price == 0:
+            if shadow_price == 0 or (physical_only and "direction" in asset):
                 continue
             direction = asset.get("direction")
             key = asset["id"], direction
