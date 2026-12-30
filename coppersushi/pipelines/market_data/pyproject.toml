@@ -1,0 +1,5 @@
+[tool.kedro]
+package_name = "coppersushi.pipelines.market_data"
+project_name = "Market editions replay"
+kedro_init_version = "1.8.0"
+source_dir = "."

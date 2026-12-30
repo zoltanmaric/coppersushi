@@ -196,7 +196,7 @@ def test_publication_error_correlates_raw_receipt_without_leaking_token(monkeypa
     def empty(req: Request, timeout: float) -> Never:
         raise HTTPError(req.full_url, 400, "Bad Request", Message(), BytesIO(body))
 
-    def fail(*args: object) -> Never:
+    def fail(*args: object, **kwargs: object) -> Never:
         raise OSError("write rejected private-test-token")
 
     monkeypatch.setattr(collect_market_editions, "urlopen", empty)

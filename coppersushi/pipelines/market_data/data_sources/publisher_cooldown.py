@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from coppersushi.pipelines.data_sources.s3 import put_once
-from coppersushi.pipelines.market_data.response_models import Poll, Publisher
+from coppersushi.pipelines.market_data.response_models import Publisher
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -43,7 +43,7 @@ def check_ready(client: "S3Client", bucket: str, publisher: Publisher, now: date
         raise PublisherCoolingDown(publisher, *latest, tuple(owned))
 
 
-def save_retry_after(client: "S3Client", bucket: str, poll: Poll, *, status: int,
+def save_retry_after(client: "S3Client", bucket: str, publisher: Publisher, attempt_id: UUID, *, status: int,
                      retry_after: str | None, observed_at: datetime, invocation_id: UUID | None = None) -> datetime | None:
     """Record a pause from response headers before reading the publisher's body."""
     if status not in (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE):
@@ -61,7 +61,7 @@ def save_retry_after(client: "S3Client", bucket: str, poll: Poll, *, status: int
         until = observed_at + timedelta(minutes=1)
     if until > observed_at:
         owner = f"{invocation_id}/" if invocation_id is not None else ""
-        key = f"market-data/cooldowns/{poll.publisher}/{_timestamp(until)}/{owner}{poll.attempt_id}"
+        key = f"market-data/cooldowns/{publisher}/{_timestamp(until)}/{owner}{attempt_id}"
         put_once(client, bucket, key, b"")
         return until
     return None

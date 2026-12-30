@@ -92,7 +92,7 @@ resource "aws_sfn_state_machine" "publication" {
         QueryLanguage = "JSONata"
         # Start the clock when this execution first sees a partial day.
         Assign  = { partialSince = "{% $exists($partialSince) ? $partialSince : $toMillis($states.context.State.EnteredTime) %}" }
-        Seconds = "{% $exists($partialSince) and $millis() - $partialSince >= 86400000 ? 3600 : 900 %}"
+        Seconds = "{% $exists($partialSince) and $millis() - $partialSince >= 86400000 ? 3600 : ${local.market_retry_minutes * 60} %}"
         Next    = "Prepare"
       }
       WaitForPublication = { Type = "Wait", Seconds = 120, Next = "Prepare" },

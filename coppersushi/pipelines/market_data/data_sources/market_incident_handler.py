@@ -264,7 +264,7 @@ def _claim(client: _TableClient, table: str, scope: str, record: UUID) -> UUID |
 def _email(transition: _Transition, *, test: bool) -> tuple[str, str]:
     evidence = transition.evidence
     publisher = {
-        "smard": "SMARD", "entsoe": "ENTSO-E", "electricity_maps": "Electricity Maps", "jao": "JAO",
+        "smard": "SMARD", "entsoe": "ENTSO-E", "electricity_maps": "Electricity Maps", "jao": "JAO", "epex": "EPEX SPOT",
     }[evidence.publisher]
     name = f"{publisher} {evidence.zone} {evidence.delivery_day}"
     when = evidence.observed_at.astimezone(_MARKET_TZ).strftime("%Y-%m-%d %H:%M:%S %Z")

@@ -49,9 +49,9 @@ Clone with `GIT_LFS_SKIP_SMUDGE=1` to skip the files, e.g. to run only the tests
 ```mermaid
 flowchart TB
     collector["Market collector · AWS Lambda"] -->|Poll by delivery day| publishers["Market publishers"]
-    publishers -->|Auction prices and border spreads| collector
+    publishers -->|Auction prices, spreads and curves| collector
     collector -->|Raw receipts and validated editions| shared["Market data · private S3 archive"]
-    shared -->|Archived timeout evidence| collector
+    shared -->|Completed scopes, windows and timeout evidence| collector
     collector -->|Exhausted polls| incidents["Collector incident alerts · Lambda and DynamoDB"]
     shared -->|Published edition evidence| incidents
     incidents -->|Alarm and recovery| email["Operator email · SNS"]

@@ -111,14 +111,16 @@ def read_day_diagnostics(client: "S3Client", bucket: str, delivery_day: date, cu
     return sorted(records, key=lambda record: (record.completed_at, record.attempt_id))
 
 
-def read_invocation_failures(client: "S3Client", bucket: str, delivery_day: date, invocation_id: UUID,
-                             cooldown_attempts: tuple[UUID, ...] = ()) -> list[AttemptOutcome]:
-    """Read actionable failures from earlier executions of the same asynchronous event."""
-    records = _read_diagnostics(client, bucket, delivery_day, "market-data/outcomes", invocation_id=invocation_id)
+def read_invocation_failures(client: "S3Client", bucket: str, delivery_day: date | tuple[date, ...],
+                             invocation_id: UUID, cooldown_attempts: tuple[UUID, ...] = ()) -> list[AttemptOutcome]:
+    """Verify every cooldown receipt across all delivery dates of one invocation."""
+    days = (delivery_day,) if isinstance(delivery_day, date) else delivery_day
+    records = [r for day in days for r in _read_diagnostics(
+        client, bucket, day, "market-data/outcomes", invocation_id=invocation_id)]
     unfinished = set(cooldown_attempts).difference(record.attempt_id for record in records)
     if unfinished:
         attempts = ", ".join(str(attempt) for attempt in sorted(unfinished))
-        raise RuntimeError(f"Unfinished archive write for {delivery_day}, invocation {invocation_id}, attempts: {attempts}")
+        raise RuntimeError(f"Unfinished archive write for {days}, invocation {invocation_id}, attempts: {attempts}")
     return [record for record in records if record.publisher_retry_at is None]
 
 

@@ -1,0 +1,11 @@
+[
+  {
+    "command": "settings",
+    "settings": {
+      "charts": {
+        "details": "{\"auctionName\": \"SDAC\", \"market_area\": \"DE-LU\", \"product\": 15, \"modality_method\": \"Auction\", \"sub_modality_method\": \"DayAhead\", \"currency\": \"\\u20ac\", \"delivery_dates\": [1797375600], \"last_update_time\": 1797337200}",
+        "aggregated": "[]"
+      }
+    }
+  }
+]

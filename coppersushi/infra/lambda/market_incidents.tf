@@ -11,11 +11,14 @@ variable "route_market_incidents" {
 }
 
 locals {
-  market_incidents_configured   = var.market_incident_image_uri != null
-  market_incident_handlers      = local.market_incidents_configured ? toset(["handler", "notify"]) : toset([])
-  market_incident_name          = "coppersushi-market-incidents"
-  market_edition_prefix         = "market-data/editions/v1/"
-  market_incident_read_prefixes = [local.market_edition_prefix, "market-data/outcomes/", "market-data/attempts/"]
+  market_incidents_configured = var.market_incident_image_uri != null
+  market_incident_handlers    = local.market_incidents_configured ? toset(["handler", "notify"]) : toset([])
+  market_incident_name        = "coppersushi-market-incidents"
+  market_edition_prefix       = "market-data/editions/v1/"
+  market_incident_read_prefixes = [
+    local.market_edition_prefix, "market-data/outcomes/", "market-data/attempts/",
+    "market-data/curve-points/v1/"
+  ]
   market_incident_function_names = {
     handler = "coppersushi-trial-market-incidents"
     notify  = "coppersushi-trial-market-incidents-notify"
@@ -29,16 +32,16 @@ locals {
     if !lookup(local.filter_timeouts, publisher, false)
   ])
   market_failure_arns = flatten(values(local.market_failure_functions))
-  market_failure_pattern = {
+  market_failure_pattern = merge({
     source        = ["lambda"]
     "detail-type" = ["Lambda Function Invocation Result - Failure"]
     resources     = local.market_failure_arns
-    # Scope the rule once by resource. Repeat the function ARN only to
-    # distinguish publishers that bypass the optional timeout filters.
+    # With no timeout filters, repeating every ARN exceeds the rule quota.
+    }, anytrue(values(local.filter_timeouts)) ? {
     "$or" = concat([
       { detail = { requestContext = { functionArn = local.market_failure_unfiltered } } }
     ], local.market_actionable_conditions)
-  }
+  } : {})
 }
 
 resource "terraform_data" "market_incident_activation" {
