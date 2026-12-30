@@ -3,6 +3,10 @@ terraform {
   required_version = ">= 1.5.0, < 2.0.0"
 
   required_providers {
+    archive = {
+      source  = "hashicorp/archive"
+      version = "2.8.1"
+    }
     aws = {
       source  = "hashicorp/aws"
       version = "6.70.0"
@@ -14,12 +18,22 @@ variable "account_id" {
   type        = string
   description = "AWS account that owns the existing budget."
   nullable    = false
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.account_id))
+    error_message = "Supply a 12-digit AWS account ID."
+  }
 }
 
 variable "budget_name" {
   type        = string
   description = "Name of the existing AWS Budget."
   nullable    = false
+
+  validation {
+    condition     = can(regex("^[^*?,]+$", var.budget_name))
+    error_message = "Supply a budget name without asterisks, question marks or commas."
+  }
 }
 
 variable "recipient_email" {
@@ -90,30 +104,5 @@ resource "aws_budgets_budget" "monthly_cost" {
 
   lifecycle {
     prevent_destroy = true
-  }
-}
-
-variable "validation_queue_name" {
-  description = "Existing validation queue in eu-west-1, supplied in private tfvars."
-  type        = string
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[A-Za-z0-9_-]{1,128}$", var.validation_queue_name)) && var.validation_queue_name != "coppersushi-forecast-operations"
-    error_message = "Supply a distinct Batch validation queue name."
-  }
-}
-
-resource "aws_cloudformation_stack" "batch_guard" {
-  name          = "monthly-batch-guard"
-  capabilities  = ["CAPABILITY_IAM"]
-  template_body = file("${path.module}/guard.yaml")
-
-  parameters = {
-    BudgetName = aws_budgets_budget.monthly_cost.name
-    QueueArns = join(",", [
-      for name in ["coppersushi-forecast-operations", var.validation_queue_name] :
-      "arn:aws:batch:eu-west-1:${var.account_id}:job-queue/${name}"
-    ])
   }
 }

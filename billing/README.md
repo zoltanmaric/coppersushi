@@ -12,19 +12,19 @@ recipient address, and `terraform.tfvars.json` with `account_id`, `budget_name`,
 `recipient_email` and `validation_queue_name`. Terraform can show the address in a notification diff.
 Keep state, variables, plan files and plan output in that directory.
 
-From the checkout with the Terraform source:
+From this directory:
 
 ```sh
 (
   umask 077
   export TF_WORKSPACE=default
-  terraform -chdir=billing init -reconfigure -backend-config="path=$BUDGET_STATE_DIR/terraform.tfstate" || exit 1
-  resources=$(terraform -chdir=billing state list) || exit 1
+  terraform init -reconfigure -backend-config="path=$BUDGET_STATE_DIR/terraform.tfstate" || exit 1
+  resources=$(terraform state list) || exit 1
   printf '%s\n' "$resources" | grep -Fxq 'aws_budgets_budget.monthly_cost' || {
     echo "The imported budget is missing from state. Locate the authoritative state." >&2
     exit 1
   }
-  terraform -chdir=billing plan -input=false -detailed-exitcode -var-file="$BUDGET_STATE_DIR/terraform.tfvars.json" >"$BUDGET_STATE_DIR/plan.log" 2>&1
+  terraform plan -input=false -detailed-exitcode -var-file="$BUDGET_STATE_DIR/terraform.tfvars.json" >"$BUDGET_STATE_DIR/plan.log" 2>&1
 )
 ```
 
@@ -34,24 +34,23 @@ The [pinned provider](https://github.com/hashicorp/terraform-provider-aws/blob/v
 deletes changed notifications before recreating them. A failed apply can leave
 alerts missing even with `prevent_destroy` on the budget.
 
-When adopting an existing budget
-for the first time, use `terraform import` with the same variable file and the
-ID in `AccountID:BudgetName` format. Set `TF_WORKSPACE=default` for init and
-import. Capture import output in the private
-directory as well. If the guard stack does not exist, expect a stack addition.
-If it exists outside this state, import it into `aws_cloudformation_stack.batch_guard`
-by stack name before applying. Review any budget cost changes. Expect a clean
-plan only after both resources match the configuration.
-Import and plan leave the live budget and its email subscriptions in place.
+When adopting an existing budget, use `terraform import` with the same
+variable file and the ID in `AccountID:BudgetName` format. Set
+`TF_WORKSPACE=default` for init and import. Capture import output in the
+private directory. Import and plan leave the live budget and its email
+subscriptions in place.
 
 ## Batch spending controls
 
-The billing root also manages [a CloudFormation stack](guard.yaml).
+The billing root manages a Lambda function, its IAM role and log group,
+and its EventBridge schedule. Terraform packages [the handler](guard.py)
+as a ZIP file under `.terraform/` during planning. A first plan for the
+guard shows new resources alongside any updates to the existing budget.
+
 Set `validation_queue_name` in the private variable file to the existing
 validation queue name. Verify both queue ARNs with the Batch API and
-check the plan before applying. Expect an in-place budget update and a
-new stack. Preserve the existing email subscriptions. Verify each
-recipient is active in the AWS Budgets console.
+review any budget cost changes in the plan. Preserve the existing email
+subscriptions. Verify each recipient is active in the AWS Budgets console.
 
 The forecast queue serves scheduled training, daily issues and deadline
 checks. A block can cause missed forecasts and checks. Schedules remain
@@ -59,8 +58,9 @@ enabled. Check workflow failures during a block. Forecast Terraform
 ignores queue state so an ordinary apply cannot undo the block. Check the
 same setting in any external owner of the validation queue before applying.
 
-Run `python -B -m unittest test_guard` with PyYAML from this directory
-and `cfn-lint -t guard.yaml -r us-east-1` for offline checks.
+Run `python -B -m unittest test_guard` in a Python environment with boto3.
+Run `terraform validate` from this directory. In a fresh checkout, run
+`terraform init -backend=false` first.
 
 Every ten minutes, EventBridge invokes a Lambda function. It reads the
 account's monthly actual USD cost before credits, refunds and tax.
