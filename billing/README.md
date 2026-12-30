@@ -8,8 +8,8 @@ Use the existing private deployment directory `.secrets/aws-budget/` in the
 primary checkout. Set `BUDGET_STATE_DIR` to its absolute path and select the
 billing account's credentials through `AWS_PROFILE`. Keep the directory
 restricted to its operator. It holds the authoritative state, including the
-recipient address, and `terraform.tfvars.json` with `account_id`, `budget_name`,
-`recipient_email` and `validation_queue_name`. Terraform can show the address in a notification diff.
+recipient address, and `terraform.tfvars.json` with `account_id`, `budget_name`
+and `recipient_email`. Terraform can show the address in a notification diff.
 Keep state, variables, plan files and plan output in that directory.
 
 From this directory:
@@ -42,36 +42,27 @@ subscriptions in place.
 
 ## Batch spending controls
 
-The billing root manages a Lambda function, its IAM role and log group,
-and its EventBridge schedule. Terraform packages [the handler](guard.py)
-as a ZIP file under `.terraform/` during planning. A first plan for the
-guard shows new resources alongside any updates to the existing budget.
+The [guard configuration](guard.tf) selects the forecast queue. A block
+can interrupt scheduled training, daily forecasts and deadline checks.
+Schedules remain enabled. The forecast Terraform root ignores queue state
+so an ordinary apply preserves the block. Use
+`queue=coppersushi-forecast-operations` for manual recovery.
 
-Set `validation_queue_name` in the private variable file to the existing
-validation queue name. Verify both queue ARNs with the Batch API and
-review any budget cost changes in the plan. Preserve the existing email
-subscriptions. Verify each recipient is active in the AWS Budgets console.
-
-The forecast queue serves scheduled training, daily issues and deadline
-checks. A block can cause missed forecasts and checks. Schedules remain
-enabled. Check workflow failures during a block. Forecast Terraform
-ignores queue state so an ordinary apply cannot undo the block. Check the
-same setting in any external owner of the validation queue before applying.
-
-Run `python -B -m unittest test_guard` in a Python environment with boto3.
-Run `terraform validate` from this directory. In a fresh checkout, run
-`terraform init -backend=false` first.
+The [shared Terraform module](https://github.com/zoltanmaric/zaprega/tree/b5d3ce02c8e4614e40d94bd0b1f7eb278c968260/packages/aws-batch-budget-guard) owns the handler,
+tests, permissions, log group and EventBridge schedule. Keep the ZIP
+under `.terraform/` between plan and apply. Verify that the recipient
+is active on all three alerts in the AWS Budgets console.
 
 Every ten minutes, EventBridge invokes a Lambda function. It reads the
 account's monthly actual USD cost before credits, refunds and tax.
 AWS billing data can lag by hours. The controls cannot guarantee a $50 cap.
 
-- At $40 the function disables submissions to the configured queues in
+- At $40 the function disables submissions to the selected queue in
   eu-west-1. Previously accepted jobs can still start or finish.
 - At $50 it also cancels waiting jobs and terminates active jobs. A later
   check catches jobs that changed state during the scan. Batch job IDs
   have no queue prefix. IAM permits termination of jobs in this account
-  and region. The function only takes IDs from the configured queues.
+  and region. The function only takes IDs from the selected queue.
 - Websites, APIs, storage and security services stay online and can still
   incur charges. A stopped job may leave partial output.
 
@@ -81,7 +72,7 @@ Errors and Invocations if the log is missing. Verify the queue states
 with `aws batch describe-job-queues --region eu-west-1` in the same account.
 
 Queues stay disabled across month boundaries. After investigating the
-cause and confirming reported spending is below $40, restore each queue
+cause and confirming reported spending is below $40, restore the queue
 manually with the correct AWS profile and queue ARN.
 
 ```sh
