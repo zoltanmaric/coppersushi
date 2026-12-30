@@ -38,7 +38,10 @@ When adopting an existing budget
 for the first time, use `terraform import` with the same variable file and the
 ID in `AccountID:BudgetName` format. Set `TF_WORKSPACE=default` for init and
 import. Capture import output in the private
-directory as well. A full plan after import should exit 0.
+directory as well. If the guard stack does not exist, expect a stack addition.
+If it exists outside this state, import it into `aws_cloudformation_stack.batch_guard`
+by stack name before applying. Review any budget cost changes. Expect a clean
+plan only after both resources match the configuration.
 Import and plan leave the live budget and its email subscriptions in place.
 
 ## Batch spending controls
