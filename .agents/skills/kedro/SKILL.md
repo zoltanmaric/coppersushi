@@ -45,6 +45,12 @@ and a Pydantic model for each structured record. Validate incoming data and
 new results at runtime. Reuse unchanged validated values. Check the actual
 path through a node or catalog, including paths that bypass the catalog.
 
+Choose the contract from what one value represents. Prefer a Pandera-typed
+pandas frame and Parquet for rows of the same kind, even when the source
+keys them by ID. Keep the ID as a column. Prefer Pydantic and JSON for a
+single document. Use a typed reference for an external input in its original
+format. Declare each result the node produces in its return type and graph.
+
 For multiple outputs, prefer a `TypedDict` over a positional tuple. Map its
 keys to dataset names in `outputs`. Each value is a primitive, a Pandera-typed
 frame or a Pydantic model. Leave the mapping itself unwrapped.
@@ -75,6 +81,11 @@ the failed step with those inputs.
 [Tracing a result](../../../apm_modules/zoltanmaric/zaprega/zaprega-wiki/knowledge/kedro/tracing.md) · [Debugging](../../../apm_modules/zoltanmaric/zaprega/zaprega-wiki/knowledge/kedro/development.md#debugging-from-a-real-input)
 
 ## Verify public dataset previews
+
+For run inspection, preview each saved intermediate directly. A later report
+can omit rows or never arrive. Verify that a fresh load preserves the logical
+type. For example, restore a Pydantic model from decoded JSON before passing
+it to a consumer that expects the model.
 
 Check preview support separately from storage. In CI, reopen promised previews
 with their configured `preview_args` in a fresh catalog.
