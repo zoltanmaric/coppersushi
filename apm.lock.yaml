@@ -6,7 +6,7 @@ dependencies:
 - repo_url: zoltanmaric/zaprega
   name: zaprega
   host: github.com
-  resolved_commit: 6ad9d5e8acf0cf66f9099a65283242c42775973b
+  resolved_commit: b5d3ce02c8e4614e40d94bd0b1f7eb278c968260
   resolved_ref: main
   version: 0.1.0
   package_type: apm_package
@@ -96,7 +96,7 @@ dependencies:
     .agents/skills/system-design-diagram/LICENSE: sha256:237f191eb761f0af4a4ed3995f8ac48c824c182ce75b87eddddedd2fc5ce1afe
     .agents/skills/system-design-diagram/SKILL.md: sha256:e954596290da438c18494b36bf050def6eae77f6a1cd094b8a6bddb64e4fdc30
     .agents/skills/system-design-diagram/scripts/architecture_delta.py: sha256:f5661e2f6535007c055f3caca8e3370c7dd578fa13e4bf0b3e24a74d9883d68d
-  content_hash: sha256:970addee5ed5b9e75f041e9e1b3064405488a24817f75c84e5ea9dba7a0a5898
+  content_hash: sha256:4f9bda6d23fa229b44001bf8f611375165b9a427c919850a9aae361b51bb458b
   package_targets:
   - claude
   - codex
