@@ -4,6 +4,11 @@ This Terraform root owns the account-wide monthly cost budget and its three
 email alerts. It excludes credits, refunds and tax. The $30 USD budget alerts above $25.50 and $30 in actual spend
 and above $30 in forecast spend.
 
+Run `apm install --frozen` at the repository root before Terraform
+initialization and whenever [the APM lock](../apm.lock.yaml) changes.
+Use Microsoft APM 0.39.2. Terraform reads the installed module from
+`apm_modules/`. Review changes to the guard when updating Zaprega.
+
 Use the existing private deployment directory `.secrets/aws-budget/` in the
 primary checkout. Set `BUDGET_STATE_DIR` to its absolute path and select the
 billing account's credentials through `AWS_PROFILE`. Keep the directory
@@ -48,7 +53,7 @@ Schedules remain enabled. The forecast Terraform root ignores queue state
 so an ordinary apply preserves the block. Use
 `queue=coppersushi-forecast-operations` for manual recovery.
 
-The [shared Terraform module](https://github.com/zoltanmaric/zaprega/tree/b5d3ce02c8e4614e40d94bd0b1f7eb278c968260/packages/aws-batch-budget-guard) owns the handler,
+The shared Zaprega module owns the handler,
 tests, permissions, log group and EventBridge schedule. Keep the ZIP
 under `.terraform/` between plan and apply. Verify that the recipient
 is active on all three alerts in the AWS Budgets console.
