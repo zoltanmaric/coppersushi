@@ -191,6 +191,11 @@ To prepare a day locally or publish it to S3, see the
 The [CNEC pipeline](coppersushi/pipelines/cnec/README.md) owns the publication contract.
 
 ## Running the Tests
+
+Run `pixi run --locked typecheck` for mypy alone. The quality job checks
+[mypy.ini](mypy.ini) against [Zaprega's Pydantic and Pandera settings](https://github.com/zoltanmaric/zaprega/blob/f9aa00ecaf50e015859b3e960a5859607a983dca/README.md#mypy-for-pydantic-and-pandera).
+The same file selects the Python sources and dependency exceptions.
+
 ```bash
 pixi run --locked test
 ```
