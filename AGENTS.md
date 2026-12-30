@@ -97,6 +97,12 @@ When naming a table or collection, describe what one row or item represents to i
 
 Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
 
+In Python, type every table input and output with a named Pandera schema and every structured record with a Pydantic model. Use these types in function signatures. Define the row, column types, keys and required relationships. Prefer pandas for new tables. Introduce Polars when measured performance gains on a critical path justify it.
+
+Require fields that determine meaning. Report missing or invalid values at entry. Validate inputs and new or changed outputs at runtime. An annotation or cast alone performs no validation. Pass validated values on without repeating checks on unchanged data. Keep raw dictionaries and untyped frames local to parsing or transformation. Serialize at storage and transport boundaries. Keep simple primitives when they express the full meaning and preserve native artifacts.
+
+For multiple Kedro outputs, prefer a `TypedDict` over a positional tuple. Use a Pandera-typed frame or a Pydantic model for each nonprimitive value, including a model for a file reference. Leave the outer mapping unwrapped.
+
 Before adding a project-local extension to a third-party tool, check its stock capabilities and supported configuration. Explain the remaining gap and maintenance cost, and obtain the owner’s agreement before implementing the extension.
 
 Prefer brief disruption over adding complexity to keep an unpublished interface continuously available, unless a dependent workflow requires continuity.
@@ -115,7 +121,7 @@ Before mapping each existing dataset to a new one, ask which handoffs you can me
 
 Repeat small, readable values such as identifiers, names, counts and measurements when they help readers, avoid unnecessary joins or enable independent processing. Store large or opaque payloads, such as sequences and binary objects, once and reference them. Avoid copying entire upstream results without a concrete benefit.
 
-Prefer Parquet for collections of observations, measurements, decisions and results. Prefer JSON for individual documents, configuration, provenance and publication manifests. Preserve original files in their native formats. Keep outputs in native formats when consumers require them. Use other approaches when a specific need justifies them.
+Prefer Parquet for collections of observations, measurements, decisions and results. Prefer JSON for individual documents, configuration, provenance and publication manifests. Choose other formats when they better serve the reader. Preserve original files and rich tool reports in their native formats.
 
 Use the pull-request skill when preparing, reviewing, publishing, or restacking a
 PR. An agent may mark completed work ready after the checks available in draft
@@ -125,6 +131,10 @@ instruction to merge, including which layers of a stack to merge.
 Use the smallest fixture that represents the behavior under test. Prefer a
 small real example when practical. Test pure decisions directly and use full
 data volumes when the behavior depends on volume.
+
+Match fixtures to the input schema at the boundary under test, except when
+testing invalid input. To test a conversion, pass source data through the
+production converter. Keep conversion logic out of fixture setup.
 
 In tests, keep the inputs and calculation that explain the expected result visible together. Prefer a little repetition when a helper would hide the example. Select observations by domain key unless order is under test.
 
