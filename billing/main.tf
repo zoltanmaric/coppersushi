@@ -58,7 +58,7 @@ resource "aws_budgets_budget" "monthly_cost" {
     include_refund             = false
     include_subscription       = true
     include_support            = true
-    include_tax                = true
+    include_tax                = false
     include_upfront            = true
     use_amortized              = false
     use_blended                = false
@@ -90,5 +90,30 @@ resource "aws_budgets_budget" "monthly_cost" {
 
   lifecycle {
     prevent_destroy = true
+  }
+}
+
+variable "validation_queue_name" {
+  description = "Existing validation queue in eu-west-1, supplied in private tfvars."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]{1,128}$", var.validation_queue_name)) && var.validation_queue_name != "coppersushi-forecast-operations"
+    error_message = "Supply a distinct Batch validation queue name."
+  }
+}
+
+resource "aws_cloudformation_stack" "batch_guard" {
+  name          = "monthly-batch-guard"
+  capabilities  = ["CAPABILITY_IAM"]
+  template_body = file("${path.module}/guard.yaml")
+
+  parameters = {
+    BudgetName = aws_budgets_budget.monthly_cost.name
+    QueueArns = join(",", [
+      for name in ["coppersushi-forecast-operations", var.validation_queue_name] :
+      "arn:aws:batch:eu-west-1:${var.account_id}:job-queue/${name}"
+    ])
   }
 }
