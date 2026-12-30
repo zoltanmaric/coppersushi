@@ -96,6 +96,10 @@ jobs:
           cache: true
           cache-write: ${{ matrix.task == 'test-python' }}
           locked: true
+      - uses: zoltanmaric/zaprega/.github/actions/mypy-policy@c54e5c69905cf934b1d3cb7adc8466801d2bcdf2
+        if: matrix.task == 'test-quality'
+        with:
+          config: mypy.ini
       - name: Build frontend assets for application tests
         if: matrix.task == 'test-python'
         run: pixi run --locked frontend-build
