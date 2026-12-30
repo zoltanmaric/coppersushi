@@ -111,10 +111,20 @@ For a product’s core pipelines, make the executable graph reachable from the p
 
 Write Kedro nodes and configuration vertically, with trailing commas. Keep simple expressions compact.
 
+Before mapping each existing dataset to a new one, ask which handoffs you can merge, remove or reroute. Keep intermediate calculations in memory when no consumer needs a saved copy.
+
+Repeat small, readable values such as identifiers, names, counts and measurements when they help readers, avoid unnecessary joins or enable independent processing. Store large or opaque payloads, such as sequences and binary objects, once and reference them. Avoid copying entire upstream results without a concrete benefit.
+
+Prefer Parquet for collections of observations, measurements, decisions and results. Prefer JSON for individual documents, configuration, provenance and publication manifests. Preserve original files in their native formats. Keep outputs in native formats when consumers require them. Use other approaches when a specific need justifies them.
+
 Use the pull-request skill when preparing, reviewing, publishing, or restacking a
 PR. An agent may mark completed work ready after the checks available in draft
 pass. Respect explicit user direction and branch protections. Obtain a separate
 instruction to merge, including which layers of a stack to merge.
+
+Use the smallest fixture that represents the behavior under test. Prefer a
+small real example when practical. Test pure decisions directly and use full
+data volumes when the behavior depends on volume.
 
 In tests, keep the inputs and calculation that explain the expected result visible together. Prefer a little repetition when a helper would hide the example. Select observations by domain key unless order is under test.
 
