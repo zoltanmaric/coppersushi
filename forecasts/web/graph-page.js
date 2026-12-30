@@ -20,20 +20,22 @@
     status.textContent = page.reason;
     return;
   }
-  const graph = page.pipelines?.[name];
-  if (!graph || graph.selected_pipeline !== name) {
-    status.textContent = "The export lacks the named graph. Re-export this run from its verified source.";
-    return;
-  }
   status.textContent = "Declared calculation · Kedro-Viz " + page.viz_version;
-  const stylesheet = document.createElement("link");
-  stylesheet.rel = "stylesheet";
-  stylesheet.href = "graph/viewer.css";
   const script = document.createElement("script");
-  script.src = "graph/viewer.js";
+  script.src = "graph/embed.js";
   const fail = () => { status.textContent = "Unable to load the graph viewer. Copy the complete saved-run export."; };
-  stylesheet.onerror = script.onerror = fail;
-  stylesheet.onload = () => document.head.append(script);
-  script.onload = () => window.renderForecastGraph(document.getElementById("graph"), graph);
-  document.head.append(stylesheet);
+  script.onerror = fail;
+  const container = document.getElementById("graph");
+  script.onload = () => KedroEmbed.mount(container, {
+    options: {
+      display: {globalNavigation: false, metadataPanel: false, exportBtn: false},
+    },
+    load() {
+      const graph = KedroEmbed.readPipelines(page)[name];
+      if (!graph) throw new Error("The export lacks the named graph. Re-export this run from its verified source.");
+      return graph;
+    },
+    onError(error) { status.textContent = error.message; },
+  });
+  document.head.append(script);
 })();

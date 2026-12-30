@@ -10,6 +10,17 @@ from uuid import uuid4
 import boto3
 
 from forecasts.web.explain import export
+from forecasts.web.graphs import publish_current_graphs
+
+
+def add_current_graphs(index: Path) -> None:
+    """Add the current registry and expose its viewer in the hosted page."""
+    publish_current_graphs(index.parent)
+    html, count = re.subn(r'<template id="current-forecast-graphs">(.*?)</template>',
+                          r'\1', index.read_text(), count=1, flags=re.DOTALL)
+    if count != 1:
+        raise ValueError("Expected the current graph template")
+    index.write_text(html)
 
 
 def stage(run: Path, site: Path) -> Path:
@@ -19,6 +30,7 @@ def stage(run: Path, site: Path) -> Path:
     directory = page / release
     directory.parent.mkdir(parents=True, exist_ok=True)
     index = export(run, directory)
+    add_current_graphs(index)
 
     # Keep fragment navigation at /forecasts/ and assets in the same release.
     entry = re.sub(r'(?:src|href)="([a-zA-Z0-9_.-][^"#:?]*)(?:[?#][^"]*)?"',

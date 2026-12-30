@@ -325,6 +325,17 @@
           <a data-source="inputs" data-anchor="prices">Price source policy ↗</a> ·
           <a href="https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/operations/README.md">AWS operator runbook ↗</a>
         </details>
+        <template id="current-forecast-graphs">
+          <h3>Current forecast pipelines</h3>
+          <div class="graph-controls">
+            <label>Pipeline <select id="current-pipeline" disabled></select></label>
+            <a id="graph-revision" target="_blank" rel="noopener"></a>
+          </div>
+          <p id="graph-status" role="status">Loading pipelines…</p>
+          <div id="current-graph" role="region" aria-label="Pipeline graph"></div>
+          <script defer src="graph/embed.js"></script>
+          <script defer src="graph/current.js"></script>
+        </template>
         <div id="schedule-snapshot" hidden><h3>AWS schedules at export</h3><p id="aws-as-of"></p><ul id="schedules"></ul></div>
         <p>
           Follow the prices/calendar baseline: where inputs come from, what each

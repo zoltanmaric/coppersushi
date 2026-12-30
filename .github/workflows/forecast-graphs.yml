@@ -1,0 +1,56 @@
+name: Publish forecast pipeline graphs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-forecast-graphs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.77.1
+          cache: true
+          locked: true
+      - name: Build registry JSON from the checked-out revision
+        run: |
+          pixi run --locked python -c '
+          import json, os
+          from pathlib import Path
+          from forecasts.web.graphs import current_graphs
+          graphs = current_graphs()
+          assert graphs["code_revision"] == os.environ["GITHUB_SHA"]
+          (Path(os.environ["RUNNER_TEMP"]) / "current.json").write_text(json.dumps(graphs, allow_nan=False, separators=(",", ":")))
+          '
+      - name: Publish graph for main
+        run: |
+          branch=forecast-observatory-graphs
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${main_ref%%$'\t'*}" != "$GITHUB_SHA" ]]; then
+            echo "A newer main revision is due for publication."
+            exit 0
+          fi
+          graph_ref=$(git ls-remote origin "refs/heads/$branch")
+          if [[ -n "$graph_ref" ]]; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            git checkout --detach FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          cp "$RUNNER_TEMP/current.json" current.json
+          git add -- current.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish forecast pipeline graphs for $GITHUB_SHA"
+          git push origin "HEAD:refs/heads/$branch"

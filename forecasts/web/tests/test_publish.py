@@ -41,7 +41,8 @@ def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
             raise OSError("interrupted")
         objects[Key] = gzip.decompress(Body).decode()
 
-    with patch.object(publish, "export", export), patch.object(publish.boto3, "client") as client:
+    with (patch.object(publish, "export", export), patch.object(publish, "publish_current_graphs") as graphs,
+          patch.object(publish.boto3, "client") as client):
         client.return_value.put_object.side_effect = put
         with patch.object(publish, "uuid4") as release:
             release.return_value.hex = "stable"
@@ -52,6 +53,9 @@ def test_interrupted_publish_preserves_reader_assets(tmp_path: Path) -> None:
         with pytest.raises(OSError, match="interrupted"):
             publish.publish(tmp_path / "second", "website")
 
+    graphs.assert_called()
+    assert '<template id="current-forecast-graphs">' not in objects[entry]
+    assert 'graph/current.js' in objects[entry]
     published = Links()
     published.feed(objects[entry])
     for original, url in zip(links.urls, published.urls, strict=True):
