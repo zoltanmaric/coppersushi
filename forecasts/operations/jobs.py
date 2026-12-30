@@ -1,6 +1,7 @@
 """Run the forecast fit, issue, and independent S3 read steps."""
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -71,6 +72,23 @@ class ReadReceipt(BaseModel):
     published_at: AwareDatetime
     observed_at: AwareDatetime
     trace: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class WitnessedEdition:
+    """A live edition paired with the checked receipt for its exact S3 version."""
+
+    edition: daily.IssuedEdition
+    receipt: ReadReceipt
+
+
+@dataclass(frozen=True)
+class _StoredReceipt:
+    receipt: ReadReceipt
+    version_id: str
+
+    def reader_payload(self) -> Report:
+        return dict(self.receipt.model_dump(mode="json"), receipt_version_id=self.version_id)
 
 
 class ApprovalPending(ValueError):
@@ -227,7 +245,7 @@ def witness(settings: Settings, delivery_day: date, trace: Trace) -> Report:
                                       observed_at=observed, trace=dict(trace))
                 store.create(_receipt_path(delivery_day), canonical(receipt.model_dump(mode="json")))
                 evidence = _receipt(store, settings, delivery_day, issue_object, edition)
-            report["receipt"] = evidence
+            report["receipt"] = evidence.reader_payload()
         return _reader_payload(issue_object, fit_report, report.get("receipt"))
 
 
@@ -236,7 +254,19 @@ def read(settings: Settings, delivery_day: date) -> Report:
     store = _store(settings)
     issue_object, edition, fit_report = _read_candidate(store, settings, delivery_day)
     evidence = None if settings.replay is not None else _receipt(store, settings, delivery_day, issue_object, edition)
-    return _reader_payload(issue_object, fit_report, evidence)
+    return _reader_payload(issue_object, fit_report, evidence.reader_payload() if evidence else None)
+
+
+def read_witnessed(settings: Settings, delivery_day: date) -> WitnessedEdition:
+    """Read typed live forecast values after verifying the fit, edition and receipt."""
+    if settings.replay is not None:
+        raise ValueError(f"A witnessed edition requires a live forecast for {delivery_day}")
+    store = _store(settings)
+    stored, edition, _ = _read_candidate(store, settings, delivery_day)
+    if not isinstance(edition, daily.IssuedEdition):
+        raise ValueError(f"A witnessed edition requires an issued forecast for {delivery_day}")
+    evidence = _receipt(store, settings, delivery_day, stored, edition)
+    return WitnessedEdition(edition, evidence.receipt)
 
 
 def check(settings: Settings, delivery_day: date, trace: Trace) -> Report:
@@ -677,7 +707,7 @@ def _validate_remote(settings: Settings, day: date, edition: daily.IssuedEdition
     daily.validate_publication_times(edition, published_at=issue_object.published_at, first_observed_at=observed)
 
 
-def _receipt(store: Artifacts, settings: Settings, day: date, issue_object: StoredObject, edition: daily.IssuedEdition | daily.ReconstructedEdition) -> Report:
+def _receipt(store: Artifacts, settings: Settings, day: date, issue_object: StoredObject, edition: daily.IssuedEdition | daily.ReconstructedEdition) -> _StoredReceipt:
     stored = store.get(_receipt_path(day))
     if stored.published_at >= settings.deadline(day):
         raise ValueError(f"First-read receipt reached S3 after the deadline for {day}")
@@ -686,7 +716,7 @@ def _receipt(store: Artifacts, settings: Settings, day: date, issue_object: Stor
             or receipt.edition_sha256 != issue_object.pin.sha256 or receipt.published_at != issue_object.published_at):
         raise ValueError(f"Availability receipt version, digest or publication time disagrees for {day}")
     _validate_remote(settings, day, edition, issue_object, receipt.observed_at)
-    return dict(receipt.model_dump(mode="json"), receipt_version_id=stored.pin.version_id)
+    return _StoredReceipt(receipt, stored.pin.version_id)
 
 
 def _reader_payload(issue_object: StoredObject, fit_report: Report, receipt: Report | None) -> Report:

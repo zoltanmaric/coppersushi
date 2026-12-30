@@ -15,6 +15,7 @@ From `forecasts/`, list the registered graphs with `pixi run --manifest-path ../
 | Backtest | [backtest/pipeline.py](backtest/pipeline.py) | Point-in-time features, trained model versions, forecasts and scores |
 | Backtest from sources | [backtest/from_sources.py](backtest/from_sources.py) | A new verified snapshot bound to a backtest |
 | Evaluate saved model versions | [evaluation/pipeline.py](evaluation/pipeline.py) | Forecasts and scores from a saved backtest’s features and model versions |
+| Prepare an Observatory edition | [market_data/data_sources/observatory.py](../coppersushi/pipelines/market_data/data_sources/observatory.py) | Witnessed curves with the latest archived SMARD prices on the same UTC grid |
 | Score an issued forecast | [evaluation/issued.py](evaluation/issued.py) | Model and reference scores against a frozen truth snapshot |
 | Inspect a delivery interval | [evaluation/trace.py](evaluation/trace.py) | One quarter traced to the source revisions and model version used |
 
@@ -30,7 +31,15 @@ flowchart TD
     training --> version[("Published model version")]
     version --> inference["Inference · forecast a delivery day"]
     snapshot -->|Eligible price history| inference
-    editions[("Witnessed editions · S3")] --> issuedScore["Score issued forecast"]
+    witness["Independent issue reader"] -->|Witnessed forecast| series["Publish daily series"]
+    series -->|Forecast and available actuals| website[("Website S3 · dated series")]
+    market["Market collector"] -->|Refresh observed prices| series
+    website -->|CloudFront| observatory["Forecast Observatory"]
+    click series "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/WORKFLOWS.md#prepare-an-observatory-edition"
+    click market "https://github.com/zoltanmaric/coppersushi/blob/main/coppersushi/pipelines/market_data/README.md"
+    click observatory "https://github.com/zoltanmaric/coppersushi/blob/main/forecasts/web/README.md"
+    editions[("Witnessed editions · S3")] --> witness
+    editions --> issuedScore["Score issued forecast"]
     snapshot -->|Realised price revisions| issuedScore
     issuedScore -->|Scores and version tags| tracking["SageMaker MLflow App"]
     issuedScore -->|Evidence files| mlflowFiles[("MLflow artifacts · private S3")]

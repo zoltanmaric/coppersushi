@@ -12,6 +12,7 @@ from forecasts.config import scheduled_fit_date
 from forecasts.operations.artifacts import MissingArtifact
 from forecasts.operations.flow_inputs import delivery_date, execution_settings, trace
 from forecasts.operations.jobs import ApprovalPending, check, fit_record_path, issue, witness
+from forecasts.operations.observatory import publish
 
 
 class DeLuDailyIssue(FlowSpec):
@@ -49,7 +50,12 @@ class DeLuDailyIssue(FlowSpec):
             witness(self.release_settings, self.day, trace())
         else:
             check(self.release_settings, self.day, trace())
-        print(f"Validated forecast for {self.day}")
+        print(f"Validated forecast for {self.day}", flush=True)
+        if self.check_only == "no" and self.scheduled_live == "yes":
+            try:
+                publish(self.release_settings, self.day)
+            except Exception as error:
+                raise RuntimeError(f"Forecast validated for {self.day}. Observatory publication failed.") from error
 
 
 if __name__ == "__main__":

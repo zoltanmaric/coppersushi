@@ -23,14 +23,25 @@ def add_current_graphs(index: Path) -> None:
     index.write_text(html)
 
 
+def build_site(run: Path, site: Path) -> Path:
+    """Prepare the hosted page with live editions and lazy historical evidence."""
+    index = export(run, site)
+    add_current_graphs(index)
+    html = index.read_text()
+    history = '<script src="data.js" defer></script>'
+    if html.count(history) != 1:
+        raise ValueError("Expected one historical payload script in the Observatory template")
+    index.write_text(html.replace(history, '<link id="historical-payload" href="data.js"><meta name="forecast-editions" content="/data/forecasts/editions/">'))
+    return index
+
+
 def stage(run: Path, site: Path) -> Path:
     """Prepare a complete release before switching the public entry page."""
     page = site / "forecasts"
     release = f"releases/{uuid4().hex}/"
     directory = page / release
     directory.parent.mkdir(parents=True, exist_ok=True)
-    index = export(run, directory)
-    add_current_graphs(index)
+    index = build_site(run, directory)
 
     # Keep fragment navigation at /forecasts/ and assets in the same release.
     entry = re.sub(r'(?:src|href)="([a-zA-Z0-9_.-][^"#:?]*)(?:[?#][^"]*)?"',

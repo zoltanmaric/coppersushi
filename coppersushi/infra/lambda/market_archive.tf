@@ -23,7 +23,9 @@ variable "route_jao_failures" {
 }
 
 locals {
-  filter_timeouts = { entsoe = var.route_entsoe_failures, jao = var.route_jao_failures }
+  public_forecast_editions = "${aws_s3_bucket.cache.arn}/data/forecasts/editions/????-??-??.json"
+  smard_function_arn       = "arn:aws:lambda:${var.region}:${data.aws_caller_identity.current.account_id}:function:coppersushi-trial-market-smard"
+  filter_timeouts          = { entsoe = var.route_entsoe_failures, jao = var.route_jao_failures }
   market_actionable_conditions = [
     { detail = { requestContext = { condition = [{ exists = false }, { "anything-but" = "RetriesExhausted" }] } } },
     { detail = { responsePayload = { errorType = [{ exists = false }, { "anything-but" = ["EntsoeReadTimeoutOnly", "PublisherReadTimeoutOnly"] }] } } }
@@ -60,7 +62,11 @@ resource "aws_iam_role_policy" "market_archive" {
     { Effect = "Allow", Action = ["sns:Publish"], Resource = var.market_collector_alert_topic_arn },
     { Effect = "Allow", Action = ["events:PutEvents"], Resource = aws_cloudwatch_event_bus.entsoe_failures[0].arn },
     { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.cache.arn}/market-data/*" },
-    { Effect = "Allow", Action = "s3:ListBucket", Resource = aws_s3_bucket.cache.arn, Condition = { StringLike = { "s3:prefix" = "market-data/*" } } },
+    { Effect = "Allow", Action = "s3:GetObject", Resource = local.public_forecast_editions,
+    Condition = { ArnEquals = { "lambda:SourceFunctionArn" = local.smard_function_arn } } },
+    { Effect = "Allow", Action = "s3:PutObject", Resource = local.public_forecast_editions,
+    Condition = { ArnEquals = { "lambda:SourceFunctionArn" = local.smard_function_arn }, Null = { "s3:if-match" = "false" } } },
+    { Effect = "Allow", Action = "s3:ListBucket", Resource = aws_s3_bucket.cache.arn, Condition = { StringLike = { "s3:prefix" = ["market-data/*", "data/forecasts/editions/????-??-??.json"] } } },
     { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = aws_secretsmanager_secret.api.arn },
     { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = [for group in aws_cloudwatch_log_group.market_archive : "${group.arn}:*"] }
   ] })

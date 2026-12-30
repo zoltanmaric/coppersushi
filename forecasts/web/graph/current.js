@@ -1,7 +1,7 @@
 (() => {
   const base = document.currentScript.src;
   const container = document.querySelector("#current-graph");
-  const selector = document.querySelector("#current-pipeline");
+  const guide = document.querySelector("#pipeline-guide");
   const status = document.querySelector("#graph-status");
   async function load(url) {
     const response = await fetch(url, {cache: "no-cache"});
@@ -51,15 +51,37 @@
     const revision = document.querySelector("#graph-revision");
     revision.textContent = `Published graph · Git ${code_revision.slice(0, 8)} ↗`;
     revision.href = `https://github.com/zoltanmaric/coppersushi/commit/${code_revision}`;
-    for (const name of names) selector.add(new Option(name.replaceAll("_", " "), name));
-    selector.addEventListener("change", () => viewer.select(pipelines[selector.value]));
-    selector.disabled = false;
+    // The published registry can change before the page is rebuilt.
+    const remaining = new Set(names);
+    for (const row of [...guide.children]) {
+      const keys = [...row.querySelectorAll("button")].map(button => button.value);
+      if (keys.every(key => remaining.has(key))) keys.forEach(key => remaining.delete(key));
+      else row.remove();
+    }
+    for (const name of remaining) {
+      const button = document.createElement("button");
+      button.value = name;
+      button.textContent = name.replaceAll("_", " ");
+      guide.append(button);
+    }
+    const buttons = guide.querySelectorAll("button");
+    function highlight(name) {
+      for (const button of buttons) button.setAttribute("aria-pressed", String(button.value === name));
+    }
+    highlight(names[0]);
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        highlight(button.value);
+        viewer.select(pipelines[button.value]);
+      });
+    }
+    guide.hidden = false;
     status.hidden = !remoteFailure;
     if (remoteFailure) status.textContent = `Showing the site build. Main graph: ${remoteFailure}`;
     if (hosted && !remoteFailure) {
       checkRevision(code_revision);
     }
-    return pipelines[selector.value];
+    return pipelines[names[0]];
   }
 
   async function checkRevision(code_revision) {

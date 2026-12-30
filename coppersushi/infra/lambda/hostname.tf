@@ -57,7 +57,7 @@ resource "aws_cloudfront_distribution" "app" {
   }
 
   dynamic "ordered_cache_behavior" {
-    for_each = ["/data/cnec/*", "/data/opf/*"]
+    for_each = ["/data/cnec/*", "/data/opf/*", "/data/forecasts/editions/*"]
     content {
       path_pattern           = ordered_cache_behavior.value
       target_origin_id       = "prepared-data"

@@ -24,6 +24,10 @@ Use one Viz server for this forecast project. The pipeline selector switches bet
 
 Training publishes the model and seasonal reference for each window. A selective run that fits models must recompute the required training partitions from the verified prices and features. Saved partitions remain available for inspection. Evaluation selects **scheduled_model_versions** once for the requested period. Forecasting and scoring read that same selection. Its Viz preview reads the selected IDs and serving dates from `scheduled_model_versions.json` in the evaluation output. To inspect an evaluation produced by the Python CLI, point `FORECAST_BACKTEST_OUTPUT` at its output and restart Viz with `--include-hooks`. On startup the catalog hook refreshes the Flowchart statistics from the selected files. Missing tables have no statistics. Workflow shows the latest recorded Kedro execution in this project. Restarting Viz or expanding a preview preserves that history. Running the `inspect_delivery_interval` pipeline records a new execution.
 
+## Prepare an Observatory edition
+
+Select `prepare_observatory_edition` in Kedro-Viz. Follow `archived_smard_editions` through revision selection into `observed_de_lu_prices`. The final node joins those prices to `witnessed_forecast` by UTC quarter and preserves gaps. The witness, SMARD collector and [archive-only backfill command](../coppersushi/pipelines/market_data/README.md#write-and-read-an-edition) run this graph. To reproduce a current published day from stored evidence, use its delivery date for both backfill date arguments.
+
 ## Score an issued forecast
 
 Select `score_issued_forecast` in Kedro-Viz. Follow the witnessed edition and the selected truth snapshot into `issued_quarters_with_actuals`, then follow that matched result into `issued_forecast_scores`. Use the [issued scoring command](execution/README.md#issued-forecast-scores) to supply those inputs and publish the scores.

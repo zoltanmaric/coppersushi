@@ -53,6 +53,21 @@ def production_file(path: str) -> Response:
 
     return Response('Production data is unavailable', status=502)
 
+@routes.get('/data/forecasts/editions/<filename>')
+def forecast_edition(filename: str) -> Response:
+    if filename != 'schedule.json':
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}\.json', filename):
+            return Response(status=404)
+        try:
+            date.fromisoformat(filename[:-5])
+        except ValueError:
+            return Response(status=404)
+    directory = current_app.config.get('FORECAST_EDITIONS_DIRECTORY')
+    if directory is None and current_app.config['PRODUCTION_DATA']:
+        return production_file('forecasts/editions/' + filename)
+    return send_from_directory(directory or REPO / 'coppersushi/data/browser/data/forecasts/editions', filename)
+
+
 @routes.get('/data/cnec/v3/<path:filename>')
 def local_data(filename: str) -> Response:
     if current_app.config.get('PRODUCTION_DATA', False):
@@ -123,8 +138,11 @@ server = create_app(production_data=False)
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--forecast-run', type=Path, help='Build the Observatory from this saved run')
+    parser.add_argument('--forecast-editions', type=Path, help='Read public edition files from this local directory')
     args = parser.parse_args()
     app = create_app(production_data=True)
+    if args.forecast_editions:
+        app.config['FORECAST_EDITIONS_DIRECTORY'] = args.forecast_editions.resolve()
     if args.forecast_run:
         from forecasts.web.publish import stage
 

@@ -27,7 +27,7 @@ from forecasts.inputs.fresh_sources import required_lag_dates
 from forecasts.inputs.snapshot import canonical, identity
 from forecasts.market import cutoff, quarters
 from forecasts.model.coverage import STATIC_INPUT_POLICY
-from forecasts.operations import jobs, registry, replay_issue
+from forecasts.operations import jobs, observatory, registry, replay_issue
 from forecasts.operations.approval import MethodApproval, SeedApproval
 from forecasts.operations.artifacts import Artifacts, MissingArtifact, ObjectPin, ReleaseBusy, release_lock, sha256
 
@@ -41,11 +41,17 @@ class VersionedS3:
         self.lock = Lock()
 
     def put_object(self, *, Bucket: str, Key: str, Body: bytes,
-                   IfNoneMatch: str, ChecksumSHA256: str | None = None) -> dict:
-        assert IfNoneMatch == "*"
-        assert ChecksumSHA256 or Key.startswith("model-release-locks/")
+                   IfNoneMatch: str | None = None, IfMatch: str | None = None, ChecksumSHA256: str | None = None,
+                   ContentType: str | None = None, CacheControl: str | None = None) -> dict:
+        assert (IfNoneMatch == "*") != (IfMatch is not None)
+        if Key.startswith("data/forecasts/editions/"):
+            assert ContentType == "application/json" and CacheControl == "public,max-age=300"
+        else:
+            assert ChecksumSHA256 or Key.startswith("model-release-locks/")
         with self.lock:
-            if (Bucket, Key) in self.objects:
+            if IfMatch is not None:
+                self.assert_owner(Bucket, Key, IfMatch)
+            elif (Bucket, Key) in self.objects:
                 raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
             pin = self.stage(Bucket, Key, Body)
         return {"VersionId": pin.version_id, "ETag": sha256(Body)}
@@ -65,11 +71,18 @@ class VersionedS3:
         if not hits:
             raise ClientError({"Error": {"Code": "NoSuchVersion" if VersionId else "NoSuchKey"}}, "GetObject")
         version, raw, timestamp = hits[0]
-        return {"VersionId": version, "Body": BytesIO(raw), "LastModified": timestamp}
+        return {"VersionId": version, "Body": BytesIO(raw), "ETag": sha256(raw), "LastModified": timestamp}
 
     def list_objects_v2(self, *, Bucket: str, Prefix: str, MaxKeys: int) -> dict[str, list[dict[str, str]]]:
         keys = sorted(key for bucket, key in self.objects if bucket == Bucket and key.startswith(Prefix))
         return {"Contents": [{"Key": key} for key in keys[:MaxKeys]]}
+
+    def get_paginator(self, operation: str) -> "VersionedS3":
+        assert operation == "list_objects_v2"
+        return self
+
+    def paginate(self, *, Bucket: str, Prefix: str) -> list[dict]:
+        return [self.list_objects_v2(Bucket=Bucket, Prefix=Prefix, MaxKeys=1000)]
 
     def stage(self, bucket: str, key: str, data: bytes) -> ObjectPin:
         versions = self.objects.setdefault((bucket, key), [])
@@ -522,6 +535,38 @@ class TestOperations(TestCase):
                 jobs.witness(self.settings, self.day, self.trace)
         with self.assertRaisesRegex(ValueError, str(self.day)):
             jobs.read(self.settings, self.day)
+
+    def test_public_edition_requires_receipt_and_is_recoverable_after_deadline(self) -> None:
+        self._publish_issue()
+        key = f"data/forecasts/editions/{self.day}.json"
+        with self.assertRaises(MissingArtifact):
+            observatory.publish(self.settings, self.day)
+        self.assertNotIn(("archive", key), self.s3.objects)
+        witnessed = jobs.witness(self.settings, self.day, self.trace)
+        self.s3.now = self.deadline + timedelta(hours=2)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(list(pool.map(lambda _: observatory.publish(self.settings, self.day), range(2))),
+                             [key, key])
+        [(version, body, _)] = self.s3.objects["archive", key]
+        edition = json.loads(body)
+        self.assertEqual(set(edition), {"date", "deadline", "issued", "observed", "edition_sha256",
+                                        "fit", "quantiles", "points"})
+        self.assertEqual(edition["observed"], witnessed["availability"]["observed_at"])
+        self.assertEqual(edition["fit"], self.authority.run_id)
+        self.assertEqual(date.fromisoformat(edition["date"]), self.day)
+        self.assertEqual(datetime.fromisoformat(edition["deadline"]), self.deadline)
+        self.assertEqual(len(edition["points"]), len(witnessed["quarters"]))
+        for point, verified in zip(edition["points"], witnessed["quarters"], strict=True):
+            self.assertEqual(set(point), {"utc", "clock", "q", "actual"})
+            self.assertIsNone(point["actual"])
+            self.assertEqual(datetime.fromisoformat(point["utc"]), datetime.fromisoformat(verified["delivery_utc"]))
+            self.assertEqual(point["q"], {"prices": verified["prices"], "reference": verified["reference"]})
+        self.s3.stage("archive", key, b"{}")
+        with self.assertRaisesRegex(ValueError, "differs for 2026-12-01"):
+            observatory.publish(self.settings, self.day)
+        replay = self.settings.model_copy(update={"replay": "test"})
+        with self.assertRaisesRegex(ValueError, "live forecast"):
+            observatory.publish(replay, self.day)
 
     def test_late_publication_or_first_get_leave_dated_misses(self) -> None:
         for delay in ("write", "read"):
