@@ -67,6 +67,11 @@ resource "aws_batch_job_queue" "forecast" {
   priority = 1
   state    = "ENABLED"
 
+  # Only an operator may reopen the queue after a budget stop.
+  lifecycle {
+    ignore_changes = [state]
+  }
+
   compute_environment_order {
     order               = 1
     compute_environment = aws_batch_compute_environment.forecast.arn

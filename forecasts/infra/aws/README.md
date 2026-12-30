@@ -158,3 +158,5 @@ Initial provisioning should show two disabled schedules. Applying release variab
 Keep a copy of the prior release variables and protect the authoritative state. Apply `schedules_enabled=false` with the active release variables. Check that all schedules are disabled and allow already-started executions and retries to finish. Apply the replacement release variables while paused. For rollback use the previous release variables and confirm the referenced S3 version and workflow versions still exist. To resume after the application checks, apply an enable-only plan using the selected release variables. Keep the bucket and its forecast evidence when pausing or changing a release.
 
 Look up delivery failures in the Scheduler dead-letter queue. A started execution records its Batch job ID in Step Functions. Follow that ID to the job status and CloudWatch log stream.
+
+The [account budget](../../../billing/README.md#batch-spending-controls) can block the forecast queue or terminate jobs. Reopening requires an operator.
