@@ -15,8 +15,8 @@ Start with what callers run together. Compose related nodes in a pipeline.
 Use tags for overlapping selections, namespaces for hierarchy or reuse, and
 Viz layers to show dataset stages. [Choosing a grouping](../../../apm_modules/zoltanmaric/zaprega/zaprega-wiki/knowledge/kedro/pipelines.md#how-to-design-a-kedro-project)
 
-Keep each graph with its owning component. In an explicit registry, call a
-factory inline for one entry or bind the graph once for reuse. Keep registry-only
+Keep each graph with its owning component. In an explicit registry, build
+each pipeline once and map aliases to the named pipeline. Keep registry-only
 names there and shared names in the owning component. Keep discovery factories
 named `create_pipeline()`. [Registration and discovery](../../../apm_modules/zoltanmaric/zaprega/zaprega-wiki/knowledge/kedro/pipelines.md#organising-public-pipelines)
 

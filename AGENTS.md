@@ -93,6 +93,8 @@ Before building a new solution, check how the repository handles similar tasks. 
 
 When naming or changing a domain concept, consult the component vocabulary linked from its README. Keep settled terms and relationships in the existing vocabulary. When they need a home, use an ONTOLOGY.md beside the component README and link it there. Give each concept a heading, define what one instance represents, and link to the owning contract for exact rules.
 
+Name modules for the responsibility they own so readers can predict their contents. Name variables for what they represent in the domain. Prefer specific names over modules like `utils.py` or `models.py` and variables like `data` or `results`. Prefix private Python helpers with `_` and put them after public functions.
+
 When naming a table or collection, describe what one row or item represents to its consumer. Name that entity or relationship. If competing names imply different units, use an example that distinguishes them, such as one record with several matches.
 
 Use domain types in public operations. When a name needs an explanation, say what the value represents at the call site. Check whether an existing domain type expresses that meaning before refining the name. Decode external values at entry and exercise that entry point. Inspect the value reaching the consumer. For configurable inputs, exercise defaults and overrides where supported. Use named fields for distinct results and a schema for tables with a known shape.
@@ -107,13 +109,15 @@ Before adding a project-local extension to a third-party tool, check its stock c
 
 Prefer brief disruption over adding complexity to keep an unpublished interface continuously available, unless a dependent workflow requires continuity.
 
-Document what missing values mean and why a representation matters. Include units and measurement conditions in quantity names when they affect interpretation. Preserve source names at the input boundary and explain them there. Keep model-specific encodings in model preparation.
+Explain representation choices and the meaning of missing values in the model docstring. Document field-specific conventions in the field’s docstring. Include units and relevant measurement conditions in quantity names and docstrings. Preserve source column names at entry and explain their units and meaning in the schema. Keep model-specific encodings in model preparation.
 
 In Python, prefer explicit keyword arguments wherever supported. Use keyword-only parameters for our functions and dataclasses.
 
 Implement new and changed data pipelines with Kedro. Use the Kedro skill and the executable graph during design, implementation and PR review. Revisit the graph for an internal fix when it changes a dependency, data contract, operation boundary or other behavior the graph expresses.
 
 For a product’s core pipelines, make the executable graph reachable from the product. When a change affects a visible handoff, use that graph in the reviewer handoff.
+
+Name Kedro objects for what they produce. Use `_node` for one node, `_nodes` for a collection and `_pipeline` for a pipeline. In an explicit registry, build each pipeline once before returning the mapping so each alias points to a named pipeline.
 
 Write Kedro nodes and configuration vertically, with trailing commas. Keep simple expressions compact.
 
@@ -167,6 +171,6 @@ Write for someone who missed the conversation. Use common words and short senten
 
 Write README commands for the directory containing the README. If a command requires another working directory, name it explicitly.
 
-Start a docstring with what the object represents, produces, changes or verifies. Explain unusual assumptions and their consequences beside the code that depends on them.
+Make the first sentence of every docstring stand on its own. Say what the object represents, produces, changes or verifies. Then explain why it matters and which conventions or assumptions affect its use. Explain unusual assumptions and their consequences beside the code that depends on them.
 
 Use 88 characters per line for Python unless the project specifies another limit. A function signature can stay on one line if it fits. If the signature wraps, put each parameter on its own line.
