@@ -1,9 +1,12 @@
 """Enforce monthly AWS Batch spending thresholds for one account."""
 
+import logging
 import os
 from decimal import Decimal
 
 import boto3
+
+logger = logging.getLogger(__name__)
 
 
 def handler(event, context):
@@ -30,15 +33,15 @@ def handler(event, context):
             if details["state"] == "ENABLED":
                 batch.update_job_queue(jobQueue=queue, state="DISABLED")
                 print("Blocked submissions:", queue)
-        except Exception as error:
-            print(queue, error)
+        except Exception:
+            logger.exception("Failed to block submissions to %s", queue)
             failed.append(queue)
     if spend >= 50:
         for queue in queues:
             try:
                 stop_jobs(batch=batch, queue=queue)
-            except Exception as error:
-                print(queue, error)
+            except Exception:
+                logger.exception("Failed to stop jobs in %s", queue)
                 failed.append(queue)
     if failed:
         raise RuntimeError(f"Budget control failed for {failed}")
@@ -59,8 +62,8 @@ def stop_jobs(*, batch, queue):
                         batch.terminate_job(
                             jobId=job_id, reason="Monthly usage reached USD 50"
                         )
-                    except Exception as error:
-                        print(job_id, error)
+                    except Exception:
+                        logger.exception("Failed to terminate job %s", job_id)
                         failed.append(job_id)
     if failed:
         raise RuntimeError(f"Could not stop jobs: {failed}")

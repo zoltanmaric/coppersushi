@@ -4,9 +4,8 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
-from botocore.exceptions import ClientError
-
 import guard
+from botocore.exceptions import ClientError
 
 
 class BudgetTest(unittest.TestCase):
@@ -27,9 +26,7 @@ class BudgetTest(unittest.TestCase):
         self.budgets.describe_budget.return_value = {
             "Budget": {
                 "TimeUnit": period,
-                "CalculatedSpend": {
-                    "ActualSpend": {"Amount": amount, "Unit": unit}
-                },
+                "CalculatedSpend": {"ActualSpend": {"Amount": amount, "Unit": unit}},
             }
         }
         guard.handler(event={}, context=None)
@@ -38,7 +35,7 @@ class BudgetTest(unittest.TestCase):
         self.run_guard(amount="40")
         self.assertEqual(
             [c.kwargs for c in self.batch.update_job_queue.call_args_list],
-            [dict(jobQueue=q, state="DISABLED") for q in ("a", "b")],
+            [{"jobQueue": q, "state": "DISABLED"} for q in ("a", "b")],
         )
         self.batch.terminate_job.assert_not_called()
         self.batch.reset_mock()
@@ -69,7 +66,7 @@ class BudgetTest(unittest.TestCase):
             {"jobQueues": []},
             {"jobQueues": [{"state": "ENABLED"}]},
         ]
-        with self.assertRaises(RuntimeError):
+        with self.assertLogs(level="ERROR"), self.assertRaises(RuntimeError):
             self.run_guard(amount="49.99")
         self.batch.update_job_queue.assert_called_once_with(
             jobQueue="b", state="DISABLED"
@@ -83,7 +80,7 @@ class BudgetTest(unittest.TestCase):
 
         self.batch.get_paginator.return_value.paginate.side_effect = pages
         self.batch.terminate_job.side_effect = [RuntimeError("busy"), None]
-        with self.assertRaises(RuntimeError):
+        with self.assertLogs(level="ERROR"), self.assertRaises(RuntimeError):
             self.run_guard(amount="51")
         self.assertEqual(self.batch.terminate_job.call_args.kwargs["jobId"], "second")
 
@@ -112,9 +109,11 @@ class BudgetTest(unittest.TestCase):
             ("50", "USD", "DAILY"),
             ("Infinity", "USD", "MONTHLY"),
         ]:
-            with self.subTest(amount=amount, unit=unit, period=period):
-                with self.assertRaises(ValueError):
-                    self.run_guard(amount=amount, unit=unit, period=period)
+            with (
+                self.subTest(amount=amount, unit=unit, period=period),
+                self.assertRaises(ValueError),
+            ):
+                self.run_guard(amount=amount, unit=unit, period=period)
         self.assertEqual(self.batch.mock_calls, [])
 
     def test_budget_read_failure_is_visible_and_leaves_batch_alone(self):
@@ -140,7 +139,7 @@ class BudgetTest(unittest.TestCase):
                 yield {"jobSummaryList": [{"jobId": jobQueue + "-job"}]}
 
         self.batch.get_paginator.return_value.paginate.side_effect = pages
-        with self.assertRaises(RuntimeError):
+        with self.assertLogs(level="ERROR"), self.assertRaises(RuntimeError):
             self.run_guard(amount="50")
         self.batch.update_job_queue.assert_called_with(jobQueue="b", state="DISABLED")
         self.assertCountEqual(
