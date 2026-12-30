@@ -922,3 +922,7 @@ Recorded the [Observatory preview failure](rule-provenance.md) and linked browse
 ## [2026-12-15] design | Polish price delays
 
 [Partial publication](jao-availability.md) gets faster retries during the first day and hourly checks thereafter.
+
+## [2026-12-17] ingest | Forecast release and delivery evidence
+
+The [operational cases](price-forecasting/operational-forecasting.md) connect [nine source digests](index.md#forecast-evidence) to input eligibility, release comparisons and delivery. The [paired replay](price-forecasting/energy-arena-benchmarks.md#paired-week) excluded one observation after the delivery week and reproduced both scores. The [forecast contract](forecasting-system-design.md) separates the input cutoff from the reader deadline. A [rollback](price-forecasting/forecast-infrastructure.md#first-stage) leaves an existing daily selection intact.
