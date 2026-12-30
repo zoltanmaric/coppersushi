@@ -90,6 +90,8 @@ See [the app architecture](sushi-2.md) and the
 
 ## Historical-gaps
 
+A published day can still have incomplete Polish attribution. Check interval warnings even when the manifest has no partial flag. Replaying the same feeds cannot clear the [May and October 2026 position mismatches](country-import-export-caps.md#historical-position-mismatches).
+
 Probes on **2026-11-09** distinguish two source inconsistencies:
 
 - **2026-06-02–09:** Core `alphaFactor` returns HTTP 200 with empty `data`,
