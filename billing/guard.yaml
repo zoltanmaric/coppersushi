@@ -81,7 +81,8 @@ Resources:
 
               batch = boto3.client("batch", region_name="eu-west-1")
               failed = []
-              for queue in os.environ["QUEUES"].split(","):
+              queues = os.environ["QUEUES"].split(",")
+              for queue in queues:
                   try:
                       details, = batch.describe_job_queues(jobQueues=[queue])["jobQueues"]
                       if details["state"] == "ENABLED":
@@ -90,7 +91,8 @@ Resources:
                   except Exception as error:
                       print(queue, error)
                       failed.append(queue)
-                  if spend >= 50:
+              if spend >= 50:
+                  for queue in queues:
                       try:
                           stop_jobs(batch=batch, queue=queue)
                       except Exception as error:
@@ -105,7 +107,7 @@ Resources:
               jobs = batch.get_paginator("list_jobs")
               seen = set()
               failed = []
-              for state in ("RUNNING", "STARTING", "RUNNABLE", "PENDING", "SUBMITTED"):
+              for state in ("SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING"):
                   for page in jobs.paginate(jobQueue=queue, jobStatus=state):
                       for job in page["jobSummaryList"]:
                           job_id = job["jobId"]

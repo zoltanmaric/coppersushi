@@ -95,3 +95,20 @@ class BudgetTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.run_guard(amount="51")
         self.assertEqual(self.batch.terminate_job.call_args.kwargs["jobId"], "second")
+
+    def test_job_starting_during_scan_and_both_queues_blocked_first(self):
+        started = False
+
+        def pages(*, jobQueue, jobStatus):
+            nonlocal started
+            self.assertEqual(self.batch.update_job_queue.call_count, 2)
+            if jobQueue == "a":
+                if jobStatus == "RUNNABLE":
+                    started = True
+                if jobStatus == "RUNNING" and started:
+                    yield {"jobSummaryList": [{"jobId": "just-started"}]}
+
+        self.batch.get_paginator.return_value.paginate.side_effect = pages
+        self.run_guard(amount="50")
+        self.batch.terminate_job.assert_called_once()
+        self.assertEqual(self.batch.terminate_job.call_args.kwargs["jobId"], "just-started")
