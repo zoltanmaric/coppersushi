@@ -193,7 +193,7 @@ The [CNEC pipeline](coppersushi/pipelines/cnec/README.md) owns the publication c
 ## Running the Tests
 
 Run `pixi run --locked typecheck` for mypy alone. The quality job checks
-[mypy.ini](mypy.ini) against [Zaprega's Pydantic and Pandera settings](https://github.com/zoltanmaric/zaprega/blob/f9aa00ecaf50e015859b3e960a5859607a983dca/README.md#mypy-for-pydantic-and-pandera).
+[mypy.ini](mypy.ini) against [Zaprega's Pydantic and Pandera settings](https://github.com/zoltanmaric/zaprega/blob/c54e5c69905cf934b1d3cb7adc8466801d2bcdf2/README.md#mypy-for-pydantic-and-pandera).
 The same file selects the Python sources and dependency exceptions.
 
 ```bash

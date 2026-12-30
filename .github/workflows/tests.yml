@@ -96,7 +96,7 @@ jobs:
           cache: true
           cache-write: ${{ matrix.task == 'test-python' }}
           locked: true
-      - uses: zoltanmaric/zaprega/.github/actions/mypy-policy@f9aa00ecaf50e015859b3e960a5859607a983dca
+      - uses: zoltanmaric/zaprega/.github/actions/mypy-policy@c54e5c69905cf934b1d3cb7adc8466801d2bcdf2
         if: matrix.task == 'test-quality'
         with:
           config: mypy.ini
